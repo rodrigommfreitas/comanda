@@ -1,0 +1,224 @@
+import type {
+  OrgMembership,
+  OrgRole,
+  Organization,
+  Store,
+  StoreMembership,
+  StoreRole,
+  UpdateStore,
+} from '@comanda/contract';
+import { isDuplicateKeyError } from '../../platform/db/errors.ts';
+import type { StoreContext, TenantContext } from '../../platform/tenancy-context.ts';
+import { OrganizationModel, StoreModel } from './model.ts';
+import type { OrganizationRepository, StoreAccessRecord, StoreRepository } from './repository.ts';
+
+// A forma como os documentos saem do `.lean()`. Nenhum destes tipos sai do repositório.
+type StoredOrganization = {
+  _id: string;
+  name: string;
+  slug: string;
+  currency: string;
+  members: { userId: string; role: OrgRole }[];
+  createdAt: Date;
+};
+
+type StoredStore = {
+  _id: string;
+  organizationId: string;
+  name: string;
+  slug: string;
+  timezone: string;
+  orderPrefix: string;
+  members: { userId: string; role: StoreRole }[];
+  createdAt: Date;
+};
+
+// _id → id e Date → ISO na fronteira. Os membros nunca saem por aqui.
+function toOrganization(doc: StoredOrganization): Organization {
+  return {
+    id: doc._id,
+    name: doc.name,
+    slug: doc.slug,
+    currency: doc.currency,
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+function toStore(doc: StoredStore): Store {
+  return {
+    id: doc._id,
+    organizationId: doc.organizationId,
+    name: doc.name,
+    slug: doc.slug,
+    timezone: doc.timezone,
+    orderPrefix: doc.orderPrefix,
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+const ORG_FIELDS = { name: 1, slug: 1, currency: 1, createdAt: 1 } as const;
+const STORE_FIELDS = {
+  organizationId: 1,
+  name: 1,
+  slug: 1,
+  timezone: 1,
+  orderPrefix: 1,
+  createdAt: 1,
+} as const;
+
+export class MongoOrganizationRepository implements OrganizationRepository {
+  async create(input: { name: string; slug: string; ownerId: string }) {
+    try {
+      const doc = await OrganizationModel.create({
+        name: input.name,
+        slug: input.slug,
+        members: [{ userId: input.ownerId, role: 'org_owner' }],
+      });
+      return toOrganization(doc.toObject<StoredOrganization>());
+    } catch (error) {
+      if (isDuplicateKeyError(error)) return null;
+      throw error;
+    }
+  }
+
+  async findById(ctx: TenantContext) {
+    const doc = await OrganizationModel.findById(
+      ctx.organizationId,
+      ORG_FIELDS,
+    ).lean<StoredOrganization>();
+    return doc ? toOrganization(doc) : null;
+  }
+
+  async roleOf(organizationId: string, userId: string) {
+    // `members.$` devolve só o membro que bateu no filtro, e não a lista toda.
+    const doc = await OrganizationModel.findOne(
+      { _id: organizationId, 'members.userId': userId },
+      { 'members.$': 1 },
+    ).lean<Pick<StoredOrganization, 'members'>>();
+    return doc?.members[0]?.role;
+  }
+
+  async listForMember(userId: string): Promise<OrgMembership[]> {
+    const docs = await OrganizationModel.find(
+      { 'members.userId': userId },
+      { name: 1, slug: 1, 'members.$': 1 },
+    )
+      .sort({ name: 1 })
+      .lean<Pick<StoredOrganization, '_id' | 'name' | 'slug' | 'members'>[]>();
+    return docs.flatMap((doc) => {
+      const role = doc.members[0]?.role;
+      return role ? [{ id: doc._id, name: doc.name, slug: doc.slug, role }] : [];
+    });
+  }
+
+  async setMember(ctx: TenantContext, userId: string, role: OrgRole) {
+    // Primeiro tenta mudar o papel de um membro existente; se não houver, acrescenta.
+    const updated = await OrganizationModel.updateOne(
+      { _id: ctx.organizationId, 'members.userId': userId },
+      { $set: { 'members.$.role': role } },
+    );
+    if (updated.matchedCount > 0) return true;
+    const added = await OrganizationModel.updateOne(
+      { _id: ctx.organizationId, 'members.userId': { $ne: userId } },
+      { $push: { members: { userId, role } } },
+    );
+    return added.matchedCount > 0;
+  }
+}
+
+export class MongoStoreRepository implements StoreRepository {
+  async create(
+    ctx: TenantContext,
+    input: { slug: string; name: string; timezone: string; orderPrefix: string },
+  ) {
+    try {
+      const doc = await StoreModel.create({ ...input, organizationId: ctx.organizationId });
+      return toStore(doc.toObject<StoredStore>());
+    } catch (error) {
+      if (isDuplicateKeyError(error)) return null;
+      throw error;
+    }
+  }
+
+  async findById(ctx: StoreContext) {
+    const doc = await StoreModel.findOne(
+      { _id: ctx.storeId, organizationId: ctx.organizationId },
+      STORE_FIELDS,
+    ).lean<StoredStore>();
+    return doc ? toStore(doc) : null;
+  }
+
+  async list(ctx: TenantContext, filter: { memberUserId?: string }) {
+    const docs = await StoreModel.find(
+      {
+        organizationId: ctx.organizationId,
+        ...(filter.memberUserId ? { 'members.userId': filter.memberUserId } : {}),
+      },
+      STORE_FIELDS,
+    )
+      .sort({ name: 1 })
+      .lean<StoredStore[]>();
+    return docs.map(toStore);
+  }
+
+  async update(ctx: StoreContext, patch: UpdateStore) {
+    const doc = await StoreModel.findOneAndUpdate(
+      { _id: ctx.storeId, organizationId: ctx.organizationId },
+      { $set: patch },
+      { returnDocument: 'after', runValidators: true, projection: STORE_FIELDS },
+    ).lean<StoredStore>();
+    return doc ? toStore(doc) : null;
+  }
+
+  async accessRecord(storeId: string, userId: string): Promise<StoreAccessRecord | null> {
+    const doc = await StoreModel.findById(storeId, {
+      organizationId: 1,
+      // $elemMatch na projeção: só o membro desta pessoa, se existir.
+      members: { $elemMatch: { userId } },
+    }).lean<Pick<StoredStore, 'organizationId' | 'members'>>();
+    if (!doc) return null;
+    return { organizationId: doc.organizationId, role: doc.members?.[0]?.role };
+  }
+
+  async isMemberOfAnyStore(organizationId: string, userId: string) {
+    const found = await StoreModel.exists({ organizationId, 'members.userId': userId });
+    return found !== null;
+  }
+
+  async listForMember(userId: string): Promise<StoreMembership[]> {
+    const docs = await StoreModel.find(
+      { 'members.userId': userId },
+      { organizationId: 1, name: 1, slug: 1, 'members.$': 1 },
+    )
+      .sort({ name: 1 })
+      .lean<Pick<StoredStore, '_id' | 'organizationId' | 'name' | 'slug' | 'members'>[]>();
+    return docs.flatMap((doc) => {
+      const role = doc.members[0]?.role;
+      return role
+        ? [
+            {
+              id: doc._id,
+              organizationId: doc.organizationId,
+              name: doc.name,
+              slug: doc.slug,
+              role,
+            },
+          ]
+        : [];
+    });
+  }
+
+  async setMember(ctx: StoreContext, userId: string, role: StoreRole) {
+    const filter = { _id: ctx.storeId, organizationId: ctx.organizationId };
+    const updated = await StoreModel.updateOne(
+      { ...filter, 'members.userId': userId },
+      { $set: { 'members.$.role': role } },
+    );
+    if (updated.matchedCount > 0) return true;
+    const added = await StoreModel.updateOne(
+      { ...filter, 'members.userId': { $ne: userId } },
+      { $push: { members: { userId, role } } },
+    );
+    return added.matchedCount > 0;
+  }
+}

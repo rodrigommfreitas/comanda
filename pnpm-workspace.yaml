@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - e2e
 
 # Pacotes autorizados a correr scripts de instalação (o pnpm bloqueia-os por omissão).
 allowBuilds:

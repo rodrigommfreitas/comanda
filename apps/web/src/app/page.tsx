@@ -8,6 +8,7 @@ const AREAS = [
   { href: '/kitchen', label: 'Cozinha (KDS)', who: 'Posição ou montagem' },
   { href: '/board', label: 'Ecrã de estado', who: 'TV da loja' },
   { href: '/admin', label: 'Backoffice', who: 'Organização e loja' },
+  { href: '/login', label: 'Entrar', who: 'Caixa, backoffice e clientes' },
   { href: '/pair', label: 'Emparelhar ecrã', who: 'Ecrã por emparelhar' },
 ] as const;
 

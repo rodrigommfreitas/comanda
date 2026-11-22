@@ -1,29 +1,59 @@
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
-import type { AppConfig } from './config.ts';
+import { allowedOrigins, type AppConfig } from './config.ts';
+import { createIdentityModule, SESSION_COOKIE } from './modules/identity/index.ts';
+import { createTenancyModule } from './modules/tenancy/index.ts';
+import { HttpError, registerErrorHandling } from './platform/errors.ts';
 import type { EventBus } from './platform/eventbus/index.ts';
-import { registerErrorHandling } from './platform/errors.ts';
 import { healthRoutes, type HealthProbes } from './platform/health/routes.ts';
+import { createGuards, registerIdentity, registerOriginCheck } from './platform/identity/index.ts';
 import { loggerOptions } from './platform/logger.ts';
 
-/** Tudo o que a app recebe de fora. Os testes passam as suas versões (ex.: outra base de dados). */
+/** Os módulos de domínio, ligados uns aos outros só pelas suas APIs públicas. */
+export function createModules() {
+  const tenancy = createTenancyModule();
+  const identity = createIdentityModule({ memberships: tenancy.service });
+  return { tenancy, identity };
+}
+export type Modules = ReturnType<typeof createModules>;
+
+/** Tudo o que a app recebe de fora. Os testes passam as suas versões. */
 export interface AppDeps {
   config: AppConfig;
   bus: EventBus;
   probes: HealthProbes;
+  /** Os testes criam-nos para poderem semear dados pelo serviço (ex.: membros). */
+  modules?: Modules;
+}
+
+export interface RouteEntry {
+  method: string;
+  url: string;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** Todas as rotas registadas: o teste de isolamento é gerado a partir daqui. */
+    routeTable: RouteEntry[];
+  }
 }
 
 /**
  * Monta a app sem a pôr a escutar: `main.api.ts` faz o `listen`, os testes usam `inject`.
  */
 export async function buildApp(deps: AppDeps) {
+  const { config } = deps;
+  const modules = deps.modules ?? createModules();
+
   // O type provider TEM de ser encadeado aqui. Chamado mais tarde sobre uma variável,
   // compila e não faz nada (lab 04).
   const app = Fastify({
-    logger: loggerOptions(deps.config),
+    logger: loggerOptions(config),
     genReqId: () => randomUUID(),
     ajv: {
       customOptions: {
@@ -34,7 +64,24 @@ export async function buildApp(deps: AppDeps) {
     },
   }).withTypeProvider<TypeBoxTypeProvider>();
 
+  const routeTable: RouteEntry[] = [];
+  app.decorate('routeTable', routeTable);
+  app.addHook('onRoute', (route) => {
+    const methods = Array.isArray(route.method) ? route.method : [route.method];
+    for (const method of methods) routeTable.push({ method, url: route.url });
+  });
+
   registerErrorHandling(app);
+
+  await app.register(cookie);
+  await app.register(rateLimit, {
+    global: false, // só nas rotas que o pedem (login); em memória até haver Redis
+    errorResponseBuilder: () =>
+      new HttpError(429, 'Too Many Requests', 'Demasiadas tentativas. Tenta daqui a um minuto.'),
+  });
+  registerOriginCheck(app, allowedOrigins(config));
+  registerIdentity(app, [modules.identity.sessionDoor]);
+  const guards = createGuards(modules.tenancy.service.access);
 
   // O swagger regista-se ANTES das rotas, senão não as vê.
   await app.register(swagger, {
@@ -46,12 +93,27 @@ export async function buildApp(deps: AppDeps) {
         description: 'Pedidos e cozinha em tempo real para cadeias de serviço rápido.',
       },
       servers: [{ url: '/' }],
+      components: {
+        securitySchemes: {
+          sessionCookie: { type: 'apiKey', in: 'cookie', name: SESSION_COOKIE },
+        },
+      },
     },
   });
   // Em `/api/docs` para ficar atrás do mesmo prefixo que o Caddy encaminha para a API.
   await app.register(swaggerUi, { routePrefix: '/api/docs' });
 
   await app.register(healthRoutes(deps.probes), { prefix: '/api' });
+  await app.register(
+    modules.identity.routes({
+      service: modules.identity.service,
+      guards,
+      secureCookies: config.NODE_ENV === 'production',
+      loginRateLimitMax: config.LOGIN_RATE_LIMIT_MAX,
+    }),
+    { prefix: '/api' },
+  );
+  await app.register(modules.tenancy.routes(modules.tenancy.service, guards), { prefix: '/api' });
 
   return app;
 }

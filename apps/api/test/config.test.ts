@@ -10,6 +10,8 @@ describe('loadConfig', () => {
       PORT: 4000,
       LOG_LEVEL: 'info',
       MONGO_URL: 'mongodb://x',
+      ALLOWED_ORIGINS: 'http://localhost:3000,http://localhost:8080,https://localhost:8443',
+      LOGIN_RATE_LIMIT_MAX: 10,
     });
   });
 

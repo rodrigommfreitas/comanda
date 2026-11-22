@@ -14,7 +14,8 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 - `pnpm dev`: API (:3001) e web (:3000) com recarregamento automático; o worker é `pnpm --filter @comanda/api dev:worker`
 - `pnpm check`: ESLint + Prettier + `tsc` em todos os pacotes (tem de passar antes de cada commit)
 - `pnpm test`: Vitest; a API usa inject contra MongoDB 9 em memória (replica set)
-- `pnpm test:e2e`: Playwright contra o Compose completo *(por fazer)*
+- `pnpm test:e2e`: Playwright contra o Caddy (`pnpm infra:up` antes); depois, contra o Compose completo
+- `pnpm seed`: organização de demonstração com uma conta por papel (palavra-passe `comanda-demo`)
 - `pnpm openapi`: regenera `apps/api/openapi.json` (a CI falha se estiver desatualizado)
 - `docker compose --profile full up`: tudo em contentores *(por fazer: faltam os Dockerfiles)*
 
@@ -28,6 +29,10 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 - **O Swagger UI está em `/api/docs`** e não em `/docs`, porque o Caddy só encaminha `/api` para a API.
 - **O `shadcn add` gera `import { cn } from "cn"`** e instala o pacote `cn`. Troca-se por `@comanda/ui/lib/utils` e remove-se o pacote.
 - **pnpm 12:** os scripts de instalação só correm para os pacotes em `allowBuilds` (`pnpm-workspace.yaml`).
+- **Sessões com token próprio, e não `@fastify/session`:** o v11 guarda a "geração" da sessão em claro e o store fica difícil de explicar. Usa-se um cookie `comanda_session` com 32 bytes aleatórios, com o SHA-256 em `sessions` (TTL de 7 dias), e o login emite sempre um token novo (contra a fixação de sessão).
+- **Os papéis vêm da base de dados em cada pedido** (`tenancy.service.access`). As guardas: sem papel → 404, papel sem a permissão → 403.
+- **Teste de isolamento:** cada rota nova tem de entrar em `TENANT_ROUTES` ou em `NOT_TENANT_SCOPED` (`apps/api/test/isolation.test.ts`), senão a suíte falha.
+- **Formulários:** a dica de um campo fica fora do `<label>`, ligada com `aria-describedby`, porque dentro do label entra no nome acessível (o Playwright e o axe apanharam isto).
 - **Lint:** a regra `consistent-type-assertions: never` proíbe o `as` em `apps/api/src` (o `as const` continua permitido), e o `no-restricted-imports` impõe as fronteiras dos módulos.
 
 ## Mapa do repositório
@@ -82,3 +87,4 @@ docs/                plano, ADRs, referência (enunciados e labs)
 - Se um pedido contrariar um ADR, pára e pergunta. Não alteres a arquitetura em silêncio.
 - `docs/referencia/labs/` é **referência de padrões e armadilhas**. **Não** copies nomes, domínio nem estrutura do QuizLive: "um laboratório com os nomes mudados" é penalizado.
 - Quando eu corrigir algo que fizeste mal, acrescenta a regra a este ficheiro.
+- **No fim de cada iteração, a aplicação fica a correr** para eu a testar: `pnpm infra:up` e `pnpm dev` (API :3001, web :3000, Caddy em http://localhost:8080). Podes parar e reiniciar durante o trabalho, mas nunca terminar uma iteração com ela parada. Confirma que `http://localhost:8080/api/ready` responde antes de dizer que acabaste.

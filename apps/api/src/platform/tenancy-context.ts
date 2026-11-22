@@ -8,3 +8,8 @@ export interface TenantContext {
   /** Presente quando o recurso pertence a uma loja. */
   readonly storeId?: string;
 }
+
+/** Contexto de um recurso que pertence a uma loja. */
+export interface StoreContext extends TenantContext {
+  readonly storeId: string;
+}

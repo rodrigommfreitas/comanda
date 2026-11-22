@@ -1,8 +1,11 @@
+import type { OrgRole, StoreRole } from '@comanda/contract';
+
 /**
  * Permissões e papéis nos dois âmbitos (plano, §3). As rotas pedem PERMISSÕES
  * (`requirePermission('price:edit')`), nunca nomes de papéis, e esta tabela é a única fonte.
  *
- * RASCUNHO derivado da tabela de atores do plano: rever a dois antes da fase de identidade.
+ * Derivado da tabela de atores do plano. Os NOMES dos papéis estão no contrato; o que
+ * cada papel pode fazer está só aqui, no servidor.
  */
 export const PERMISSIONS = [
   // Organização (o que é da marca)
@@ -31,9 +34,6 @@ export const PERMISSIONS = [
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
-
-export type OrgRole = 'org_owner' | 'menu_manager' | 'analyst';
-export type StoreRole = 'store_manager' | 'cashier' | 'kitchen';
 
 const STORE_MANAGER: readonly Permission[] = [
   'store:settings',

@@ -41,6 +41,31 @@ jobs:
       - name: Build do web
         run: pnpm --filter @comanda/web build
 
+  e2e:
+    # Playwright contra o Caddy, com a API e o web em modo dev (até haver o perfil `full`).
+    runs-on: ubuntu-latest
+    needs: check-and-test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: pnpm infra:up
+      - run: pnpm --filter @comanda/e2e exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+        env:
+          CI: 'true'
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+
   infra:
     # O risco do §14: o replica set do MongoDB no Docker tem de arrancar sozinho.
     runs-on: ubuntu-latest

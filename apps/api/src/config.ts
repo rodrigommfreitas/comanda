@@ -25,9 +25,26 @@ const Env = Type.Object({
     { default: 'info' },
   ),
   MONGO_URL: Type.String({ minLength: 1 }),
+  /**
+   * Origens de onde o browser pode fazer mutações (defesa CSRF, além do SameSite=Lax).
+   * Separadas por vírgulas, sem barra final.
+   */
+  ALLOWED_ORIGINS: Type.String({
+    default: 'http://localhost:3000,http://localhost:8080,https://localhost:8443',
+  }),
+  /** Tentativas de login por IP e por minuto. */
+  LOGIN_RATE_LIMIT_MAX: Type.Integer({ minimum: 1, default: 10 }),
 });
 
 export type AppConfig = Type.Static<typeof Env>;
+
+export function allowedOrigins(config: AppConfig): ReadonlySet<string> {
+  return new Set(
+    config.ALLOWED_ORIGINS.split(',')
+      .map((o) => o.trim())
+      .filter((o) => o.length > 0),
+  );
+}
 
 export class ConfigError extends Error {}
 

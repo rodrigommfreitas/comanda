@@ -38,7 +38,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: String.raw`^\.\./[^/]+/(?!index\.ts$).+`,
+              regex: String.raw`^\.\./(?!\.\.)[^/]+/(?!index\.ts$).+`,
               message: 'Importa só modules/<outro>/index.ts (a API pública do módulo).',
             },
           ],

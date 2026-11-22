@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { inject } from 'vitest';
-import { buildApp, type AppDeps } from '../../src/app.ts';
+import { buildApp, createModules, type AppDeps } from '../../src/app.ts';
 import { loadConfig } from '../../src/config.ts';
 import { connectMongo, disconnectMongo, pingMongo } from '../../src/platform/db/mongo.ts';
 import { MemoryEventBus } from '../../src/platform/eventbus/index.ts';
@@ -9,24 +9,36 @@ import { MemoryEventBus } from '../../src/platform/eventbus/index.ts';
  * Uma app por ficheiro de teste, com a sua própria base de dados dentro do replica set
  * partilhado, para os ficheiros poderem correr em paralelo sem se pisarem.
  */
-export async function buildTestApp(overrides: Partial<AppDeps> = {}) {
+export async function buildTestApp(
+  overrides: Partial<Omit<AppDeps, 'config'>> & { env?: Record<string, string> } = {},
+) {
   const uri = new URL(inject('mongoUri'));
   uri.pathname = `/comanda-test-${randomUUID()}`;
-  const config = loadConfig({ NODE_ENV: 'test', MONGO_URL: uri.toString() });
+  const config = loadConfig({
+    NODE_ENV: 'test',
+    MONGO_URL: uri.toString(),
+    // Os testes fazem muitos logins seguidos; o teste do limite baixa-o explicitamente.
+    LOGIN_RATE_LIMIT_MAX: '10000',
+    ...overrides.env,
+  });
   await connectMongo(config.MONGO_URL);
 
+  const modules = overrides.modules ?? createModules();
   const app = await buildApp({
     config,
-    bus: new MemoryEventBus(),
-    probes: { mongo: pingMongo },
-    ...overrides,
+    bus: overrides.bus ?? new MemoryEventBus(),
+    probes: overrides.probes ?? { mongo: pingMongo },
+    modules,
   });
 
   return {
     app,
+    modules,
     async close() {
       await app.close();
       await disconnectMongo();
     },
   };
 }
+
+export type TestContext = Awaited<ReturnType<typeof buildTestApp>>;
