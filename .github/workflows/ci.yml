@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - name: Cache do pnpm e do binário do MongoDB em memória
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/pnpm/store
+            ~/.cache/mongodb-binaries
+            node_modules/.cache/mongodb-memory-server
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint, formatação e tipos
+        run: pnpm check
+
+      - name: Testes (unidade e API com inject)
+        run: pnpm test
+
+      - name: openapi.json atualizado
+        run: |
+          pnpm openapi
+          git diff --exit-code -- apps/api/openapi.json || {
+            echo "::error::apps/api/openapi.json está desatualizado: corre 'pnpm openapi' e faz commit."
+            exit 1
+          }
+
+      - name: Build do web
+        run: pnpm --filter @comanda/web build
+
+  infra:
+    # O risco do §14: o replica set do MongoDB no Docker tem de arrancar sozinho.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compose sobe e fica saudável
+        run: docker compose -f infra/docker-compose.yml up -d --wait mongo redis
+      - name: O MongoDB é primário de um replica set
+        run: docker compose -f infra/docker-compose.yml exec -T mongo mongosh --quiet --eval 'db.hello().isWritablePrimary' | grep true
+      - if: always()
+        run: docker compose -f infra/docker-compose.yml down -v

@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+apps/api/openapi.json
+docs/
+.next/
+
+# Os documentos são escritos à mão: o Prettier não lhes mexe.
+*.md

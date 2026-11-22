@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Pacotes autorizados a correr scripts de instalação (o pnpm bloqueia-os por omissão).
+allowBuilds:
+  esbuild: true
+  mongodb-memory-server: true

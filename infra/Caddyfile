@@ -1,0 +1,27 @@
+# Uma só origem para o site e a API: sem CORS e sem problemas de cookies (plano, §2.4).
+# https://localhost:8443 (certificado local do Caddy, com HTTP/2) e http://localhost:8080.
+
+(comanda) {
+	# A API: qualquer instância serve qualquer pedido (sem estado).
+	handle /api/* {
+		# flush_interval -1: os eventos SSE seguem logo, sem buffer.
+		reverse_proxy {$API_UPSTREAM:host.docker.internal:3001} {
+			flush_interval -1
+		}
+	}
+
+	# Tudo o resto é o Next.js. Comprimido aqui, e nunca no SSE (atrasaria os eventos).
+	handle {
+		encode zstd gzip
+		reverse_proxy {$WEB_UPSTREAM:host.docker.internal:3000}
+	}
+}
+
+localhost:8443 {
+	tls internal
+	import comanda
+}
+
+http://localhost:8080 {
+	import comanda
+}

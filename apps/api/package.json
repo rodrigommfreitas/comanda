@@ -1,0 +1,38 @@
+{
+  "name": "@comanda/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/main.api.ts",
+    "dev:worker": "tsx watch --env-file-if-exists=../../.env src/main.worker.ts",
+    "start": "tsx src/main.api.ts",
+    "start:worker": "tsx src/main.worker.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "openapi": "tsx scripts/openapi.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "mongodb-memory-server": "^11.3.0",
+    "pino-pretty": "^13.2.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "@comanda/contract": "workspace:*",
+    "@fastify/swagger": "^9.9.5",
+    "@fastify/swagger-ui": "^6.1.5",
+    "@fastify/type-provider-typebox": "^6.3.0",
+    "fastify": "^5.12.8",
+    "mongoose": "^9.12.3",
+    "pino": "^10.4.0",
+    "typebox": "^1.4.7"
+  },
+  "config": {
+    "mongodbMemoryServer": {
+      "version": "9.0.8"
+    }
+  }
+}

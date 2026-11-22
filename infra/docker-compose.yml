@@ -1,0 +1,53 @@
+# Infraestrutura de desenvolvimento: `pnpm infra:up`.
+# A API, o worker e o web correm no PC com recarregamento automático (`pnpm dev`).
+# O perfil `full` (tudo em contentores) acrescenta-se quando houver Dockerfiles.
+name: comanda
+
+services:
+  mongo:
+    image: mongo:9.0.8
+    # Replica set de um nó: as transações (pagamentos, publicar menu) só existem em replica set.
+    command: ['--replSet', 'rs0', '--bind_ip_all']
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo-data:/data/db
+    # O healthcheck também INICIA o replica set na primeira vez (rs.status() falha → rs.initiate()).
+    # O membro anuncia-se como `mongo:27017`; do PC liga-se com `directConnection=true`.
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }).ok }"
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 5s
+
+  redis:
+    image: redis:8.8.4-alpine
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    ports:
+      - '8080:8080' # HTTP
+      - '8443:8443' # HTTPS + HTTP/2 (limite de 6 ligações SSE por origem em HTTP/1.1)
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    # Em desenvolvimento a API (3001) e o web (3000) correm no PC, fora do Docker.
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
+volumes:
+  mongo-data:
+  caddy-data:

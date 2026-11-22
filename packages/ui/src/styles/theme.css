@@ -1,0 +1,109 @@
+/*
+ * Design tokens do Comanda (Tailwind CSS 4). Nada de cores ou tamanhos soltos nas páginas:
+ * usa-se `bg-background`, `text-muted-foreground`, `rounded-lg`, etc.
+ *
+ * As variáveis seguem a convenção do shadcn/ui, para os componentes gerados em
+ * `src/components` as usarem sem alterações. Os pares fundo/texto cumprem contraste AA.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+/* Os componentes partilhados também usam classes do Tailwind: a app tem de as ver. */
+@source "../";
+
+:root {
+  --radius: 0.625rem;
+
+  --background: oklch(0.99 0 0);
+  --foreground: oklch(0.18 0.01 260);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.5 0.17 35);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.95 0.01 260);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.95 0.01 260);
+  --muted-foreground: oklch(0.45 0.02 260);
+  --accent: oklch(0.94 0.03 60);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.53 0.2 27);
+  --border: oklch(0.88 0.01 260);
+  --input: oklch(0.88 0.01 260);
+  --ring: oklch(0.5 0.17 35);
+
+  /* Estados operacionais (KDS, ecrã de estado): tempo dentro, perto e fora do alvo. */
+  --success: oklch(0.52 0.13 150);
+  --warning: oklch(0.62 0.14 75);
+  --danger: oklch(0.53 0.2 27);
+}
+
+.dark {
+  --background: oklch(0.16 0.01 260);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.21 0.01 260);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.21 0.01 260);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.72 0.15 45);
+  --primary-foreground: oklch(0.16 0.01 260);
+  --secondary: oklch(0.27 0.01 260);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.27 0.01 260);
+  --muted-foreground: oklch(0.75 0.02 260);
+  --accent: oklch(0.3 0.03 60);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.68 0.19 25);
+  --border: oklch(0.32 0.01 260);
+  --input: oklch(0.32 0.01 260);
+  --ring: oklch(0.72 0.15 45);
+  --success: oklch(0.72 0.15 150);
+  --warning: oklch(0.8 0.14 80);
+  --danger: oklch(0.68 0.19 25);
+}
+
+@theme inline {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  /* Foco sempre visível (requisito de cada ecrã). */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}

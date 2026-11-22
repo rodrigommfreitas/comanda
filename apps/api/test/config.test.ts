@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { ConfigError, loadConfig } from '../src/config.ts';
+
+describe('loadConfig', () => {
+  it('aplica os valores por omissão e converte o PORT', () => {
+    const config = loadConfig({ MONGO_URL: 'mongodb://x', PORT: '4000', PATH: '/bin' });
+    expect(config).toEqual({
+      NODE_ENV: 'development',
+      HOST: '0.0.0.0',
+      PORT: 4000,
+      LOG_LEVEL: 'info',
+      MONGO_URL: 'mongodb://x',
+    });
+  });
+
+  it('falha no arranque se faltar o MONGO_URL', () => {
+    expect(() => loadConfig({})).toThrow(ConfigError);
+  });
+
+  it('falha com um NODE_ENV desconhecido', () => {
+    expect(() => loadConfig({ MONGO_URL: 'mongodb://x', NODE_ENV: 'staging' })).toThrow(/NODE_ENV/);
+  });
+});

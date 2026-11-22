@@ -1,0 +1,84 @@
+# Comanda
+
+Plataforma multi-inquilino de pedidos e cozinha em tempo real para cadeias de serviço rápido.
+Projeto de Programação Avançada para a Internet (MEI, ESTSetúbal). Entrega: 22 jan 2027. Discussão: 25–29 jan 2027.
+
+O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em `docs/adr/`. Lê o ADR relevante antes de mudar arquitetura.
+
+## Comandos
+
+> Mantém esta lista atualizada. Os que ainda não existem estão marcados com *(por fazer)*.
+
+- `corepack enable && pnpm install`: instala o monorepo (pnpm fixado em `packageManager`)
+- `pnpm infra:up` / `pnpm infra:down`: sobe/desce MongoDB (replica set), Redis e Caddy em Docker (MinIO *(por fazer)*)
+- `pnpm dev`: API (:3001) e web (:3000) com recarregamento automático; o worker é `pnpm --filter @comanda/api dev:worker`
+- `pnpm check`: ESLint + Prettier + `tsc` em todos os pacotes (tem de passar antes de cada commit)
+- `pnpm test`: Vitest; a API usa inject contra MongoDB 9 em memória (replica set)
+- `pnpm test:e2e`: Playwright contra o Compose completo *(por fazer)*
+- `pnpm openapi`: regenera `apps/api/openapi.json` (a CI falha se estiver desatualizado)
+- `docker compose --profile full up`: tudo em contentores *(por fazer: faltam os Dockerfiles)*
+
+## Convenções do bootstrap (nov 2026)
+
+- **TypeScript 6.0**, e não o 7: o `typescript-eslint` só suporta `<6.1`.
+- **Sem passo de build nos pacotes:** `contract` e `ui` exportam o `.ts` diretamente. A API corre com `tsx`, e o Next compila-os (`transpilePackages`).
+- **Imports relativos com extensão `.ts`** (`allowImportingTsExtensions`, `erasableSyntaxOnly`): nada de `enum` nem de *parameter properties*.
+- **O Fastify apaga as propriedades a mais em silêncio por omissão:** em `app.ts` está `removeAdditional: false`, para dar 400.
+- **`Value.Parse` do TypeBox 1.x não converte nem aplica defaults** sem `correctiveParse`. Usa-se `Default → Convert → Clean → Check` (ver `config.ts`).
+- **O Swagger UI está em `/api/docs`** e não em `/docs`, porque o Caddy só encaminha `/api` para a API.
+- **O `shadcn add` gera `import { cn } from "cn"`** e instala o pacote `cn`. Troca-se por `@comanda/ui/lib/utils` e remove-se o pacote.
+- **pnpm 12:** os scripts de instalação só correm para os pacotes em `allowBuilds` (`pnpm-workspace.yaml`).
+- **Lint:** a regra `consistent-type-assertions: never` proíbe o `as` em `apps/api/src` (o `as const` continua permitido), e o `no-restricted-imports` impõe as fronteiras dos módulos.
+
+## Mapa do repositório
+
+```
+apps/api/            Fastify + TypeBox + Mongoose (dois processos: main.api.ts e main.worker.ts)
+apps/web/            Next.js: online, quiosque, caixa, KDS, ecrã de estado, backoffice
+packages/contract/   esquemas TypeBox partilhados (pedidos, respostas, eventos SSE) + tipos
+packages/ui/         componentes partilhados, shadcn/ui gerado aqui, tokens do Tailwind 4
+e2e/                 testes Playwright
+infra/               docker-compose, Caddyfile, scripts de seed
+docs/                plano, ADRs, referência (enunciados e labs)
+```
+
+## Regras que não se negoceiam
+
+1. **O contrato é declarado uma vez**, em TypeBox, em `packages/contract`. Valida, serializa, gera o OpenAPI e dá os tipos ao frontend.
+2. **Corpos fechados** (`additionalProperties: false`), e uma resposta declarada para **cada** estado, erros incluídos.
+3. **Nenhum `as` em dados vindos do pedido.** Se for preciso, o esquema está errado.
+4. **Rota → serviço → repositório.** As rotas nunca tocam na base de dados. Os repositórios são interfaces.
+5. **Nenhum tipo do Mongoose fora do repositório.** `_id` passa a `id` na fronteira. Os ids são UUID em string.
+6. **Contexto de inquilino obrigatório** em todos os métodos de repositório. O inquilino vem do `Principal`, nunca do corpo. Um recurso de outro inquilino dá **404**.
+7. **As rotas pedem permissões** (`requirePermission('price:edit')`), nunca nomes de papéis.
+8. **401** = quem és? **403** = não podes. **404 antes de 403.**
+9. **Dinheiro em cêntimos inteiros.** Os preços são sempre calculados no servidor, a partir da versão do menu e da tabela de preços da loja.
+10. **Transições de estado atómicas:** `findOneAndUpdate` com o estado de origem no filtro. Se perder, a resposta é 409.
+11. **Eventos de tempo real só através do `EventBus`**, com o esquema do evento em `packages/contract`. Nunca se escreve diretamente numa ligação SSE.
+12. **Segredos:** na base de dados só ficam hashes (scrypt para palavras-passe, SHA-256 para tokens). Cookies `httpOnly`. Em `localStorage` só o carrinho e o idioma.
+13. **UI:** primeiro os elementos nativos (`<button>`, `<dialog>`, `<select>`, `<details>`), depois o shadcn/ui. Nunca uma `<div>` clicável, e nunca um componente feito à mão que prenda o foco, trate o teclado ou mantenha ARIA.
+14. **Testes em cada mudança:** inject para a API, Playwright para os fluxos. Quando o contrato muda, regenera-se o `openapi.json`.
+
+## Versões e armadilhas (verificadas nos labs, nov 2026)
+
+- **TypeBox 1.x:** o pacote é `typebox` e **não** `@sinclair/typebox`. Usa-se `Type.Static<typeof X>`.
+- **`@fastify/type-provider-typebox@6`:** o `withTypeProvider<TypeBoxTypeProvider>()` tem de ser **encadeado na criação** da instância. Os plugins são tipados com `FastifyPluginAsyncTypebox`.
+- **Defaults dos esquemas:** usar o validador do Fastify, e não o `TypeBoxValidatorCompiler`.
+- **`Type.Omit` sobre uma união** mantém só os campos comuns. Faz-se o Omit em cada ramo.
+- **Fastify 5:** `setErrorHandler<FastifyError>`. Um 204 declara-se como `Type.Null()` e responde-se com `send(null)`.
+- **Mongoose 9:**
+  - `pre('save', async function () {})`, sem `next`;
+  - `QueryFilter<T>`;
+  - `{ returnDocument: 'after' }`;
+  - `toObject<T>()`;
+  - `discriminatorKey` explícito.
+- **Hashing:** só `node:crypto` (scrypt e `timingSafeEqual`). Nada de bcrypt nem argon2.
+- **Cookies:** `secure` só em produção. Atrás do Caddy, o site e a API estão na mesma origem, por isso não há CORS.
+
+## Como trabalhar neste repositório
+
+- Os dois alunos têm de explicar e alterar qualquer parte do código **sem IA** na discussão. Explica as decisões e as alternativas, não te limites a escrever o código.
+- Antes de uma funcionalidade grande, apresenta um plano curto e espera pela aprovação.
+- Se um pedido contrariar um ADR, pára e pergunta. Não alteres a arquitetura em silêncio.
+- `docs/referencia/labs/` é **referência de padrões e armadilhas**. **Não** copies nomes, domínio nem estrutura do QuizLive: "um laboratório com os nomes mudados" é penalizado.
+- Quando eu corrigir algo que fizeste mal, acrescenta a regra a este ficheiro.
