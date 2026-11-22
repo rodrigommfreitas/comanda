@@ -38,6 +38,35 @@ export interface StoreDirectory {
     store: Store;
   } | null>;
   storeIdsOf(ctx: TenantContext): Promise<string[]>;
+  findPublicStoreById(storeId: string): Promise<{
+    organization: { id: string; name: string; slug: string; currency: string };
+    store: Store;
+  } | null>;
+}
+
+/** Um produto pronto a ser pedido: só o preço desta loja, e o que a cozinha precisa. */
+export interface PricedProduct {
+  id: string;
+  name: string;
+  priceCents: number;
+  productionMode: Product['productionMode'];
+  stationTypeId: string | undefined;
+  groups: {
+    id: string;
+    name: string;
+    minSelect: number;
+    maxSelect: number;
+    options: { id: string; name: string; priceCents: number }[];
+  }[];
+}
+
+/** O menu ativo de uma loja, na forma que o módulo `orders` usa para calcular preços. */
+export interface PricedMenu {
+  organizationId: string;
+  store: Store;
+  currency: string;
+  versionId: string;
+  products: ReadonlyMap<string, PricedProduct>;
 }
 
 export interface CatalogDeps {
@@ -468,6 +497,57 @@ export function createCatalogService(deps: CatalogDeps) {
         await bus.publish(`menu:${storeId}`, event);
       }
       return { ...record, active: true };
+    },
+
+    // ---------------------------------------------------------------- para os pedidos
+
+    /**
+     * O menu ativo da loja com os preços da sua tabela, para o `orders` calcular o
+     * pedido. É a ÚNICA fonte de preços de um pedido: o browser nunca envia preços.
+     */
+    async pricedMenu(storeId: string): Promise<PricedMenu | null> {
+      const found = await stores.findPublicStoreById(storeId);
+      const priceListId = found?.store.priceListId;
+      if (!found || !priceListId) return null;
+      const ctx = { organizationId: found.organization.id };
+      const { activeMenuVersionId } = await catalogs.get(ctx);
+      if (!activeMenuVersionId) return null;
+      const snapshot = await versions.findSnapshot(ctx, activeMenuVersionId);
+      if (!snapshot) return null;
+
+      const priceIn = (prices: PriceEntry[]) =>
+        prices.find((p) => p.priceListId === priceListId)?.cents;
+      const products = new Map<string, PricedProduct>();
+      for (const product of snapshot.products) {
+        const priceCents = priceIn(product.prices);
+        if (priceCents === undefined) continue;
+        products.set(product.id, {
+          id: product.id,
+          name: product.name,
+          priceCents,
+          productionMode: product.productionMode,
+          stationTypeId: product.stationTypeId,
+          groups: product.optionGroups.map((group) => ({
+            id: group.id,
+            name: group.name,
+            minSelect: group.minSelect,
+            maxSelect: group.maxSelect,
+            options: group.options.flatMap((option) => {
+              const cents = priceIn(option.prices);
+              return cents === undefined
+                ? []
+                : [{ id: option.id, name: option.name, priceCents: cents }];
+            }),
+          })),
+        });
+      }
+      return {
+        organizationId: found.organization.id,
+        store: found.store,
+        currency: found.organization.currency,
+        versionId: activeMenuVersionId,
+        products,
+      };
     },
 
     // ---------------------------------------------------------------- menu público

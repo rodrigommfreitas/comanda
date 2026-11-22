@@ -23,3 +23,4 @@ export function createCatalogModule(deps: { stores: StoreDirectory; bus: EventBu
 }
 
 export type CatalogModule = ReturnType<typeof createCatalogModule>;
+export type { CatalogService, PricedMenu, PricedProduct } from './service.ts';

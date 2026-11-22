@@ -133,6 +133,17 @@ export function createTenancyService(orgs: OrganizationRepository, stores: Store
       return store ? { organization, store } : null;
     },
 
+    /**
+     * Dados públicos (criar um pedido): a loja pelo id e a sua organização.
+     * Quem chama é um cliente sem conta: o inquilino vem da loja, nunca do corpo.
+     */
+    async findPublicStoreById(storeId: string) {
+      const store = await stores.findByIdPublic(storeId);
+      if (!store) return null;
+      const organization = await orgs.findByIdPublic(store.organizationId);
+      return organization ? { organization, store } : null;
+    },
+
     /** Para avisar todas as lojas (ex.: `menu.published`). */
     async storeIdsOf(ctx: TenantContext) {
       return stores.listIds(ctx);

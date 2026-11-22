@@ -21,7 +21,7 @@ const DEMO_USERS = {
 
 const config = loadConfig();
 await connectMongo(config.MONGO_URL);
-const { identity, tenancy, catalog } = createModules({ bus: new MemoryEventBus() });
+const { identity, tenancy, catalog } = createModules({ bus: new MemoryEventBus(), config });
 
 async function ensureUser(email: string, name: string): Promise<string> {
   try {

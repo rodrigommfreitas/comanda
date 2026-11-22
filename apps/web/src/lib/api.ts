@@ -3,7 +3,13 @@ import { Type } from 'typebox';
 import { Value } from 'typebox/value';
 import {
   ApiError,
+  FakeIntent,
   Health,
+  Order,
+  PaymentStart,
+  TotalChanged,
+  type CreateOrder,
+  type FakeDecision,
   Me,
   Organization,
   Store,
@@ -26,29 +32,34 @@ import {
 export class ApiRequestError extends Error {
   readonly status: number;
   readonly body: ApiError | undefined;
+  /** O corpo tal como veio, para respostas de erro com campos próprios (ex.: o 409 do total). */
+  readonly raw: unknown;
 
-  constructor(status: number, body: ApiError | undefined) {
+  constructor(status: number, body: ApiError | undefined, raw: unknown) {
     super(body?.message ?? `HTTP ${status}`);
     this.status = status;
     this.body = body;
+    this.raw = raw;
   }
 }
 
 async function request<S extends TSchema>(
   path: string,
   schema: S,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<Static<S>> {
   const res = await fetch(path, {
     method: init.method ?? 'GET',
     credentials: 'same-origin',
-    ...(init.body !== undefined
-      ? { body: JSON.stringify(init.body), headers: { 'content-type': 'application/json' } }
-      : {}),
+    headers: {
+      ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...init.headers,
+    },
+    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
   });
   const data: unknown = res.status === 204 ? null : await res.json().catch(() => undefined);
   if (!res.ok) {
-    throw new ApiRequestError(res.status, Value.Check(ApiError, data) ? data : undefined);
+    throw new ApiRequestError(res.status, Value.Check(ApiError, data) ? data : undefined, data);
   }
   if (!Value.Check(schema, data)) {
     throw new Error(`Resposta de ${path} não respeita o contrato`);
@@ -74,7 +85,31 @@ export const api = {
     request(`/api/orgs/${orgId}/stores`, Store, { method: 'POST', body }),
   updateStore: (storeId: string, body: UpdateStore) =>
     request(`/api/stores/${storeId}`, Store, { method: 'PATCH', body }),
+
+  createOrder: (storeId: string, body: CreateOrder, idempotencyKey: string) =>
+    request(`/api/stores/${storeId}/orders`, Order, {
+      method: 'POST',
+      body,
+      headers: { 'idempotency-key': idempotencyKey },
+    }),
+  order: (orderId: string) => request(`/api/orders/${orderId}`, Order),
+  startPayment: (orderId: string) =>
+    request(`/api/orders/${orderId}/payments`, PaymentStart, { method: 'POST' }),
+  fakeIntent: (intentId: string) => request(`/api/fake-provider/intents/${intentId}`, FakeIntent),
+  fakeDecision: (intentId: string, body: FakeDecision) =>
+    request(`/api/fake-provider/intents/${intentId}/decision`, FakeIntent, {
+      method: 'POST',
+      body,
+    }),
 };
+
+/** O 409 "o total mudou": devolve o novo total, ou undefined se o erro for outro. */
+export function changedTotal(error: unknown): number | undefined {
+  if (error instanceof ApiRequestError && Value.Check(TotalChanged, error.raw)) {
+    return error.raw.totalCents;
+  }
+  return undefined;
+}
 
 /** A mensagem a mostrar ao utilizador para um erro de um pedido. */
 export function errorMessage(error: unknown): string {

@@ -36,6 +36,10 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 - **Os preços têm rota própria:** `PUT /orgs/:oid/products/:pid/prices` exige `price:edit`. A edição do produto (`catalog:edit`) não aceita preços (400).
 - **Transações:** `inTransaction(fn)` em `platform/db/mongo.ts`. Com `transactionAsyncLocalStorage`, os repositórios não recebem a sessão. Dentro de uma transação, `Model.create([doc])` (com array).
 - **Menu público:** `GET /api/menus/:orgSlug/:storeSlug`, com ETag = versão + tabela da loja, `Cache-Control: public, no-cache` e 304. Um produto sem preço na tabela da loja não aparece.
+- **O acesso do convidado a um pedido é um cookie por pedido** (`comanda_order`, com o caminho preso a `/api/orders/<id>`, e o SHA-256 em `orders.accessTokenHash`). Não é um `Principal`: só dá acesso àquele pedido. Repetir a criação com o mesmo `Idempotency-Key` roda o token (a primeira resposta pode ter-se perdido).
+- **Os preços de um pedido vêm só de `catalog.service.pricedMenu(storeId)`.** As regras dos grupos e a soma estão em `orders/pricing.ts`, uma função pura. O IVA é de 13%, incluído.
+- **Pagamentos:** `PaymentProvider` com `FakePaymentProvider` (HMAC sobre `<timestamp>.<corpo em bruto>`). O simulador (`/api/fake-provider/...`) assina e entrega ao MESMO `handleWebhook`. O webhook tem um parser em bruto só no seu âmbito encapsulado. Dentro de uma transação, um erro de chave duplicada aborta-a, por isso apanha-se FORA do `inTransaction`. Os eventos de tempo real só se publicam depois do commit.
+- **`ensureIndexes()` antes de servir** (no `main.api.ts` e nos testes): sem isto, numa base de dados nova, o índice único pode ainda não existir.
 - **O e2e corre `pnpm seed` no `globalSetup`:** os testes do menu usam a organização `demo`.
 - **Formulários:** a dica de um campo fica fora do `<label>`, ligada com `aria-describedby`, porque dentro do label entra no nome acessível (o Playwright e o axe apanharam isto).
 - **Lint:** a regra `consistent-type-assertions: never` proíbe o `as` em `apps/api/src` (o `as const` continua permitido), e o `no-restricted-imports` impõe as fronteiras dos módulos.

@@ -1,4 +1,5 @@
 import type { InjectOptions } from 'fastify';
+import { randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
 import type { App, Modules } from '../../src/app.ts';
 import { registerUser, type LoggedIn } from './auth.ts';
@@ -13,6 +14,46 @@ export interface SeededOrg {
   storeManager: LoggedIn;
   cashier: LoggedIn;
   catalog: SeededCatalog;
+  /** Um pedido por pagar na loja, feito por um cliente convidado. */
+  order: SeededOrder;
+}
+
+export interface SeededOrder {
+  id: string;
+  number: string;
+  /** O cookie de acesso ao pedido (só o cliente que o fez o tem). */
+  guestHeaders: { cookie: string };
+}
+
+/** Um pedido válido: o produto do seed, sem extras (o grupo é opcional). */
+export function orderBody(catalog: SeededCatalog, overrides: object = {}) {
+  return {
+    items: [{ productId: catalog.productId, optionIds: [], quantity: 1 }],
+    fulfillment: 'take_away',
+    customer: { name: 'Cliente', email: 'cliente@exemplo.pt' },
+    expectedTotalCents: 750,
+    ...overrides,
+  };
+}
+
+export async function placeOrder(
+  app: App,
+  storeId: string,
+  catalog: SeededCatalog,
+): Promise<SeededOrder> {
+  const res = await app.inject({
+    method: 'POST',
+    url: `/api/stores/${storeId}/orders`,
+    headers: { 'idempotency-key': randomUUID() },
+    payload: orderBody(catalog),
+  });
+  expect(res.statusCode, res.body).toBe(201);
+  const cookie = res.cookies.find((c) => c.name === 'comanda_order');
+  return {
+    id: res.json().id,
+    number: res.json().number,
+    guestHeaders: { cookie: `comanda_order=${cookie?.value ?? ''}` },
+  };
 }
 
 export interface SeededCatalog {
@@ -151,8 +192,20 @@ export async function seedOrg(app: App, modules: Modules, label: string): Promis
   await modules.tenancy.service.setStoreMember(ctx, cashier.userId, 'cashier');
 
   const catalog = await seedCatalog(app, owner, orgId, storeId, label);
+  const order = await placeOrder(app, storeId, catalog);
 
-  return { orgId, orgName, orgSlug, storeId, storeName, owner, storeManager, cashier, catalog };
+  return {
+    orgId,
+    orgName,
+    orgSlug,
+    storeId,
+    storeName,
+    owner,
+    storeManager,
+    cashier,
+    catalog,
+    order,
+  };
 }
 
 /** Duas organizações independentes, para os testes de isolamento. */

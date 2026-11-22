@@ -1,0 +1,99 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import type { Order } from '@comanda/contract';
+import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { formatMoney } from '@/lib/format';
+import { ORDER_STATUS_LABEL } from '@/lib/order-status';
+
+type State =
+  | { kind: 'loading' }
+  | { kind: 'not-found' }
+  | { kind: 'error'; message: string }
+  | { kind: 'ready'; order: Order };
+
+/**
+ * Acompanhar o pedido. O browser envia sozinho o cookie de acesso ao pedido (httpOnly,
+ * preso a /api/orders/<id>). Por agora atualiza-se com um botão; com o SSE passa a
+ * atualizar-se sozinho.
+ */
+export function OrderTracking({ orderId }: { orderId: string }) {
+  const [state, setState] = useState<State>({ kind: 'loading' });
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.order(orderId).then(
+      (order) => !cancelled && setState({ kind: 'ready', order }),
+      (e: unknown) => {
+        if (cancelled) return;
+        if (e instanceof ApiRequestError && e.status === 404) setState({ kind: 'not-found' });
+        else setState({ kind: 'error', message: errorMessage(e) });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [orderId, version]);
+
+  if (state.kind === 'loading') return <p role="status">A carregar o pedido…</p>;
+  if (state.kind === 'error') return <p role="alert">{state.message}</p>;
+  if (state.kind === 'not-found') {
+    return <p>Pedido não encontrado. Só o browser em que o pedido foi feito o pode acompanhar.</p>;
+  }
+
+  const { order } = state;
+  return (
+    <div className="flex flex-col gap-6">
+      <section
+        aria-labelledby="number-label"
+        className="flex flex-col items-center gap-2 rounded-xl border bg-card p-6"
+      >
+        <p id="number-label" className="text-sm text-muted-foreground">
+          O seu número
+        </p>
+        <p className="text-6xl font-bold tracking-wider">{order.number}</p>
+        <p role="status" className="text-lg font-medium">
+          {ORDER_STATUS_LABEL[order.status]}
+        </p>
+        <button
+          type="button"
+          onClick={refresh}
+          className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
+        >
+          Atualizar
+        </button>
+      </section>
+
+      <section aria-labelledby="items-title" className="flex flex-col gap-2">
+        <h2 id="items-title" className="text-xl font-semibold">
+          Pedido
+        </h2>
+        <ul className="flex flex-col gap-2">
+          {order.items.map((item) => (
+            <li key={item.id} className="flex justify-between gap-4">
+              <span>
+                {item.quantity} × {item.name}
+                {item.options.length > 0 && (
+                  <span className="block text-sm text-muted-foreground">
+                    {item.options.map((o) => o.name).join(', ')}
+                  </span>
+                )}
+              </span>
+              <span>{formatMoney(item.lineTotalCents, order.currency)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="flex justify-between border-t pt-2 font-semibold">
+          <span>Total</span>
+          <span>{formatMoney(order.totalCents, order.currency)}</span>
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Inclui IVA de {formatMoney(order.vatCents, order.currency)} ·{' '}
+          {order.fulfillment === 'eat_in' ? 'Comer aqui' : 'Para levar'}
+        </p>
+      </section>
+    </div>
+  );
+}

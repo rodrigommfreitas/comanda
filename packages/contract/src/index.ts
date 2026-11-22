@@ -5,3 +5,5 @@ export * from './auth.ts';
 export * from './tenancy.ts';
 export * from './catalog.ts';
 export * from './events.ts';
+export * from './orders.ts';
+export * from './payments.ts';

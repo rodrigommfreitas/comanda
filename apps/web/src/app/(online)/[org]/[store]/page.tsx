@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { CartBar } from '@/components/menu/cart-bar';
 import { ProductCard } from '@/components/menu/product-card';
 import { fetchStoreMenu } from '@/lib/server-api';
 
@@ -57,13 +58,18 @@ export default async function StoreMenuPage({ params }: PageProps<'/[org]/[store
             <ul className="flex flex-col gap-3">
               {category.products.map((product) => (
                 <li key={product.id}>
-                  <ProductCard product={product} currency={menu.currency} />
+                  <ProductCard product={product} currency={menu.currency} storeId={menu.store.id} />
                 </li>
               ))}
             </ul>
           </section>
         ))}
       </main>
+      <CartBar
+        storeId={menu.store.id}
+        currency={menu.currency}
+        checkoutHref={`/${org}/${store}/checkout`}
+      />
     </div>
   );
 }

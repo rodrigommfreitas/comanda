@@ -1,6 +1,6 @@
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
-import { connectMongo, disconnectMongo, pingMongo } from './platform/db/mongo.ts';
+import { connectMongo, disconnectMongo, ensureIndexes, pingMongo } from './platform/db/mongo.ts';
 import { MemoryEventBus } from './platform/eventbus/index.ts';
 
 /** Processo da API: HTTP e SSE, sem estado, em várias instâncias (ADR 0003). */
@@ -9,6 +9,7 @@ await connectMongo(config.MONGO_URL);
 
 const bus = new MemoryEventBus();
 const app = await buildApp({ config, bus, probes: { mongo: pingMongo } });
+await ensureIndexes();
 
 let closing = false;
 async function shutdown(signal: string): Promise<void> {

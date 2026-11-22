@@ -1,0 +1,103 @@
+import { randomUUID } from 'node:crypto';
+import mongoose, { Schema } from 'mongoose';
+
+/**
+ * Privado ao módulo `orders`. O pedido é um AGREGADO: os itens (com cópia do nome e do
+ * preço), o pagamento e a cronologia são lidos juntos, são limitados e só fazem
+ * sentido com o pedido. Numa base relacional seriam `order_items` e `order_events`.
+ */
+const optionSchema = new Schema(
+  {
+    id: { type: String, required: true },
+    group: { type: String, required: true },
+    name: { type: String, required: true },
+    priceCents: { type: Number, required: true },
+  },
+  { _id: false },
+);
+
+const itemSchema = new Schema(
+  {
+    id: { type: String, required: true },
+    productId: { type: String, required: true },
+    name: { type: String, required: true },
+    quantity: { type: Number, required: true },
+    unitPriceCents: { type: Number, required: true },
+    options: { type: [optionSchema], default: [] },
+    lineTotalCents: { type: Number, required: true },
+    notes: { type: String },
+    productionMode: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+const STATUSES = [
+  'awaiting_payment',
+  'paid',
+  'preparing',
+  'ready',
+  'collected',
+  'expired',
+  'cancelled',
+];
+
+const orderSchema = new Schema(
+  {
+    _id: { type: String, default: () => randomUUID() },
+    organizationId: { type: String, required: true },
+    storeId: { type: String, required: true },
+    number: { type: String, required: true },
+    businessDate: { type: String, required: true },
+    status: { type: String, required: true, enum: STATUSES },
+    channel: { type: String, required: true, enum: ['online', 'kiosk', 'pos'] },
+    fulfillment: { type: String, required: true, enum: ['take_away', 'eat_in'] },
+    items: { type: [itemSchema], default: [] },
+    currency: { type: String, required: true },
+    totalCents: { type: Number, required: true },
+    vatCents: { type: Number, required: true },
+    menuVersionId: { type: String, required: true },
+    customer: {
+      name: { type: String, required: true },
+      email: { type: String, required: true },
+    },
+    // SHA-256 do token do cookie de acesso ao pedido (o convidado não tem conta).
+    accessTokenHash: { type: String, required: true },
+    idempotencyKey: { type: String, required: true },
+    // Hash do corpo do pedido: o mesmo Idempotency-Key com outro corpo é um erro.
+    requestHash: { type: String, required: true },
+    expiresAt: { type: Date, required: true },
+    paidAt: { type: Date },
+    timeline: {
+      type: [
+        new Schema(
+          { status: { type: String, required: true }, at: { type: Date, required: true } },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+  },
+  { timestamps: true, versionKey: false },
+);
+// Filas da cozinha, da montagem e do ecrã de estado (igualdade, igualdade, ordenação).
+orderSchema.index({ storeId: 1, status: 1, paidAt: 1 });
+// O número do dia não se repete na loja.
+orderSchema.index({ storeId: 1, businessDate: 1, number: 1 }, { unique: true });
+// Um pedido repetido (mesmo Idempotency-Key) não é criado duas vezes.
+orderSchema.index({ storeId: 1, idempotencyKey: 1 }, { unique: true });
+// Lista da loja com paginação por cursor.
+orderSchema.index({ storeId: 1, createdAt: -1, _id: -1 });
+// Varrimento dos não pagos que expiraram (worker): só esses entram no índice.
+orderSchema.index(
+  { status: 1, expiresAt: 1 },
+  { partialFilterExpression: { status: 'awaiting_payment' } },
+);
+
+/** O número do dia: `_id` = "<storeId>:<dia de negócio>", e um `$inc` atómico. */
+const counterSchema = new Schema(
+  { _id: { type: String, required: true }, seq: { type: Number, required: true, default: 0 } },
+  { versionKey: false },
+);
+
+export const OrderModel = mongoose.model('Order', orderSchema);
+export const CounterModel = mongoose.model('Counter', counterSchema);

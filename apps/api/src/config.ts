@@ -32,6 +32,14 @@ const Env = Type.Object({
   ALLOWED_ORIGINS: Type.String({
     default: 'http://localhost:3000,http://localhost:8080,https://localhost:8443',
   }),
+  /**
+   * Segredo partilhado entre o fornecedor de pagamentos simulado e o webhook (HMAC).
+   * Em produção, o equivalente é o "signing secret" da Stripe.
+   */
+  FAKE_PAYMENT_SECRET: Type.String({
+    minLength: 32,
+    default: 'dev-only-fake-payment-secret-change-me-in-production',
+  }),
   /** Tentativas de login por IP e por minuto. */
   LOGIN_RATE_LIMIT_MAX: Type.Integer({ minimum: 1, default: 10 }),
 });

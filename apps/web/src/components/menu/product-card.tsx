@@ -1,7 +1,8 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { StoreMenu } from '@comanda/contract';
+import { useCart } from '@/lib/cart';
 import { ALLERGEN_LABEL, formatMoney } from '@/lib/format';
 
 type MenuProduct = StoreMenu['categories'][number]['products'][number];
@@ -13,10 +14,20 @@ type MenuProduct = StoreMenu['categories'][number]['products'][number];
  *
  * O total aqui é só uma estimativa para o cliente: o servidor recalcula tudo no pedido.
  */
-export function ProductCard({ product, currency }: { product: MenuProduct; currency: string }) {
+export function ProductCard({
+  product,
+  currency,
+  storeId,
+}: {
+  product: MenuProduct;
+  currency: string;
+  storeId: string;
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<Record<string, string[]>>({});
   const [quantity, setQuantity] = useState(1);
+  const [notes, setNotes] = useState('');
+  const { add } = useCart(storeId);
   const titleId = `product-${product.id}-title`;
 
   const optionsTotal = product.optionGroups.reduce(
@@ -27,7 +38,36 @@ export function ProductCard({ product, currency }: { product: MenuProduct; curre
         .reduce((s, o) => s + o.priceCents, 0),
     0,
   );
-  const total = (product.priceCents + optionsTotal) * quantity;
+  const unitCents = product.priceCents + optionsTotal;
+  const total = unitCents * quantity;
+  // Os grupos "escolha 1" têm de estar escolhidos antes de adicionar (o servidor volta a ver).
+  const missing = product.optionGroups.filter((g) => (selected[g.id]?.length ?? 0) < g.minSelect);
+
+  function reset() {
+    setSelected({});
+    setQuantity(1);
+    setNotes('');
+  }
+
+  function onAdd(event: FormEvent<HTMLFormElement>) {
+    // O <form method="dialog"> fecha o diálogo sozinho; aqui só se guarda no carrinho.
+    const native = event.nativeEvent;
+    const submitter = 'submitter' in native ? native.submitter : null;
+    if (!(submitter instanceof HTMLButtonElement) || submitter.value !== 'add') return;
+    const chosen = product.optionGroups.flatMap((g) =>
+      g.options.filter((o) => selected[g.id]?.includes(o.id)),
+    );
+    add({
+      productId: product.id,
+      name: product.name,
+      optionIds: chosen.map((o) => o.id),
+      optionNames: chosen.map((o) => o.name),
+      quantity,
+      unitCents,
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    });
+    reset();
+  }
 
   function toggle(groupId: string, optionId: string, single: boolean, checked: boolean) {
     setSelected((current) => {
@@ -64,7 +104,7 @@ export function ProductCard({ product, currency }: { product: MenuProduct; curre
         aria-labelledby={titleId}
         className="m-auto w-full max-w-lg rounded-xl border bg-background p-0 text-foreground backdrop:bg-black/50"
       >
-        <form method="dialog" className="flex flex-col gap-4 p-6">
+        <form method="dialog" onSubmit={onAdd} className="flex flex-col gap-4 p-6">
           <h2 id={titleId} className="text-2xl font-semibold">
             {product.name}
           </h2>
@@ -130,14 +170,42 @@ export function ProductCard({ product, currency }: { product: MenuProduct; curre
             />
           </label>
 
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Notas para a cozinha (opcional)
+            <input
+              type="text"
+              maxLength={140}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="rounded-md border border-input bg-background px-3 py-2 text-base font-normal"
+            />
+          </label>
+
           <p className="text-lg">
             Total: <strong>{formatMoney(total, currency)}</strong>
           </p>
+          {missing.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              Falta escolher: {missing.map((g) => g.name).join(', ')}.
+            </p>
+          )}
 
+          {/* Num <form method="dialog">, qualquer botão de submeter fecha o <dialog>. */}
           <div className="flex justify-end gap-2">
-            {/* Num <form method="dialog">, submeter fecha o <dialog>. O carrinho chega na próxima fatia. */}
-            <button type="submit" className="rounded-md border px-4 py-2 hover:bg-accent">
+            <button
+              type="submit"
+              value="close"
+              className="rounded-md border px-4 py-2 hover:bg-accent"
+            >
               Fechar
+            </button>
+            <button
+              type="submit"
+              value="add"
+              disabled={missing.length > 0}
+              className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              Adicionar · {formatMoney(total, currency)}
             </button>
           </div>
         </form>

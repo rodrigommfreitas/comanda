@@ -96,6 +96,9 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
   }),
   'GET /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
   'POST /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
+
+  // pedidos
+  'GET /api/orders/:id': (v) => ({ url: `/api/orders/${v.order.id}` }),
 };
 
 /** Rotas sem dados de um inquilino, e porquê. */
@@ -109,6 +112,13 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'POST /api/orgs': 'cria um inquilino novo',
   'GET /api/menus/:orgSlug/:storeSlug':
     'público: o inquilino vem do endereço, e só sai o menu publicado',
+  'POST /api/stores/:sid/orders':
+    'público: qualquer cliente pede em qualquer loja; o inquilino vem da loja',
+  'POST /api/orders/:id/payments':
+    'só com o cookie do próprio pedido, nunca com um papel (testado em payments.test.ts)',
+  'POST /api/payments/webhooks/fake': 'fornecedor: autenticado pela assinatura HMAC',
+  'GET /api/fake-provider/intents/:intentId': 'página do fornecedor simulado',
+  'POST /api/fake-provider/intents/:intentId/decision': 'página do fornecedor simulado',
 };
 
 describe('isolamento entre inquilinos', () => {

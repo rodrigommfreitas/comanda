@@ -128,6 +128,14 @@ export class MongoOrganizationRepository implements OrganizationRepository {
     return added.matchedCount > 0;
   }
 
+  async findByIdPublic(organizationId: string) {
+    const doc = await OrganizationModel.findById(
+      organizationId,
+      ORG_FIELDS,
+    ).lean<StoredOrganization>();
+    return doc ? toOrganization(doc) : null;
+  }
+
   async findBySlug(slug: string) {
     const doc = await OrganizationModel.findOne({ slug }, ORG_FIELDS).lean<StoredOrganization>();
     return doc ? toOrganization(doc) : null;
@@ -236,6 +244,11 @@ export class MongoStoreRepository implements StoreRepository {
       { $set: { priceListId } },
     );
     return res.matchedCount > 0;
+  }
+
+  async findByIdPublic(storeId: string) {
+    const doc = await StoreModel.findById(storeId, STORE_FIELDS).lean<StoredStore>();
+    return doc ? toStore(doc) : null;
   }
 
   async findBySlug(ctx: TenantContext, slug: string) {

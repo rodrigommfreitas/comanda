@@ -13,6 +13,15 @@ export async function connectMongo(url: string): Promise<void> {
   await mongoose.connect(url, { serverSelectionTimeoutMS: 5000 });
 }
 
+/**
+ * Espera que os índices de todos os modelos existam. O Mongoose cria-os em segundo
+ * plano: sem esperar, numa base de dados nova, dois registos com o mesmo email podiam
+ * entrar ambos antes de o índice único existir.
+ */
+export async function ensureIndexes(): Promise<void> {
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
+}
+
 export async function disconnectMongo(): Promise<void> {
   await mongoose.disconnect();
 }

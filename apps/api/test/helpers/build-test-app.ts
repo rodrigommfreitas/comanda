@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { inject } from 'vitest';
 import { buildApp, createModules, type AppDeps } from '../../src/app.ts';
 import { loadConfig } from '../../src/config.ts';
-import { connectMongo, disconnectMongo, pingMongo } from '../../src/platform/db/mongo.ts';
+import {
+  connectMongo,
+  disconnectMongo,
+  ensureIndexes,
+  pingMongo,
+} from '../../src/platform/db/mongo.ts';
 import { MemoryEventBus } from '../../src/platform/eventbus/index.ts';
 
 /**
@@ -24,13 +29,14 @@ export async function buildTestApp(
   await connectMongo(config.MONGO_URL);
 
   const bus = overrides.bus ?? new MemoryEventBus();
-  const modules = overrides.modules ?? createModules({ bus });
+  const modules = overrides.modules ?? createModules({ bus, config, log: () => {} });
   const app = await buildApp({
     config,
     bus,
     probes: overrides.probes ?? { mongo: pingMongo },
     modules,
   });
+  await ensureIndexes();
 
   return {
     app,

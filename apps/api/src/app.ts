@@ -8,6 +8,8 @@ import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { allowedOrigins, type AppConfig } from './config.ts';
 import { createCatalogModule } from './modules/catalog/index.ts';
 import { createIdentityModule, SESSION_COOKIE } from './modules/identity/index.ts';
+import { createOrdersModule } from './modules/orders/index.ts';
+import { createPaymentsModule } from './modules/payments/index.ts';
 import { createTenancyModule } from './modules/tenancy/index.ts';
 import { HttpError, registerErrorHandling } from './platform/errors.ts';
 import type { EventBus } from './platform/eventbus/index.ts';
@@ -16,11 +18,25 @@ import { createGuards, registerIdentity, registerOriginCheck } from './platform/
 import { loggerOptions } from './platform/logger.ts';
 
 /** Os módulos de domínio, ligados uns aos outros só pelas suas APIs públicas. */
-export function createModules(deps: { bus: EventBus }) {
+export function createModules(deps: {
+  bus: EventBus;
+  config: AppConfig;
+  log?: (message: string, data: object) => void;
+}) {
   const tenancy = createTenancyModule();
   const identity = createIdentityModule({ memberships: tenancy.service });
   const catalog = createCatalogModule({ stores: tenancy.service, bus: deps.bus });
-  return { tenancy, identity, catalog };
+  const orders = createOrdersModule({
+    pricedMenu: (storeId) => catalog.service.pricedMenu(storeId),
+    access: tenancy.service.access,
+    bus: deps.bus,
+  });
+  const payments = createPaymentsModule({
+    orders: orders.service,
+    fakePaymentSecret: deps.config.FAKE_PAYMENT_SECRET,
+    log: deps.log ?? ((message, data) => console.warn(message, data)),
+  });
+  return { tenancy, identity, catalog, orders, payments };
 }
 export type Modules = ReturnType<typeof createModules>;
 
@@ -50,7 +66,7 @@ declare module 'fastify' {
  */
 export async function buildApp(deps: AppDeps) {
   const { config } = deps;
-  const modules = deps.modules ?? createModules({ bus: deps.bus });
+  const modules = deps.modules ?? createModules({ bus: deps.bus, config });
 
   // O type provider TEM de ser encadeado aqui. Chamado mais tarde sobre uma variável,
   // compila e não faz nada (lab 04).
@@ -117,6 +133,11 @@ export async function buildApp(deps: AppDeps) {
   );
   await app.register(modules.tenancy.routes(modules.tenancy.service, guards), { prefix: '/api' });
   await app.register(modules.catalog.routes(modules.catalog.service, guards), { prefix: '/api' });
+  const secureCookies = config.NODE_ENV === 'production';
+  await app.register(modules.orders.routes({ service: modules.orders.service, secureCookies }), {
+    prefix: '/api',
+  });
+  await app.register(modules.payments.routes(modules.payments.service), { prefix: '/api' });
 
   return app;
 }

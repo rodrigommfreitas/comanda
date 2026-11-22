@@ -12,6 +12,7 @@ describe('loadConfig', () => {
       MONGO_URL: 'mongodb://x',
       ALLOWED_ORIGINS: 'http://localhost:3000,http://localhost:8080,https://localhost:8443',
       LOGIN_RATE_LIMIT_MAX: 10,
+      FAKE_PAYMENT_SECRET: 'dev-only-fake-payment-secret-change-me-in-production',
     });
   });
 

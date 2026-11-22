@@ -11,12 +11,21 @@ export class HttpError extends Error {
   readonly statusCode: number;
   readonly error: string;
   readonly details: ErrorDetail[] | undefined;
+  /** Campos a mais que o esquema dessa resposta declara (ex.: o novo total num 409). */
+  readonly extra: Readonly<Record<string, string | number>> | undefined;
 
-  constructor(statusCode: number, error: string, message: string, details?: ErrorDetail[]) {
+  constructor(
+    statusCode: number,
+    error: string,
+    message: string,
+    details?: ErrorDetail[],
+    extra?: Record<string, string | number>,
+  ) {
     super(message);
     this.statusCode = statusCode;
     this.error = error;
     this.details = details;
+    this.extra = extra;
   }
 }
 
@@ -29,6 +38,7 @@ export const notFound = (message = 'Recurso não encontrado') =>
   new HttpError(404, 'Not Found', message);
 export const conflict = (message: string) => new HttpError(409, 'Conflict', message);
 export const gone = (message: string) => new HttpError(410, 'Gone', message);
+export const badRequest = (message: string) => new HttpError(400, 'Bad Request', message);
 export const unprocessable = (message: string, details?: ErrorDetail[]) =>
   new HttpError(422, 'Unprocessable Content', message, details);
 
@@ -64,6 +74,7 @@ export function registerErrorHandling(app: FastifyInstance): void {
         message: error.message,
         requestId,
         ...(error.details ? { details: error.details } : {}),
+        ...error.extra,
       };
       return reply.code(error.statusCode).send(body);
     }
