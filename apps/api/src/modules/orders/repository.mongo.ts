@@ -1,8 +1,24 @@
-import type { Fulfillment, OrderChannel, OrderItem, OrderStatus } from '@comanda/contract';
+import type {
+  Fulfillment,
+  OrderChannel,
+  OrderItem,
+  OrderStatus,
+  Ticket,
+  TicketStatus,
+} from '@comanda/contract';
+import type { QueryFilter, UpdateQuery } from 'mongoose';
 import { isDuplicateKeyError } from '../../platform/db/errors.ts';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
 import { CounterModel, OrderModel } from './model.ts';
 import type { NewOrder, OrderRecord, OrderRepository } from './repository.ts';
+
+type StoredTicket = {
+  stationTypeId: string;
+  status: TicketStatus;
+  itemIds: string[];
+  startedAt?: Date;
+  doneAt?: Date;
+};
 
 type StoredOrder = {
   _id: string;
@@ -22,11 +38,27 @@ type StoredOrder = {
   requestHash: string;
   expiresAt: Date;
   paidAt?: Date;
+  readyAt?: Date;
+  tickets: StoredTicket[];
   timeline: { status: OrderStatus; at: Date }[];
   createdAt: Date;
 };
 
+const iso = (d: Date | undefined) => (d ? d.toISOString() : undefined);
+
+function toTicket(t: StoredTicket): Ticket {
+  return {
+    stationTypeId: t.stationTypeId,
+    status: t.status,
+    itemIds: t.itemIds,
+    ...(t.startedAt ? { startedAt: t.startedAt.toISOString() } : {}),
+    ...(t.doneAt ? { doneAt: t.doneAt.toISOString() } : {}),
+  };
+}
+
 function toRecord(doc: StoredOrder): OrderRecord {
+  const paidAt = iso(doc.paidAt);
+  const readyAt = iso(doc.readyAt);
   return {
     id: doc._id,
     organizationId: doc.organizationId,
@@ -35,9 +67,10 @@ function toRecord(doc: StoredOrder): OrderRecord {
     status: doc.status,
     channel: doc.channel,
     fulfillment: doc.fulfillment,
-    items: doc.items.map((item) => ({
+    items: doc.items.map(({ notes, stationTypeId, ...item }) => ({
       ...item,
-      ...(item.notes ? { notes: item.notes } : {}),
+      ...(notes ? { notes } : {}),
+      ...(stationTypeId ? { stationTypeId } : {}),
     })),
     currency: doc.currency,
     totalCents: doc.totalCents,
@@ -48,12 +81,31 @@ function toRecord(doc: StoredOrder): OrderRecord {
     requestHash: doc.requestHash,
     createdAt: doc.createdAt.toISOString(),
     expiresAt: doc.expiresAt.toISOString(),
-    ...(doc.paidAt ? { paidAt: doc.paidAt.toISOString() } : {}),
+    ...(paidAt ? { paidAt } : {}),
+    ...(readyAt ? { readyAt } : {}),
+    tickets: (doc.tickets ?? []).map(toTicket),
     timeline: doc.timeline.map((t) => ({ status: t.status, at: t.at.toISOString() })),
   };
 }
 
 export class MongoOrderRepository implements OrderRepository {
+  /** O filtro de inquilino que TODAS as escritas levam. */
+  private scope(ctx: StoreContext, id: string): QueryFilter<StoredOrder> {
+    return { _id: id, storeId: ctx.storeId, organizationId: ctx.organizationId };
+  }
+
+  private async transition(
+    filter: QueryFilter<StoredOrder>,
+    update: UpdateQuery<StoredOrder>,
+    arrayFilters?: Record<string, unknown>[],
+  ): Promise<OrderRecord | null> {
+    const doc = await OrderModel.findOneAndUpdate(filter, update, {
+      returnDocument: 'after',
+      ...(arrayFilters ? { arrayFilters } : {}),
+    }).lean<StoredOrder>();
+    return doc ? toRecord(doc) : null;
+  }
+
   async nextSequence(ctx: StoreContext, businessDate: string) {
     const counter = await CounterModel.findOneAndUpdate(
       { _id: `${ctx.storeId}:${businessDate}` },
@@ -97,24 +149,114 @@ export class MongoOrderRepository implements OrderRepository {
   }
 
   async setAccessTokenHash(ctx: StoreContext, id: string, hash: string) {
-    await OrderModel.updateOne(
-      { _id: id, storeId: ctx.storeId, organizationId: ctx.organizationId },
-      { $set: { accessTokenHash: hash } },
+    await OrderModel.updateOne(this.scope(ctx, id), { $set: { accessTokenHash: hash } });
+  }
+
+  async markPaid(ctx: StoreContext, id: string, at: Date, tickets: Ticket[]) {
+    // Sem nada "por pedido", não há posição que comece: passa logo a `preparing`.
+    const steps = tickets.length > 0 ? ['paid'] : ['paid', 'preparing'];
+    // O estado de origem está NO FILTRO: se dois webhooks chegarem juntos, só um ganha.
+    return this.transition(
+      { ...this.scope(ctx, id), status: 'awaiting_payment' },
+      {
+        $set: { status: steps.at(-1), paidAt: at, tickets },
+        $push: { timeline: { $each: steps.map((status) => ({ status, at })) } },
+      },
     );
   }
 
-  async markPaid(ctx: StoreContext, id: string, at: Date) {
-    // O estado de origem está NO FILTRO: se dois webhooks chegarem juntos, só um ganha.
-    const doc = await OrderModel.findOneAndUpdate(
+  async startTicket(ctx: StoreContext, id: string, stationTypeId: string, at: Date) {
+    const ticketQueued = { $elemMatch: { stationTypeId, status: 'queued' } };
+    // A primeira posição a começar põe o pedido em `preparing` (e regista-o na cronologia).
+    const first = await this.transition(
+      { ...this.scope(ctx, id), status: 'paid', tickets: ticketQueued },
       {
-        _id: id,
-        storeId: ctx.storeId,
-        organizationId: ctx.organizationId,
-        status: 'awaiting_payment',
+        $set: {
+          status: 'preparing',
+          'tickets.$[t].status': 'in_progress',
+          'tickets.$[t].startedAt': at,
+        },
+        $push: { timeline: { status: 'preparing', at } },
       },
-      { $set: { status: 'paid', paidAt: at }, $push: { timeline: { status: 'paid', at } } },
-      { returnDocument: 'after' },
-    ).lean<StoredOrder>();
-    return doc ? toRecord(doc) : null;
+      [{ 't.stationTypeId': stationTypeId }],
+    );
+    if (first) return first;
+    return this.transition(
+      { ...this.scope(ctx, id), status: 'preparing', tickets: ticketQueued },
+      { $set: { 'tickets.$[t].status': 'in_progress', 'tickets.$[t].startedAt': at } },
+      [{ 't.stationTypeId': stationTypeId }],
+    );
+  }
+
+  async finishTicket(ctx: StoreContext, id: string, stationTypeId: string, at: Date) {
+    return this.transition(
+      {
+        ...this.scope(ctx, id),
+        status: 'preparing',
+        tickets: { $elemMatch: { stationTypeId, status: 'in_progress' } },
+      },
+      { $set: { 'tickets.$[t].status': 'done', 'tickets.$[t].doneAt': at } },
+      [{ 't.stationTypeId': stationTypeId }],
+    );
+  }
+
+  async undoTicket(ctx: StoreContext, id: string, stationTypeId: string, since: Date) {
+    return this.transition(
+      {
+        ...this.scope(ctx, id),
+        status: 'preparing', // depois de pronto já não se desfaz
+        tickets: { $elemMatch: { stationTypeId, status: 'done', doneAt: { $gte: since } } },
+      },
+      { $set: { 'tickets.$[t].status': 'in_progress' }, $unset: { 'tickets.$[t].doneAt': 1 } },
+      [{ 't.stationTypeId': stationTypeId }],
+    );
+  }
+
+  async markReady(ctx: StoreContext, id: string, at: Date) {
+    return this.transition(
+      {
+        ...this.scope(ctx, id),
+        status: { $in: ['paid', 'preparing'] },
+        // Nenhum ticket que não esteja feito. O servidor volta a verificar o que o botão mostra.
+        tickets: { $not: { $elemMatch: { status: { $ne: 'done' } } } },
+      },
+      { $set: { status: 'ready', readyAt: at }, $push: { timeline: { status: 'ready', at } } },
+    );
+  }
+
+  async markCollected(ctx: StoreContext, id: string, at: Date) {
+    return this.transition(
+      { ...this.scope(ctx, id), status: 'ready' },
+      {
+        $set: { status: 'collected', collectedAt: at },
+        $push: { timeline: { status: 'collected', at } },
+      },
+    );
+  }
+
+  async listByStatus(ctx: StoreContext, statuses: OrderStatus[]) {
+    // Servido pelo índice { storeId, status, paidAt }.
+    const docs = await OrderModel.find({
+      storeId: ctx.storeId,
+      organizationId: ctx.organizationId,
+      status: { $in: statuses },
+    })
+      .sort({ paidAt: 1 })
+      .limit(200)
+      .lean<StoredOrder[]>();
+    return docs.map(toRecord);
+  }
+
+  async listForStation(ctx: StoreContext, stationTypeId: string) {
+    const docs = await OrderModel.find({
+      storeId: ctx.storeId,
+      organizationId: ctx.organizationId,
+      status: { $in: ['paid', 'preparing'] },
+      'tickets.stationTypeId': stationTypeId,
+    })
+      .sort({ paidAt: 1 })
+      .limit(200)
+      .lean<StoredOrder[]>();
+    return docs.map(toRecord);
   }
 }

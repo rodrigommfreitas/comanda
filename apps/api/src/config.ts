@@ -40,7 +40,12 @@ const Env = Type.Object({
     minLength: 32,
     default: 'dev-only-fake-payment-secret-change-me-in-production',
   }),
-  /** Tentativas de login por IP e por minuto. */
+  /**
+   * De que endereços se aceita o `X-Forwarded-For` (o Caddy). Sem isto, atrás do proxy
+   * todos os clientes teriam o IP do proxy, e partilhariam o mesmo limite de tentativas.
+   */
+  TRUST_PROXY: Type.String({ default: 'loopback,linklocal,uniquelocal' }),
+  /** Tentativas de login por IP e email, por minuto. */
   LOGIN_RATE_LIMIT_MAX: Type.Integer({ minimum: 1, default: 10 }),
 });
 

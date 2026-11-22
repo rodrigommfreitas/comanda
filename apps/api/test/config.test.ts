@@ -11,6 +11,7 @@ describe('loadConfig', () => {
       LOG_LEVEL: 'info',
       MONGO_URL: 'mongodb://x',
       ALLOWED_ORIGINS: 'http://localhost:3000,http://localhost:8080,https://localhost:8443',
+      TRUST_PROXY: 'loopback,linklocal,uniquelocal',
       LOGIN_RATE_LIMIT_MAX: 10,
       FAKE_PAYMENT_SECRET: 'dev-only-fake-payment-secret-change-me-in-production',
     });

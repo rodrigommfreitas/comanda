@@ -1,0 +1,94 @@
+import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
+import { Type } from 'typebox';
+import { ApiError, OrderParams, StoreParams } from '@comanda/contract';
+import { forbidden, HttpError, notFound, unauthorized } from '../../platform/errors.ts';
+import type { AccessResolver } from '../../platform/identity/index.ts';
+import { ORDER_COOKIE, type OrdersService } from '../orders/index.ts';
+import { parseChannels } from './channels.ts';
+import type { SseHub } from './sse.ts';
+
+export interface RealtimeRouteOptions {
+  hub: SseHub;
+  access: AccessResolver;
+  orders: OrdersService;
+  storeExists(storeId: string): Promise<boolean>;
+}
+
+const StreamQuery = Type.Object(
+  { channels: Type.String({ minLength: 1, maxLength: 500, pattern: '^[a-z0-9:,-]+$' }) },
+  { additionalProperties: false },
+);
+
+const tags = ['tempo real'];
+// A resposta de sucesso é um fluxo text/event-stream, escrito fora do serializador.
+const streamDescription = 'Fluxo text/event-stream: linhas `data: <StreamEvent em JSON>`';
+
+export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyncTypebox {
+  const { hub, access, orders } = options;
+  return async (app) => {
+    app.get(
+      '/stores/:sid/stream',
+      {
+        schema: {
+          tags,
+          summary: 'Uma ligação SSE por ecrã, com vários canais da loja',
+          description: streamDescription,
+          params: StoreParams,
+          querystring: StreamQuery,
+          response: { 400: ApiError, 401: ApiError, 403: ApiError, 404: ApiError },
+        },
+      },
+      async (request, reply) => {
+        const storeId = request.params.sid;
+        const specs = parseChannels(request.query.channels, storeId);
+        if (!Array.isArray(specs)) {
+          throw new HttpError(400, 'Bad Request', 'Canais inválidos', [specs]);
+        }
+
+        // Cada canal é autorizado AO ABRIR, com as mesmas regras das rotas.
+        const needsIdentity = specs.some((s) => s.requirement.kind !== 'public');
+        if (needsIdentity) {
+          const principal = request.principal;
+          if (!principal) throw unauthorized();
+          const granted = await access.forStore(principal.userId, storeId);
+          if (!granted) throw notFound(); // outra loja: nem se confirma que existe
+          for (const spec of specs) {
+            const req = spec.requirement;
+            if (req.kind === 'permission' && !granted.permissions.has(req.permission)) {
+              throw forbidden(`Sem permissão para o canal ${spec.busChannel.split(':')[0]}`);
+            }
+          }
+        } else if (!(await options.storeExists(storeId))) {
+          throw notFound();
+        }
+
+        hub.stream(
+          request,
+          reply,
+          specs.map((s) => s.busChannel),
+        );
+      },
+    );
+
+    app.get(
+      '/orders/:id/stream',
+      {
+        schema: {
+          tags,
+          summary: 'O estado do pedido em direto (o cliente que o fez, ou a equipa da loja)',
+          description: streamDescription,
+          params: OrderParams,
+          response: { 400: ApiError, 404: ApiError },
+        },
+      },
+      async (request, reply) => {
+        // As mesmas regras do GET /orders/:id: lança 404 a quem não o pode ver.
+        await orders.getForViewer(request.params.id, {
+          token: request.cookies[ORDER_COOKIE],
+          userId: request.principal?.userId,
+        });
+        hub.stream(request, reply, [`order:${request.params.id}`]);
+      },
+    );
+  };
+}

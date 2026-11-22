@@ -12,12 +12,33 @@ export const MenuPublishedEvent = Type.Object({
 });
 export type MenuPublishedEvent = Type.Static<typeof MenuPublishedEvent>;
 
-/** Para a caixa e a montagem: um pedido foi pago (só o necessário para o encontrar). */
-export const OrderPaidEvent = Type.Object({
-  type: Type.Literal('order.paid'),
-  payload: Type.Object({ orderId: Uuid, number: Type.String() }),
+/**
+ * Um ticket mudou numa posição (novo, começado, feito, desfeito, ou o pedido saiu).
+ * É um AVISO: o ecrã volta a ler a fila por REST, que é a fonte da verdade.
+ */
+export const TicketChangedEvent = Type.Object({
+  type: Type.Literal('ticket.changed'),
+  payload: Type.Object({ orderId: Uuid, stationTypeId: Uuid }),
 });
-export type OrderPaidEvent = Type.Static<typeof OrderPaidEvent>;
+export type TicketChangedEvent = Type.Static<typeof TicketChangedEvent>;
+
+/** Um pedido mudou (para a montagem e a caixa, que voltam a ler a sua fila). */
+export const OrderChangedEvent = Type.Object({
+  type: Type.Literal('order.changed'),
+  payload: Type.Object({ orderId: Uuid, status: OrderStatus }),
+});
+export type OrderChangedEvent = Type.Static<typeof OrderChangedEvent>;
+
+/** Para o ecrã de estado: só o número e o estado. Nunca nomes (é um ecrã público). */
+export const BoardUpdateEvent = Type.Object({
+  type: Type.Literal('board.update'),
+  payload: Type.Object({
+    orderId: Uuid,
+    number: Type.String(),
+    status: Type.Union([Type.Literal('preparing'), Type.Literal('ready'), Type.Literal('gone')]),
+  }),
+});
+export type BoardUpdateEvent = Type.Static<typeof BoardUpdateEvent>;
 
 /** Para o cliente que acompanha o SEU pedido (canal `order:<id>`). */
 export const OrderStatusEvent = Type.Object({
@@ -25,3 +46,13 @@ export const OrderStatusEvent = Type.Object({
   payload: Type.Object({ orderId: Uuid, status: OrderStatus }),
 });
 export type OrderStatusEvent = Type.Static<typeof OrderStatusEvent>;
+
+/** Tudo o que pode chegar por uma ligação SSE. O cliente valida contra esta união. */
+export const StreamEvent = Type.Union([
+  MenuPublishedEvent,
+  TicketChangedEvent,
+  OrderChangedEvent,
+  BoardUpdateEvent,
+  OrderStatusEvent,
+]);
+export type StreamEvent = Type.Static<typeof StreamEvent>;

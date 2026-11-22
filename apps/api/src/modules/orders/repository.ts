@@ -1,4 +1,4 @@
-import type { Order } from '@comanda/contract';
+import type { Order, OrderStatus, Ticket } from '@comanda/contract';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
 
 /** O pedido com o que só o servidor vê (nunca sai pela API). */
@@ -10,7 +10,7 @@ export interface OrderRecord extends Order {
 
 export type NewOrder = Omit<
   OrderRecord,
-  'id' | 'organizationId' | 'storeId' | 'createdAt' | 'paidAt'
+  'id' | 'organizationId' | 'storeId' | 'createdAt' | 'paidAt' | 'readyAt' | 'tickets'
 > & {
   businessDate: string;
   idempotencyKey: string;
@@ -29,6 +29,41 @@ export interface OrderRepository {
    */
   findByIdForAuthorization(id: string): Promise<OrderRecord | null>;
   setAccessTokenHash(ctx: StoreContext, id: string, hash: string): Promise<void>;
-  /** Transição atómica: só muda se o pedido ainda estiver `awaiting_payment`. */
-  markPaid(ctx: StoreContext, id: string, at: Date): Promise<OrderRecord | null>;
+  /**
+   * Transição atómica: só muda se o pedido ainda estiver `awaiting_payment`.
+   * Grava os tickets; sem tickets (nada "por pedido") passa logo a `preparing`.
+   */
+  markPaid(ctx: StoreContext, id: string, at: Date, tickets: Ticket[]): Promise<OrderRecord | null>;
+
+  /**
+   * Transições da cozinha. Todas têm o estado de ORIGEM no filtro: devolvem null se o
+   * pedido ou o ticket já não estiverem nesse estado (outro clique ganhou → 409).
+   */
+  startTicket(
+    ctx: StoreContext,
+    id: string,
+    stationTypeId: string,
+    at: Date,
+  ): Promise<OrderRecord | null>;
+  finishTicket(
+    ctx: StoreContext,
+    id: string,
+    stationTypeId: string,
+    at: Date,
+  ): Promise<OrderRecord | null>;
+  /** Só um ticket feito há menos de `since`. */
+  undoTicket(
+    ctx: StoreContext,
+    id: string,
+    stationTypeId: string,
+    since: Date,
+  ): Promise<OrderRecord | null>;
+  /** Só se TODOS os tickets estiverem feitos. */
+  markReady(ctx: StoreContext, id: string, at: Date): Promise<OrderRecord | null>;
+  markCollected(ctx: StoreContext, id: string, at: Date): Promise<OrderRecord | null>;
+
+  /** Pedidos da loja nestes estados, pelo mais antigo pago primeiro. */
+  listByStatus(ctx: StoreContext, statuses: OrderStatus[]): Promise<OrderRecord[]>;
+  /** Os pedidos em curso com um ticket desta posição. */
+  listForStation(ctx: StoreContext, stationTypeId: string): Promise<OrderRecord[]>;
 }

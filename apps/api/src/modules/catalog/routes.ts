@@ -175,6 +175,22 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
       },
     );
 
+    app.get(
+      '/stores/:sid/stations',
+      {
+        // Para o KDS escolher a sua posição: só os nomes, para quem trabalha na cozinha.
+        preHandler: guards.requirePermission('ticket:advance', { store: 'sid' }),
+        schema: {
+          tags: stationTags,
+          security,
+          params: StoreParams,
+          summary: 'As posições da cozinha, para o KDS da loja',
+          response: { 200: StationTypeList, ...guarded },
+        },
+      },
+      async (request) => ({ items: await service.listStationTypes(tenant(request)) }),
+    );
+
     // ------------------------------------------------------------ tabelas de preços (price:edit)
     const priceTags = ['preços'];
     app.get(

@@ -86,7 +86,7 @@ export function createPaymentsService(deps: PaymentsDeps) {
 
     // Os eventos de tempo real saem DEPOIS do commit: nunca se anuncia o que não ficou.
     const order: Order | null = paidOrder;
-    if (order) await orders.announcePaid(order);
+    if (order) await orders.announce(order);
     return outcome;
   }
 

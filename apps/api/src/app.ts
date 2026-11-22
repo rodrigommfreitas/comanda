@@ -10,6 +10,7 @@ import { createCatalogModule } from './modules/catalog/index.ts';
 import { createIdentityModule, SESSION_COOKIE } from './modules/identity/index.ts';
 import { createOrdersModule } from './modules/orders/index.ts';
 import { createPaymentsModule } from './modules/payments/index.ts';
+import { createRealtimeModule } from './modules/realtime/index.ts';
 import { createTenancyModule } from './modules/tenancy/index.ts';
 import { HttpError, registerErrorHandling } from './platform/errors.ts';
 import type { EventBus } from './platform/eventbus/index.ts';
@@ -36,7 +37,13 @@ export function createModules(deps: {
     fakePaymentSecret: deps.config.FAKE_PAYMENT_SECRET,
     log: deps.log ?? ((message, data) => console.warn(message, data)),
   });
-  return { tenancy, identity, catalog, orders, payments };
+  const realtime = createRealtimeModule({
+    bus: deps.bus,
+    access: tenancy.service.access,
+    orders: orders.service,
+    storeExists: async (storeId) => (await tenancy.service.findPublicStoreById(storeId)) !== null,
+  });
+  return { tenancy, identity, catalog, orders, payments, realtime };
 }
 export type Modules = ReturnType<typeof createModules>;
 
@@ -73,6 +80,8 @@ export async function buildApp(deps: AppDeps) {
   const app = Fastify({
     logger: loggerOptions(config),
     genReqId: () => randomUUID(),
+    // O IP real do cliente vem do Caddy (X-Forwarded-For), só se o pedido vier dele.
+    trustProxy: config.TRUST_PROXY,
     ajv: {
       customOptions: {
         // Por omissão, o Fastify APAGA em silêncio as propriedades a mais. Queremos um 400:
@@ -134,10 +143,16 @@ export async function buildApp(deps: AppDeps) {
   await app.register(modules.tenancy.routes(modules.tenancy.service, guards), { prefix: '/api' });
   await app.register(modules.catalog.routes(modules.catalog.service, guards), { prefix: '/api' });
   const secureCookies = config.NODE_ENV === 'production';
-  await app.register(modules.orders.routes({ service: modules.orders.service, secureCookies }), {
-    prefix: '/api',
-  });
+  await app.register(
+    modules.orders.routes({ service: modules.orders.service, guards, secureCookies }),
+    {
+      prefix: '/api',
+    },
+  );
   await app.register(modules.payments.routes(modules.payments.service), { prefix: '/api' });
+  await app.register(modules.realtime.routes(), { prefix: '/api' });
+  // Ao encerrar, fechar as ligações SSE: sem isto, o app.close() esperava por elas para sempre.
+  app.addHook('preClose', async () => modules.realtime.hub.closeAll());
 
   return app;
 }

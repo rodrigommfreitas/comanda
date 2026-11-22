@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { CreateOrder, ErrorDetail, OrderItem } from '@comanda/contract';
+import type { CreateOrder, ErrorDetail, OrderItem, Ticket } from '@comanda/contract';
 import type { PricedMenu } from '../catalog/index.ts';
 
 /** IVA da restauração em Portugal continental, incluído nos preços. Por agora, uma só taxa. */
@@ -85,9 +85,29 @@ export function priceOrder(menu: PricedMenu, lines: CreateOrder['items']): Prici
       lineTotalCents: unitPriceCents * line.quantity,
       ...(line.notes?.trim() ? { notes: line.notes.trim() } : {}),
       productionMode: product.productionMode,
+      ...(product.productionMode === 'made_to_order' && product.stationTypeId
+        ? { stationTypeId: product.stationTypeId }
+        : {}),
     });
   });
 
   if (problems.length > 0) return { ok: false, problems };
   return { ok: true, items, totalCents: items.reduce((sum, item) => sum + item.lineTotalCents, 0) };
+}
+
+/**
+ * Os tickets de um pedido pago: um por posição, só com os itens "por pedido".
+ * Os de stock pronto e sem cozinha não geram ticket: juntam-se na montagem.
+ */
+export function ticketsFor(items: OrderItem[]): Ticket[] {
+  const byStation = new Map<string, string[]>();
+  for (const item of items) {
+    if (item.productionMode !== 'made_to_order' || !item.stationTypeId) continue;
+    byStation.set(item.stationTypeId, [...(byStation.get(item.stationTypeId) ?? []), item.id]);
+  }
+  return [...byStation].map(([stationTypeId, itemIds]) => ({
+    stationTypeId,
+    status: 'queued',
+    itemIds,
+  }));
 }

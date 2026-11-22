@@ -50,7 +50,27 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
     app.post(
       '/auth/login',
       {
-        config: { rateLimit: { max: options.loginRateLimitMax, timeWindow: '1 minute' } },
+        config: {
+          rateLimit: {
+            max: options.loginRateLimitMax,
+            timeWindow: '1 minute',
+            // Depois de o corpo ser lido e validado: o email faz parte da chave.
+            hook: 'preHandler',
+            // Por IP E email: trava a força bruta sobre uma conta sem bloquear um escritório
+            // inteiro (vários clientes atrás do mesmo IP).
+            keyGenerator: (request) => {
+              const body: unknown = request.body;
+              const email =
+                typeof body === 'object' &&
+                body !== null &&
+                'email' in body &&
+                typeof body.email === 'string'
+                  ? body.email.trim().toLowerCase()
+                  : '';
+              return `${request.ip}:${email}`;
+            },
+          },
+        },
         schema: {
           tags,
           summary: 'Abre uma sessão (cookie httpOnly)',

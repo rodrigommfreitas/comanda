@@ -56,6 +56,22 @@ export async function placeOrder(
   };
 }
 
+/** Paga um pedido pelo caminho real: intenção → fornecedor simulado → webhook. */
+export async function payOrder(app: App, order: SeededOrder): Promise<void> {
+  const started = await app.inject({
+    method: 'POST',
+    url: `/api/orders/${order.id}/payments`,
+    headers: order.guestHeaders,
+  });
+  expect(started.statusCode, started.body).toBe(200);
+  const decided = await app.inject({
+    method: 'POST',
+    url: `/api/fake-provider/intents/${started.json().intentId}/decision`,
+    payload: { outcome: 'approve' },
+  });
+  expect(decided.json().status).toBe('succeeded');
+}
+
 export interface SeededCatalog {
   categoryId: string;
   stationTypeId: string;
@@ -192,7 +208,9 @@ export async function seedOrg(app: App, modules: Modules, label: string): Promis
   await modules.tenancy.service.setStoreMember(ctx, cashier.userId, 'cashier');
 
   const catalog = await seedCatalog(app, owner, orgId, storeId, label);
+  // Um pedido já pago (com um ticket na posição do seed).
   const order = await placeOrder(app, storeId, catalog);
+  await payOrder(app, order);
 
   return {
     orgId,

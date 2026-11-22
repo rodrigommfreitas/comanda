@@ -80,8 +80,27 @@ export const OrderItem = Type.Object({
   lineTotalCents: Cents,
   notes: Type.Optional(Type.String()),
   productionMode: ProductionMode,
+  /** A posição que o prepara (só nos itens "por pedido"). */
+  stationTypeId: Type.Optional(Uuid),
 });
 export type OrderItem = Type.Static<typeof OrderItem>;
+
+export const TicketStatus = Type.Union([
+  Type.Literal('queued'),
+  Type.Literal('in_progress'),
+  Type.Literal('done'),
+]);
+export type TicketStatus = Type.Static<typeof TicketStatus>;
+
+/** A parte do pedido que cabe a UMA posição da cozinha (plano, §5). */
+export const Ticket = Type.Object({
+  stationTypeId: Uuid,
+  status: TicketStatus,
+  itemIds: Type.Array(Uuid),
+  startedAt: Type.Optional(Type.String({ format: 'date-time' })),
+  doneAt: Type.Optional(Type.String({ format: 'date-time' })),
+});
+export type Ticket = Type.Static<typeof Ticket>;
 
 export const Order = Type.Object({
   id: Uuid,
@@ -101,6 +120,9 @@ export const Order = Type.Object({
   createdAt: Type.String({ format: 'date-time' }),
   expiresAt: Type.String({ format: 'date-time' }),
   paidAt: Type.Optional(Type.String({ format: 'date-time' })),
+  readyAt: Type.Optional(Type.String({ format: 'date-time' })),
+  /** Um por posição com itens "por pedido". Vazio antes de pago. */
+  tickets: Type.Array(Ticket),
   timeline: Type.Array(
     Type.Object({ status: OrderStatus, at: Type.String({ format: 'date-time' }) }),
   ),
@@ -116,3 +138,38 @@ export const TotalChanged = Type.Object({
   totalCents: Cents,
 });
 export type TotalChanged = Type.Static<typeof TotalChanged>;
+
+export const OrderList = Type.Object({ items: Type.Array(Order) });
+export type OrderList = Type.Static<typeof OrderList>;
+
+// ------------------------------------------------------------------ cozinha
+
+export const TicketParams = Type.Object(
+  { id: Uuid, stationTypeId: Uuid },
+  { additionalProperties: false },
+);
+export type TicketParams = Type.Static<typeof TicketParams>;
+
+/** Avançar um ticket: começar, dar como feito, ou desfazer (até 60 s depois de feito). */
+export const TicketTransition = Type.Object(
+  { action: Type.Union([Type.Literal('start'), Type.Literal('done'), Type.Literal('undo')]) },
+  { additionalProperties: false },
+);
+export type TicketTransition = Type.Static<typeof TicketTransition>;
+
+/** A montagem marca pronto; o balcão entrega. */
+export const OrderTransition = Type.Object(
+  { action: Type.Union([Type.Literal('ready'), Type.Literal('collect')]) },
+  { additionalProperties: false },
+);
+export type OrderTransition = Type.Static<typeof OrderTransition>;
+
+export const StationQuery = Type.Object({ station: Uuid }, { additionalProperties: false });
+
+/** O ecrã de estado: SÓ números e estados, nunca nomes nem conteúdos. */
+export const BoardEntry = Type.Object({ orderId: Uuid, number: Type.String() });
+export const BoardView = Type.Object({
+  preparing: Type.Array(BoardEntry),
+  ready: Type.Array(BoardEntry),
+});
+export type BoardView = Type.Static<typeof BoardView>;

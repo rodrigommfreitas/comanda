@@ -156,6 +156,13 @@ describe('limite de tentativas de login', () => {
       const blocked = await attempt();
       expect(blocked.statusCode).toBe(429);
       expect(blocked.json()).toMatchObject({ statusCode: 429, requestId: expect.any(String) });
+      // Outra conta, do mesmo IP, não fica bloqueada (o limite é por IP e email).
+      const other = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { email: 'outra@exemplo.pt', password: 'errada' },
+      });
+      expect(other.statusCode).toBe(401);
     } finally {
       await ctx.close();
     }

@@ -2,13 +2,21 @@ import type { FastifyReply } from 'fastify';
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import {
   ApiError,
+  BoardView,
   CreateOrder,
   IdempotencyHeaders,
   Order,
+  OrderList,
   OrderParams,
+  OrderTransition,
+  StationQuery,
   StoreParams,
+  TicketParams,
+  TicketTransition,
   TotalChanged,
 } from '@comanda/contract';
+import { accessOf, principalOf, type Guards } from '../../platform/identity/index.ts';
+import type { StoreContext } from '../../platform/tenancy-context.ts';
 import type { OrdersService } from './service.ts';
 
 export const ORDER_COOKIE = 'comanda_order';
@@ -30,15 +38,118 @@ function setOrderCookie(reply: FastifyReply, orderId: string, token: string, sec
 
 export interface OrderRouteOptions {
   service: OrdersService;
+  guards: Guards;
   secureCookies: boolean;
 }
 
+/** As rotas `/stores/:sid/...` com guarda de loja têm sempre `storeId` no contexto. */
+function storeContext(request: Parameters<typeof accessOf>[0]): StoreContext {
+  const { tenant } = accessOf(request);
+  if (tenant.storeId === undefined) throw new Error('Guarda de loja sem storeId');
+  return { organizationId: tenant.organizationId, storeId: tenant.storeId };
+}
+
+const security = [{ sessionCookie: [] }];
+const staffErrors = { 400: ApiError, 401: ApiError, 403: ApiError, 404: ApiError } as const;
+
 export function orderRoutes({
   service,
+  guards,
   secureCookies,
 }: OrderRouteOptions): FastifyPluginAsyncTypebox {
   const tags = ['pedidos'];
+  const kitchenTags = ['cozinha e balcão'];
+  const store = { store: 'sid' } as const;
   return async (app) => {
+    // ------------------------------------------------------------ filas dos ecrãs
+    app.get(
+      '/stores/:sid/kitchen',
+      {
+        preHandler: guards.requirePermission('ticket:advance', store),
+        schema: {
+          tags: kitchenTags,
+          security,
+          summary: 'A fila de uma posição: pedidos em curso com um ticket dela',
+          params: StoreParams,
+          querystring: StationQuery,
+          response: { 200: OrderList, ...staffErrors },
+        },
+      },
+      async (request) => ({
+        items: await service.stationQueue(storeContext(request), request.query.station),
+      }),
+    );
+
+    app.get(
+      '/stores/:sid/assembly',
+      {
+        preHandler: guards.requirePermission('order:ready', store),
+        schema: {
+          tags: kitchenTags,
+          security,
+          summary: 'A montagem: pedidos pagos, em preparação e prontos',
+          params: StoreParams,
+          response: { 200: OrderList, ...staffErrors },
+        },
+      },
+      async (request) => ({ items: await service.assemblyQueue(storeContext(request)) }),
+    );
+
+    app.get(
+      '/stores/:sid/board',
+      {
+        preHandler: guards.requireAccess(store),
+        schema: {
+          tags: kitchenTags,
+          security,
+          summary: 'O ecrã de estado: só números',
+          params: StoreParams,
+          response: { 200: BoardView, 400: ApiError, 401: ApiError, 404: ApiError },
+        },
+      },
+      async (request) => service.board(storeContext(request)),
+    );
+
+    // ------------------------------------------------------------ transições
+    app.post(
+      '/orders/:id/tickets/:stationTypeId/transitions',
+      {
+        preHandler: guards.requireAuth,
+        schema: {
+          tags: kitchenTags,
+          security,
+          summary: 'Avança o ticket de uma posição (start, done, undo até 60 s)',
+          params: TicketParams,
+          body: TicketTransition,
+          response: { 200: Order, ...staffErrors, 409: ApiError },
+        },
+      },
+      async (request) =>
+        service.advanceTicket(
+          request.params.id,
+          request.params.stationTypeId,
+          principalOf(request).userId,
+          request.body.action,
+        ),
+    );
+
+    app.post(
+      '/orders/:id/transitions',
+      {
+        preHandler: guards.requireAuth,
+        schema: {
+          tags: kitchenTags,
+          security,
+          summary: 'A montagem marca pronto (todas as posições acabadas); o balcão entrega',
+          params: OrderParams,
+          body: OrderTransition,
+          response: { 200: Order, ...staffErrors, 409: ApiError },
+        },
+      },
+      async (request) =>
+        service.transition(request.params.id, principalOf(request).userId, request.body.action),
+    );
+
     app.post(
       '/stores/:sid/orders',
       {

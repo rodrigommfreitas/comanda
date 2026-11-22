@@ -97,8 +97,31 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
   'GET /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
   'POST /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
 
-  // pedidos
+  // pedidos e cozinha
   'GET /api/orders/:id': (v) => ({ url: `/api/orders/${v.order.id}` }),
+  'GET /api/stores/:sid/stations': (v) => ({ url: `/api/stores/${v.storeId}/stations` }),
+  'GET /api/stores/:sid/kitchen': (v) => ({
+    url: `/api/stores/${v.storeId}/kitchen?station=${v.catalog.stationTypeId}`,
+  }),
+  'GET /api/stores/:sid/assembly': (v) => ({ url: `/api/stores/${v.storeId}/assembly` }),
+  'GET /api/stores/:sid/board': (v) => ({ url: `/api/stores/${v.storeId}/board` }),
+  'POST /api/orders/:id/tickets/:stationTypeId/transitions': (v) => ({
+    url: `/api/orders/${v.order.id}/tickets/${v.catalog.stationTypeId}/transitions`,
+    payload: { action: 'start' },
+  }),
+  'POST /api/orders/:id/transitions': (v) => ({
+    url: `/api/orders/${v.order.id}/transitions`,
+    payload: { action: 'ready' },
+  }),
+};
+
+/**
+ * Ligações SSE: aqui só se testa o intruso (404 antes de abrir). Quem tem acesso fica
+ * com uma ligação que nunca acaba, por isso o caso positivo está em realtime.test.ts.
+ */
+const STREAM_ROUTES: Record<string, (victim: SeededOrg) => string> = {
+  'GET /api/stores/:sid/stream': (v) => `/api/stores/${v.storeId}/stream?channels=board`,
+  'GET /api/orders/:id/stream': (v) => `/api/orders/${v.order.id}/stream`,
 };
 
 /** Rotas sem dados de um inquilino, e porquê. */
@@ -141,17 +164,32 @@ describe('isolamento entre inquilinos', () => {
 
   it('todas as rotas da API estão classificadas', () => {
     const unclassified = apiRoutes().filter(
-      (key) => !(key in TENANT_ROUTES) && !(key in NOT_TENANT_SCOPED),
+      (key) => !(key in TENANT_ROUTES) && !(key in NOT_TENANT_SCOPED) && !(key in STREAM_ROUTES),
     );
     expect(unclassified, 'rotas novas sem entrada no teste de isolamento').toEqual([]);
   });
 
   it('as listas não têm rotas que já não existem', () => {
     const existing = new Set(apiRoutes());
-    const stale = [...Object.keys(TENANT_ROUTES), ...Object.keys(NOT_TENANT_SCOPED)].filter(
-      (key) => !existing.has(key),
-    );
+    const stale = [
+      ...Object.keys(TENANT_ROUTES),
+      ...Object.keys(NOT_TENANT_SCOPED),
+      ...Object.keys(STREAM_ROUTES),
+    ].filter((key) => !existing.has(key));
     expect(stale).toEqual([]);
+  });
+
+  describe.each(Object.entries(STREAM_ROUTES))('%s', (_key, build) => {
+    for (const role of ['owner', 'storeManager', 'cashier'] as const) {
+      it(`${role} de outra organização → 404 antes de abrir`, async () => {
+        const res = await ctx.app.inject({
+          method: 'GET',
+          url: build(a),
+          headers: b[role].headers,
+        });
+        expect(res.statusCode).toBe(404);
+      });
+    }
   });
 
   describe.each(Object.entries(TENANT_ROUTES))('%s', (key, build) => {

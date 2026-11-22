@@ -65,6 +65,11 @@ export default tseslint.config(
   },
 
   // ---------------------------------------------------------------- Web
+  {
+    // Os Web Workers servidos tal como estão (sem build).
+    files: ['apps/web/public/**/*.js'],
+    languageOptions: { globals: { ...globals.worker } },
+  },
   ...nextVitals.map((config) => ({ ...config, files: WEB })),
   {
     files: WEB,

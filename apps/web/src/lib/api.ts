@@ -3,7 +3,12 @@ import { Type } from 'typebox';
 import { Value } from 'typebox/value';
 import {
   ApiError,
+  BoardView,
   FakeIntent,
+  OrderList,
+  StationTypeList,
+  type OrderTransition,
+  type TicketTransition,
   Health,
   Order,
   PaymentStart,
@@ -101,6 +106,19 @@ export const api = {
       method: 'POST',
       body,
     }),
+
+  stations: (storeId: string) => request(`/api/stores/${storeId}/stations`, StationTypeList),
+  kitchenQueue: (storeId: string, stationId: string) =>
+    request(`/api/stores/${storeId}/kitchen?station=${stationId}`, OrderList),
+  assemblyQueue: (storeId: string) => request(`/api/stores/${storeId}/assembly`, OrderList),
+  board: (storeId: string) => request(`/api/stores/${storeId}/board`, BoardView),
+  advanceTicket: (orderId: string, stationId: string, body: TicketTransition) =>
+    request(`/api/orders/${orderId}/tickets/${stationId}/transitions`, Order, {
+      method: 'POST',
+      body,
+    }),
+  orderTransition: (orderId: string, body: OrderTransition) =>
+    request(`/api/orders/${orderId}/transitions`, Order, { method: 'POST', body }),
 };
 
 /** O 409 "o total mudou": devolve o novo total, ou undefined se o erro for outro. */

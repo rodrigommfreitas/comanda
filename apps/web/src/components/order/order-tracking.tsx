@@ -5,6 +5,7 @@ import type { Order } from '@comanda/contract';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { ORDER_STATUS_LABEL } from '@/lib/order-status';
+import { useEventStream } from '@/lib/use-event-stream';
 
 type State =
   | { kind: 'loading' }
@@ -14,8 +15,7 @@ type State =
 
 /**
  * Acompanhar o pedido. O browser envia sozinho o cookie de acesso ao pedido (httpOnly,
- * preso a /api/orders/<id>). Por agora atualiza-se com um botão; com o SSE passa a
- * atualizar-se sozinho.
+ * preso a /api/orders/<id>). O estado chega em direto pelo SSE (canal `order:<id>`).
  */
 export function OrderTracking({ orderId }: { orderId: string }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
@@ -37,6 +37,13 @@ export function OrderTracking({ orderId }: { orderId: string }) {
     };
   }, [orderId, version]);
 
+  // O estado em direto: cada aviso do canal do pedido faz voltar a ler o pedido.
+  useEventStream(
+    state.kind === 'not-found' ? null : `/api/orders/${orderId}/stream`,
+    refresh,
+    refresh,
+  );
+
   if (state.kind === 'loading') return <p role="status">A carregar o pedido…</p>;
   if (state.kind === 'error') return <p role="alert">{state.message}</p>;
   if (state.kind === 'not-found') {
@@ -57,13 +64,7 @@ export function OrderTracking({ orderId }: { orderId: string }) {
         <p role="status" className="text-lg font-medium">
           {ORDER_STATUS_LABEL[order.status]}
         </p>
-        <button
-          type="button"
-          onClick={refresh}
-          className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
-        >
-          Atualizar
-        </button>
+        <p className="text-sm text-muted-foreground">Atualiza-se sozinho.</p>
       </section>
 
       <section aria-labelledby="items-title" className="flex flex-col gap-2">

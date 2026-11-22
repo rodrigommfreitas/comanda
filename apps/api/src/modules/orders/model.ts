@@ -27,6 +27,23 @@ const itemSchema = new Schema(
     lineTotalCents: { type: Number, required: true },
     notes: { type: String },
     productionMode: { type: String, required: true },
+    stationTypeId: { type: String },
+  },
+  { _id: false },
+);
+
+/**
+ * Os tickets vivem DENTRO do pedido: são poucos, só fazem sentido com ele, e a montagem
+ * precisa de saber, no mesmo documento, se todos estão feitos. A cozinha avança o seu
+ * com um update atómico ao subdocumento (`tickets.$[t]`).
+ */
+const ticketSchema = new Schema(
+  {
+    stationTypeId: { type: String, required: true },
+    status: { type: String, required: true, enum: ['queued', 'in_progress', 'done'] },
+    itemIds: { type: [String], default: [] },
+    startedAt: { type: Date },
+    doneAt: { type: Date },
   },
   { _id: false },
 );
@@ -67,6 +84,9 @@ const orderSchema = new Schema(
     requestHash: { type: String, required: true },
     expiresAt: { type: Date, required: true },
     paidAt: { type: Date },
+    readyAt: { type: Date },
+    collectedAt: { type: Date },
+    tickets: { type: [ticketSchema], default: [] },
     timeline: {
       type: [
         new Schema(

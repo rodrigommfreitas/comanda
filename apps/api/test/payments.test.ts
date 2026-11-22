@@ -80,8 +80,8 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
     ]);
     await vi.waitFor(() => {
       expect(pos).toHaveBeenCalledWith({
-        type: 'order.paid',
-        payload: { orderId: order.id, number: order.number },
+        type: 'order.changed',
+        payload: { orderId: order.id, status: 'paid' },
       });
       expect(tracking).toHaveBeenCalledWith({
         type: 'order.status',
