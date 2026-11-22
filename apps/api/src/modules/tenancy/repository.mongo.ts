@@ -29,6 +29,7 @@ type StoredStore = {
   slug: string;
   timezone: string;
   orderPrefix: string;
+  priceListId?: string;
   members: { userId: string; role: StoreRole }[];
   createdAt: Date;
 };
@@ -52,6 +53,7 @@ function toStore(doc: StoredStore): Store {
     slug: doc.slug,
     timezone: doc.timezone,
     orderPrefix: doc.orderPrefix,
+    ...(doc.priceListId ? { priceListId: doc.priceListId } : {}),
     createdAt: doc.createdAt.toISOString(),
   };
 }
@@ -63,6 +65,7 @@ const STORE_FIELDS = {
   slug: 1,
   timezone: 1,
   orderPrefix: 1,
+  priceListId: 1,
   createdAt: 1,
 } as const;
 
@@ -123,6 +126,11 @@ export class MongoOrganizationRepository implements OrganizationRepository {
       { $push: { members: { userId, role } } },
     );
     return added.matchedCount > 0;
+  }
+
+  async findBySlug(slug: string) {
+    const doc = await OrganizationModel.findOne({ slug }, ORG_FIELDS).lean<StoredOrganization>();
+    return doc ? toOrganization(doc) : null;
   }
 }
 
@@ -220,5 +228,28 @@ export class MongoStoreRepository implements StoreRepository {
       { $push: { members: { userId, role } } },
     );
     return added.matchedCount > 0;
+  }
+
+  async setPriceList(ctx: StoreContext, priceListId: string) {
+    const res = await StoreModel.updateOne(
+      { _id: ctx.storeId, organizationId: ctx.organizationId },
+      { $set: { priceListId } },
+    );
+    return res.matchedCount > 0;
+  }
+
+  async findBySlug(ctx: TenantContext, slug: string) {
+    const doc = await StoreModel.findOne(
+      { organizationId: ctx.organizationId, slug },
+      STORE_FIELDS,
+    ).lean<StoredStore>();
+    return doc ? toStore(doc) : null;
+  }
+
+  async listIds(ctx: TenantContext) {
+    const docs = await StoreModel.find({ organizationId: ctx.organizationId }, { _id: 1 }).lean<
+      { _id: string }[]
+    >();
+    return docs.map((d) => d._id);
   }
 }

@@ -23,6 +23,8 @@ export interface OrganizationRepository {
   listForMember(userId: string): Promise<OrgMembership[]>;
   /** Acrescenta ou substitui o papel. Por agora só usado pelo seed e pelos testes. */
   setMember(ctx: TenantContext, userId: string, role: OrgRole): Promise<boolean>;
+  /** Exceção (dados públicos): o endereço `/[org]/…` dá o inquilino. */
+  findBySlug(slug: string): Promise<Organization | null>;
 }
 
 export interface StoreAccessRecord {
@@ -47,4 +49,8 @@ export interface StoreRepository {
   /** Exceção: as lojas da própria pessoa, em todos os inquilinos (para o `me`). */
   listForMember(userId: string): Promise<StoreMembership[]>;
   setMember(ctx: StoreContext, userId: string, role: StoreRole): Promise<boolean>;
+  setPriceList(ctx: StoreContext, priceListId: string): Promise<boolean>;
+  /** Público: a loja pelo slug, dentro de uma organização já conhecida. */
+  findBySlug(ctx: TenantContext, slug: string): Promise<Store | null>;
+  listIds(ctx: TenantContext): Promise<string[]>;
 }

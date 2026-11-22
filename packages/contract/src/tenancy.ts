@@ -49,6 +49,8 @@ export const Store = Type.Object({
   organizationId: Uuid,
   slug: Slug,
   ...storeWritable,
+  /** A tabela de preços da loja; sem ela, a loja ainda não tem menu. */
+  priceListId: Type.Optional(Uuid),
   createdAt: Type.String({ format: 'date-time' }),
 });
 export type Store = Type.Static<typeof Store>;

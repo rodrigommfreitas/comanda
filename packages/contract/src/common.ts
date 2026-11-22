@@ -12,6 +12,7 @@ export const ErrorDetail = Type.Object({
   rule: Type.String(),
   message: Type.String(),
 });
+export type ErrorDetail = Type.Static<typeof ErrorDetail>;
 
 /**
  * O único formato de erro da API. Gerado num só `setErrorHandler`.

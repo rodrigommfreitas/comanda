@@ -117,6 +117,27 @@ export function createTenancyService(orgs: OrganizationRepository, stores: Store
       return { organizations, stores: storeList };
     },
 
+    /** Chamado pelo `catalog`, que valida antes que a tabela existe na organização. */
+    async setStorePriceList(ctx: StoreContext, priceListId: string) {
+      if (!(await stores.setPriceList(ctx, priceListId))) throw notFound();
+    },
+
+    /**
+     * Dados públicos (menu do cliente): o endereço `/[org]/[loja]` dá o inquilino.
+     * Devolve null se a organização ou a loja não existirem.
+     */
+    async findPublicStore(orgSlug: string, storeSlug: string) {
+      const organization = await orgs.findBySlug(orgSlug);
+      if (!organization) return null;
+      const store = await stores.findBySlug({ organizationId: organization.id }, storeSlug);
+      return store ? { organization, store } : null;
+    },
+
+    /** Para avisar todas as lojas (ex.: `menu.published`). */
+    async storeIdsOf(ctx: TenantContext) {
+      return stores.listIds(ctx);
+    },
+
     /** Sem rota ainda (chega com os convites): usado pelo seed e pelos testes. */
     async setOrganizationMember(ctx: TenantContext, userId: string, role: OrgRole) {
       if (!(await orgs.setMember(ctx, userId, role))) throw notFound();

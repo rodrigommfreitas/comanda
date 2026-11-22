@@ -1,7 +1,9 @@
+import type { Allergen, ProductionMode } from '@comanda/contract';
 import { createModules } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { connectMongo, disconnectMongo } from '../src/platform/db/mongo.ts';
 import { HttpError } from '../src/platform/errors.ts';
+import { MemoryEventBus } from '../src/platform/eventbus/index.ts';
 
 /**
  * Dados de demonstração: uma organização com duas lojas e uma pessoa por papel.
@@ -19,7 +21,7 @@ const DEMO_USERS = {
 
 const config = loadConfig();
 await connectMongo(config.MONGO_URL);
-const { identity, tenancy } = createModules();
+const { identity, tenancy, catalog } = createModules({ bus: new MemoryEventBus() });
 
 async function ensureUser(email: string, name: string): Promise<string> {
   try {
@@ -65,12 +67,243 @@ async function ensureStore(slug: string, name: string): Promise<string> {
 }
 
 const centro = await ensureStore('centro', 'Comanda Burgers Centro');
-await ensureStore('aeroporto', 'Comanda Burgers Aeroporto');
+const aeroporto = await ensureStore('aeroporto', 'Comanda Burgers Aeroporto');
 
 const centroCtx = { organizationId: orgId, storeId: centro };
 await tenancy.service.setStoreMember(centroCtx, ids.manager, 'store_manager');
 await tenancy.service.setStoreMember(centroCtx, ids.cashier, 'cashier');
 await tenancy.service.setStoreMember(centroCtx, ids.kitchen, 'kitchen');
+
+// ------------------------------------------------------------------ menu de demonstração
+
+type Opt = { name: string; cents: number };
+type Group = { name: string; min: number; max: number; options: Opt[] };
+type DemoProduct = {
+  category: string;
+  name: string;
+  description?: string;
+  cents: number;
+  allergens: Allergen[];
+  mode: ProductionMode;
+  station?: 'Grelhador' | 'Sobremesas';
+  groups?: Group[];
+};
+
+const EXTRAS: Group = {
+  name: 'Extras',
+  min: 0,
+  max: 3,
+  options: [
+    { name: 'Bacon', cents: 120 },
+    { name: 'Queijo extra', cents: 80 },
+    { name: 'Ovo estrelado', cents: 100 },
+  ],
+};
+const WITHOUT: Group = {
+  name: 'Retirar',
+  min: 0,
+  max: 3,
+  options: [
+    { name: 'Sem cebola', cents: 0 },
+    { name: 'Sem pickles', cents: 0 },
+    { name: 'Sem molho', cents: 0 },
+  ],
+};
+const DRINK_SIZE: Group = {
+  name: 'Tamanho',
+  min: 1,
+  max: 1,
+  options: [
+    { name: 'Pequeno', cents: 0 },
+    { name: 'Médio', cents: 40 },
+    { name: 'Grande', cents: 80 },
+  ],
+};
+
+const DEMO_MENU: DemoProduct[] = [
+  {
+    category: 'Hambúrgueres',
+    name: 'Clássico',
+    description: 'Carne de novilho, alface, tomate e molho da casa.',
+    cents: 650,
+    allergens: ['gluten', 'eggs', 'mustard'],
+    mode: 'made_to_order',
+    station: 'Grelhador',
+    groups: [EXTRAS, WITHOUT],
+  },
+  {
+    category: 'Hambúrgueres',
+    name: 'Duplo Bacon',
+    description: 'Duas carnes, bacon estaladiço e cheddar.',
+    cents: 890,
+    allergens: ['gluten', 'milk', 'eggs', 'mustard'],
+    mode: 'made_to_order',
+    station: 'Grelhador',
+    groups: [EXTRAS, WITHOUT],
+  },
+  {
+    category: 'Hambúrgueres',
+    name: 'Vegetariano',
+    description: 'Hambúrguer de grão e beterraba, rúcula e maionese de ervas.',
+    cents: 720,
+    allergens: ['gluten', 'soybeans', 'sesame'],
+    mode: 'made_to_order',
+    station: 'Grelhador',
+    groups: [WITHOUT],
+  },
+  {
+    category: 'Menus',
+    name: 'Menu Clássico',
+    description: 'Clássico, acompanhamento e bebida.',
+    cents: 990,
+    allergens: ['gluten', 'eggs', 'mustard'],
+    mode: 'made_to_order',
+    station: 'Grelhador',
+    groups: [
+      {
+        name: 'Acompanhamento',
+        min: 1,
+        max: 1,
+        options: [
+          { name: 'Batata frita média', cents: 0 },
+          { name: 'Salada da casa', cents: 50 },
+        ],
+      },
+      {
+        name: 'Bebida',
+        min: 1,
+        max: 1,
+        options: [
+          { name: 'Cola', cents: 0 },
+          { name: 'Laranja', cents: 0 },
+          { name: 'Água 50 cl', cents: 0 },
+        ],
+      },
+    ],
+  },
+  {
+    category: 'Acompanhamentos',
+    name: 'Batata frita',
+    cents: 220,
+    allergens: [],
+    mode: 'ready_stock',
+    groups: [
+      {
+        name: 'Tamanho',
+        min: 1,
+        max: 1,
+        options: [
+          { name: 'Pequena', cents: 0 },
+          { name: 'Média', cents: 50 },
+          { name: 'Grande', cents: 100 },
+        ],
+      },
+    ],
+  },
+  {
+    category: 'Acompanhamentos',
+    name: 'Nuggets (6)',
+    cents: 450,
+    allergens: ['gluten', 'celery'],
+    mode: 'ready_stock',
+  },
+  {
+    category: 'Bebidas',
+    name: 'Refrigerante',
+    cents: 180,
+    allergens: [],
+    mode: 'ready_stock',
+    groups: [
+      DRINK_SIZE,
+      {
+        name: 'Sabor',
+        min: 1,
+        max: 1,
+        options: [
+          { name: 'Cola', cents: 0 },
+          { name: 'Laranja', cents: 0 },
+          { name: 'Limão', cents: 0 },
+        ],
+      },
+    ],
+  },
+  { category: 'Bebidas', name: 'Água 50 cl', cents: 120, allergens: [], mode: 'no_kitchen' },
+  {
+    category: 'Sobremesas',
+    name: 'Gelado de baunilha',
+    cents: 250,
+    allergens: ['milk'],
+    mode: 'made_to_order',
+    station: 'Sobremesas',
+    groups: [
+      {
+        name: 'Cobertura',
+        min: 0,
+        max: 1,
+        options: [
+          { name: 'Caramelo', cents: 40 },
+          { name: 'Chocolate', cents: 40 },
+        ],
+      },
+    ],
+  },
+];
+
+/** O aeroporto é 20% mais caro, arredondado aos 10 cêntimos. */
+const airport = (cents: number) => Math.round((cents * 1.2) / 10) * 10;
+
+if ((await catalog.service.listProducts(orgCtx)).length === 0) {
+  const categories = new Map<string, string>();
+  for (const name of ['Hambúrgueres', 'Menus', 'Acompanhamentos', 'Bebidas', 'Sobremesas']) {
+    categories.set(name, (await catalog.service.createCategory(orgCtx, { name })).id);
+  }
+  const stations = new Map<string, string>();
+  for (const name of ['Grelhador', 'Sobremesas']) {
+    stations.set(name, (await catalog.service.createStationType(orgCtx, name)).id);
+  }
+  const centroList = await catalog.service.createPriceList(orgCtx, 'Centro');
+  const aeroportoList = await catalog.service.createPriceList(orgCtx, 'Aeroporto');
+  const pricesFor = (cents: number) => [
+    { priceListId: centroList.id, cents },
+    { priceListId: aeroportoList.id, cents: airport(cents) },
+  ];
+
+  for (const [i, item] of DEMO_MENU.entries()) {
+    const product = await catalog.service.createProduct(orgCtx, {
+      categoryId: categories.get(item.category) ?? '',
+      name: item.name,
+      ...(item.description ? { description: item.description } : {}),
+      sortOrder: i * 10,
+      allergens: item.allergens,
+      productionMode: item.mode,
+      ...(item.station ? { stationTypeId: stations.get(item.station) ?? '' } : {}),
+      optionGroups: (item.groups ?? []).map((g) => ({
+        name: g.name,
+        minSelect: g.min,
+        maxSelect: g.max,
+        options: g.options.map((o) => ({ name: o.name })),
+      })),
+    });
+    // As opções voltam pela mesma ordem: casam-se com os preços da definição.
+    const demoOptions = (item.groups ?? []).flatMap((g) => g.options);
+    const createdOptions = product.optionGroups.flatMap((g) => g.options);
+    await catalog.service.setProductPrices(orgCtx, product.id, {
+      prices: pricesFor(item.cents),
+      options: createdOptions.map((o, j) => ({
+        optionId: o.id,
+        prices: pricesFor(demoOptions[j]?.cents ?? 0),
+      })),
+    });
+  }
+
+  await catalog.service.assignPriceList({ organizationId: orgId, storeId: centro }, centroList.id);
+  await catalog.service.assignPriceList(
+    { organizationId: orgId, storeId: aeroporto },
+    aeroportoList.id,
+  );
+  await catalog.service.publish(orgCtx, ids.owner);
+  console.log('Menu de demonstração criado e publicado.');
+}
 
 console.log('Seed concluído. Contas (palavra-passe "%s"):', DEMO_PASSWORD);
 for (const user of Object.values(DEMO_USERS)) console.log(`  ${user.email}  ${user.name}`);

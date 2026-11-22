@@ -1,5 +1,9 @@
 import mongoose from 'mongoose';
 
+// Dentro de `inTransaction`, todas as operações do Mongoose usam a sessão da transação
+// sozinhas (AsyncLocalStorage). Os repositórios não precisam de receber a sessão.
+mongoose.set('transactionAsyncLocalStorage', true);
+
 /**
  * Ligação única do Mongoose. O MongoDB corre sempre em replica set (mesmo com um nó),
  * porque as transações precisam dele (confirmar um pagamento, publicar um menu).
@@ -23,4 +27,13 @@ export async function pingMongo(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Corre `fn` numa transação: ou todas as escritas ficam, ou nenhuma. Só se usa onde
+ * vários documentos têm de mudar juntos (publicar um menu, confirmar um pagamento).
+ * Exige replica set. Repete sozinho em erros transitórios.
+ */
+export async function inTransaction<T>(fn: () => Promise<T>): Promise<T> {
+  return mongoose.connection.transaction(() => fn());
 }

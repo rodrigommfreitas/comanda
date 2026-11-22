@@ -32,6 +32,11 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 - **Sessões com token próprio, e não `@fastify/session`:** o v11 guarda a "geração" da sessão em claro e o store fica difícil de explicar. Usa-se um cookie `comanda_session` com 32 bytes aleatórios, com o SHA-256 em `sessions` (TTL de 7 dias), e o login emite sempre um token novo (contra a fixação de sessão).
 - **Os papéis vêm da base de dados em cada pedido** (`tenancy.service.access`). As guardas: sem papel → 404, papel sem a permissão → 403.
 - **Teste de isolamento:** cada rota nova tem de entrar em `TENANT_ROUTES` ou em `NOT_TENANT_SCOPED` (`apps/api/test/isolation.test.ts`), senão a suíte falha.
+- **Catálogo numa coleção própria:** as categorias, as posições, as tabelas de preços e o `activeMenuVersionId` vivem em `catalogs` (um documento por organização, `_id` = `organizationId`), e não em `organizations` como no §7 do plano, porque essa coleção é do `tenancy` (ADR 0003). A tabela da loja (`priceListId`) fica no documento da loja, e o `catalog` muda-a através da API pública do `tenancy`.
+- **Os preços têm rota própria:** `PUT /orgs/:oid/products/:pid/prices` exige `price:edit`. A edição do produto (`catalog:edit`) não aceita preços (400).
+- **Transações:** `inTransaction(fn)` em `platform/db/mongo.ts`. Com `transactionAsyncLocalStorage`, os repositórios não recebem a sessão. Dentro de uma transação, `Model.create([doc])` (com array).
+- **Menu público:** `GET /api/menus/:orgSlug/:storeSlug`, com ETag = versão + tabela da loja, `Cache-Control: public, no-cache` e 304. Um produto sem preço na tabela da loja não aparece.
+- **O e2e corre `pnpm seed` no `globalSetup`:** os testes do menu usam a organização `demo`.
 - **Formulários:** a dica de um campo fica fora do `<label>`, ligada com `aria-describedby`, porque dentro do label entra no nome acessível (o Playwright e o axe apanharam isto).
 - **Lint:** a regra `consistent-type-assertions: never` proíbe o `as` em `apps/api/src` (o `as const` continua permitido), e o `no-restricted-imports` impõe as fronteiras dos módulos.
 

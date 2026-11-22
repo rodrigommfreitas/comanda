@@ -1,0 +1,25 @@
+import type { EventBus } from '../../platform/eventbus/index.ts';
+import {
+  MongoCatalogRepository,
+  MongoMenuVersionRepository,
+  MongoProductRepository,
+} from './repository.mongo.ts';
+import { catalogRoutes } from './routes.ts';
+import { createCatalogService, type StoreDirectory } from './service.ts';
+
+/**
+ * API pública do módulo `catalog`: categorias, posições, tabelas de preços, produtos
+ * (rascunho), versões do menu e o menu público de cada loja.
+ */
+export function createCatalogModule(deps: { stores: StoreDirectory; bus: EventBus }) {
+  const service = createCatalogService({
+    catalogs: new MongoCatalogRepository(),
+    products: new MongoProductRepository(),
+    versions: new MongoMenuVersionRepository(),
+    stores: deps.stores,
+    bus: deps.bus,
+  });
+  return { service, routes: catalogRoutes };
+}
+
+export type CatalogModule = ReturnType<typeof createCatalogModule>;

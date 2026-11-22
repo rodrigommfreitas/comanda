@@ -6,6 +6,7 @@ import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { allowedOrigins, type AppConfig } from './config.ts';
+import { createCatalogModule } from './modules/catalog/index.ts';
 import { createIdentityModule, SESSION_COOKIE } from './modules/identity/index.ts';
 import { createTenancyModule } from './modules/tenancy/index.ts';
 import { HttpError, registerErrorHandling } from './platform/errors.ts';
@@ -15,10 +16,11 @@ import { createGuards, registerIdentity, registerOriginCheck } from './platform/
 import { loggerOptions } from './platform/logger.ts';
 
 /** Os módulos de domínio, ligados uns aos outros só pelas suas APIs públicas. */
-export function createModules() {
+export function createModules(deps: { bus: EventBus }) {
   const tenancy = createTenancyModule();
   const identity = createIdentityModule({ memberships: tenancy.service });
-  return { tenancy, identity };
+  const catalog = createCatalogModule({ stores: tenancy.service, bus: deps.bus });
+  return { tenancy, identity, catalog };
 }
 export type Modules = ReturnType<typeof createModules>;
 
@@ -48,7 +50,7 @@ declare module 'fastify' {
  */
 export async function buildApp(deps: AppDeps) {
   const { config } = deps;
-  const modules = deps.modules ?? createModules();
+  const modules = deps.modules ?? createModules({ bus: deps.bus });
 
   // O type provider TEM de ser encadeado aqui. Chamado mais tarde sobre uma variável,
   // compila e não faz nada (lab 04).
@@ -114,6 +116,7 @@ export async function buildApp(deps: AppDeps) {
     { prefix: '/api' },
   );
   await app.register(modules.tenancy.routes(modules.tenancy.service, guards), { prefix: '/api' });
+  await app.register(modules.catalog.routes(modules.catalog.service, guards), { prefix: '/api' });
 
   return app;
 }

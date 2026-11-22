@@ -43,6 +43,8 @@ const storeSchema = new Schema(
     slug: { type: String, required: true },
     timezone: { type: String, required: true },
     orderPrefix: { type: String, required: true },
+    // Escolhida pela sede (catalog, com `price:edit`); o tenancy só a guarda.
+    priceListId: { type: String },
     members: { type: [storeMemberSchema], default: [] },
   },
   { timestamps: true, versionKey: false },

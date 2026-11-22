@@ -1,3 +1,4 @@
+import type { InjectOptions } from 'fastify';
 import { expect } from 'vitest';
 import type { App, Modules } from '../../src/app.ts';
 import { registerUser, type LoggedIn } from './auth.ts';
@@ -11,6 +12,107 @@ export interface SeededOrg {
   owner: LoggedIn;
   storeManager: LoggedIn;
   cashier: LoggedIn;
+  catalog: SeededCatalog;
+}
+
+export interface SeededCatalog {
+  categoryId: string;
+  stationTypeId: string;
+  priceListId: string;
+  productId: string;
+  optionId: string;
+  productName: string;
+  versionId: string;
+}
+
+async function ok(app: App, options: InjectOptions, status: number) {
+  const res = await app.inject(options);
+  expect(res.statusCode, res.body).toBe(status);
+  return res.json();
+}
+
+/**
+ * Um catálogo mínimo e publicado: uma categoria, uma posição, uma tabela de preços
+ * atribuída à loja, e um produto feito por pedido com um grupo de opções.
+ */
+export async function seedCatalog(
+  app: App,
+  owner: LoggedIn,
+  orgId: string,
+  storeId: string,
+  label: string,
+): Promise<SeededCatalog> {
+  const headers = owner.headers;
+  const base = `/api/orgs/${orgId}`;
+  const category = await ok(
+    app,
+    { method: 'POST', url: `${base}/categories`, headers, payload: { name: 'Hambúrgueres' } },
+    201,
+  );
+  const station = await ok(
+    app,
+    { method: 'POST', url: `${base}/station-types`, headers, payload: { name: 'Grelhador' } },
+    201,
+  );
+  const priceList = await ok(
+    app,
+    { method: 'POST', url: `${base}/price-lists`, headers, payload: { name: `Tabela ${label}` } },
+    201,
+  );
+  const productName = `Burger ${label}`;
+  const product = await ok(
+    app,
+    {
+      method: 'POST',
+      url: `${base}/products`,
+      headers,
+      payload: {
+        categoryId: category.id,
+        name: productName,
+        allergens: ['gluten', 'milk'],
+        productionMode: 'made_to_order',
+        stationTypeId: station.id,
+        optionGroups: [
+          { name: 'Extras', minSelect: 0, maxSelect: 1, options: [{ name: 'Bacon' }] },
+        ],
+      },
+    },
+    201,
+  );
+  const optionId: string = product.optionGroups[0].options[0].id;
+  await ok(
+    app,
+    {
+      method: 'PUT',
+      url: `${base}/products/${product.id}/prices`,
+      headers,
+      payload: {
+        prices: [{ priceListId: priceList.id, cents: 750 }],
+        options: [{ optionId, prices: [{ priceListId: priceList.id, cents: 120 }] }],
+      },
+    },
+    200,
+  );
+  await ok(
+    app,
+    {
+      method: 'PUT',
+      url: `/api/stores/${storeId}/price-list`,
+      headers,
+      payload: { priceListId: priceList.id },
+    },
+    200,
+  );
+  const version = await ok(app, { method: 'POST', url: `${base}/menu-versions`, headers }, 201);
+  return {
+    categoryId: category.id,
+    stationTypeId: station.id,
+    priceListId: priceList.id,
+    productId: product.id,
+    optionId,
+    productName,
+    versionId: version.id,
+  };
 }
 
 let counter = 0;
@@ -48,7 +150,9 @@ export async function seedOrg(app: App, modules: Modules, label: string): Promis
   const cashier = await registerUser(app, `Caixa ${label}`);
   await modules.tenancy.service.setStoreMember(ctx, cashier.userId, 'cashier');
 
-  return { orgId, orgName, orgSlug, storeId, storeName, owner, storeManager, cashier };
+  const catalog = await seedCatalog(app, owner, orgId, storeId, label);
+
+  return { orgId, orgName, orgSlug, storeId, storeName, owner, storeManager, cashier, catalog };
 }
 
 /** Duas organizações independentes, para os testes de isolamento. */

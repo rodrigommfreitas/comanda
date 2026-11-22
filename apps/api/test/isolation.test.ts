@@ -23,6 +23,79 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
     url: `/api/stores/${v.storeId}`,
     payload: { name: 'Mudada' },
   }),
+
+  // catálogo
+  'GET /api/orgs/:oid/categories': (v) => ({ url: `/api/orgs/${v.orgId}/categories` }),
+  'POST /api/orgs/:oid/categories': (v) => ({
+    url: `/api/orgs/${v.orgId}/categories`,
+    payload: { name: 'Intrusa' },
+  }),
+  'PATCH /api/orgs/:oid/categories/:cid': (v) => ({
+    url: `/api/orgs/${v.orgId}/categories/${v.catalog.categoryId}`,
+    payload: { name: 'Hambúrgueres' },
+  }),
+  'DELETE /api/orgs/:oid/categories/:cid': (v) => ({
+    url: `/api/orgs/${v.orgId}/categories/${v.catalog.categoryId}`,
+  }),
+  'GET /api/orgs/:oid/station-types': (v) => ({ url: `/api/orgs/${v.orgId}/station-types` }),
+  'POST /api/orgs/:oid/station-types': (v) => ({
+    url: `/api/orgs/${v.orgId}/station-types`,
+    payload: { name: 'X' },
+  }),
+  'PATCH /api/orgs/:oid/station-types/:id': (v) => ({
+    url: `/api/orgs/${v.orgId}/station-types/${v.catalog.stationTypeId}`,
+    payload: { name: 'Grelhador' },
+  }),
+  'DELETE /api/orgs/:oid/station-types/:id': (v) => ({
+    url: `/api/orgs/${v.orgId}/station-types/${v.catalog.stationTypeId}`,
+  }),
+  'GET /api/orgs/:oid/price-lists': (v) => ({ url: `/api/orgs/${v.orgId}/price-lists` }),
+  'POST /api/orgs/:oid/price-lists': (v) => ({
+    url: `/api/orgs/${v.orgId}/price-lists`,
+    payload: { name: 'X' },
+  }),
+  'PATCH /api/orgs/:oid/price-lists/:id': (v) => ({
+    url: `/api/orgs/${v.orgId}/price-lists/${v.catalog.priceListId}`,
+    payload: { name: 'Tabela' },
+  }),
+  'PUT /api/stores/:sid/price-list': (v) => ({
+    url: `/api/stores/${v.storeId}/price-list`,
+    payload: { priceListId: v.catalog.priceListId },
+  }),
+  'GET /api/orgs/:oid/products': (v) => ({ url: `/api/orgs/${v.orgId}/products` }),
+  'POST /api/orgs/:oid/products': (v) => ({
+    url: `/api/orgs/${v.orgId}/products`,
+    payload: {
+      categoryId: v.catalog.categoryId,
+      name: 'Intruso',
+      allergens: [],
+      productionMode: 'no_kitchen',
+      optionGroups: [],
+    },
+  }),
+  'GET /api/orgs/:oid/products/:pid': (v) => ({
+    url: `/api/orgs/${v.orgId}/products/${v.catalog.productId}`,
+  }),
+  'PUT /api/orgs/:oid/products/:pid': (v) => ({
+    url: `/api/orgs/${v.orgId}/products/${v.catalog.productId}`,
+    payload: {
+      categoryId: v.catalog.categoryId,
+      name: v.catalog.productName,
+      allergens: [],
+      productionMode: 'made_to_order',
+      stationTypeId: v.catalog.stationTypeId,
+      optionGroups: [],
+    },
+  }),
+  'DELETE /api/orgs/:oid/products/:pid': (v) => ({
+    url: `/api/orgs/${v.orgId}/products/${v.catalog.productId}`,
+  }),
+  'PUT /api/orgs/:oid/products/:pid/prices': (v) => ({
+    url: `/api/orgs/${v.orgId}/products/${v.catalog.productId}/prices`,
+    payload: { prices: [{ priceListId: v.catalog.priceListId, cents: 1 }], options: [] },
+  }),
+  'GET /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
+  'POST /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
 };
 
 /** Rotas sem dados de um inquilino, e porquê. */
@@ -34,6 +107,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'POST /api/auth/logout': 'sessão da própria pessoa',
   'GET /api/auth/me': 'só os papéis de quem pede',
   'POST /api/orgs': 'cria um inquilino novo',
+  'GET /api/menus/:orgSlug/:storeSlug':
+    'público: o inquilino vem do endereço, e só sai o menu publicado',
 };
 
 describe('isolamento entre inquilinos', () => {
@@ -93,9 +168,11 @@ describe('isolamento entre inquilinos', () => {
         expect(res.statusCode).toBe(404);
         expect(res.body).not.toContain(a.orgName);
         expect(res.body).not.toContain(a.storeName);
+        expect(res.body).not.toContain(a.catalog.productName);
       });
     }
 
+    // Corre DEPOIS dos intrusos: se mudar dados de A (ex.: arquivar), já não afeta nada.
     it('o dono da própria organização chega lá (o 404 acima não é por acaso)', async () => {
       const { url, payload } = build(a);
       const res = await ctx.app.inject({
@@ -104,7 +181,8 @@ describe('isolamento entre inquilinos', () => {
         headers: a.owner.headers,
         ...(payload ? { payload } : {}),
       });
-      expect(res.statusCode).toBeLessThan(400);
+      // Passou a guarda: pode ainda ser recusado por uma regra (409), mas não por acesso.
+      expect([401, 403, 404]).not.toContain(res.statusCode);
     });
   });
 });

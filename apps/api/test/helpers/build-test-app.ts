@@ -23,10 +23,11 @@ export async function buildTestApp(
   });
   await connectMongo(config.MONGO_URL);
 
-  const modules = overrides.modules ?? createModules();
+  const bus = overrides.bus ?? new MemoryEventBus();
+  const modules = overrides.modules ?? createModules({ bus });
   const app = await buildApp({
     config,
-    bus: overrides.bus ?? new MemoryEventBus(),
+    bus,
     probes: overrides.probes ?? { mongo: pingMongo },
     modules,
   });
@@ -34,6 +35,7 @@ export async function buildTestApp(
   return {
     app,
     modules,
+    bus,
     async close() {
       await app.close();
       await disconnectMongo();
