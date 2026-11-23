@@ -214,6 +214,8 @@ export const StoreMenu = Type.Object({
           description: Type.Optional(Type.String()),
           allergens: Type.Array(Allergen),
           priceCents: Cents,
+          /** Esgotado nesta loja agora (muda em direto pelo canal `menu`). */
+          soldOut: Type.Boolean(),
           optionGroups: Type.Array(
             Type.Object({
               id: Uuid,

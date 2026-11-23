@@ -12,7 +12,14 @@ import type {
 } from '@comanda/contract';
 import { conflict, forbidden, HttpError, notFound, unprocessable } from '../../platform/errors.ts';
 import type { EventBus } from '../../platform/eventbus/index.ts';
-import { generateToken, hashToken, type AccessResolver } from '../../platform/identity/index.ts';
+import {
+  accessForStore,
+  canUseStation,
+  generateToken,
+  hashToken,
+  type AccessResolver,
+  type Principal,
+} from '../../platform/identity/index.ts';
 import type { Permission } from '../../platform/permissions.ts';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
 import type { PricedMenu } from '../catalog/index.ts';
@@ -34,10 +41,10 @@ export interface OrdersDeps {
   now?: () => Date;
 }
 
-/** Quem está a ver um pedido: o token do cookie do pedido e/ou uma pessoa com sessão. */
+/** Quem está a ver um pedido: o token do cookie do pedido e/ou um principal (pessoa ou ecrã). */
 export interface OrderViewer {
   token: string | undefined;
-  userId: string | undefined;
+  principal: Principal | null;
 }
 
 /** O que sai pela API: sem hashes nem dados internos. */
@@ -66,14 +73,14 @@ export function createOrdersService(deps: OrdersDeps) {
    * A equipa da loja do pedido, com esta permissão. Sem papel na loja → 404 (não se
    * confirma que o pedido existe); com papel mas sem a permissão → 403.
    */
-  async function authorizeStaff(orderId: string, userId: string, permission: Permission) {
+  async function authorizeStaff(orderId: string, principal: Principal, permission: Permission) {
     const record = await orders.findByIdForAuthorization(orderId);
     if (!record) throw notFound();
-    const access = await deps.access.forStore(userId, record.storeId);
+    const access = await accessForStore(deps.access, principal, record.storeId);
     if (!access) throw notFound();
     if (!access.permissions.has(permission)) throw forbidden();
     const ctx: StoreContext = { organizationId: record.organizationId, storeId: record.storeId };
-    return { ctx, record };
+    return { ctx, record, access };
   }
 
   /**
@@ -204,8 +211,8 @@ export function createOrdersService(deps: OrdersDeps) {
       if (!record) throw notFound();
       if (viewer.token && hashToken(viewer.token) === record.accessTokenHash)
         return toOrder(record);
-      if (viewer.userId) {
-        const access = await deps.access.forStore(viewer.userId, record.storeId);
+      if (viewer.principal) {
+        const access = await accessForStore(deps.access, viewer.principal, record.storeId);
         if (access?.permissions.has('order:view')) return toOrder(record);
       }
       throw notFound();
@@ -238,11 +245,13 @@ export function createOrdersService(deps: OrdersDeps) {
     async advanceTicket(
       orderId: string,
       stationTypeId: string,
-      userId: string,
+      principal: Principal,
       action: TicketTransition['action'],
     ): Promise<Order> {
-      const { ctx, record } = await authorizeStaff(orderId, userId, 'ticket:advance');
+      const { ctx, record, access } = await authorizeStaff(orderId, principal, 'ticket:advance');
       if (!record.tickets.some((t) => t.stationTypeId === stationTypeId)) throw notFound();
+      // Um KDS de posição só avança os tickets das SUAS posições.
+      if (!canUseStation(access, stationTypeId)) throw forbidden('Esta posição não é deste ecrã');
       const at = now();
       const updated =
         action === 'start'
@@ -264,11 +273,11 @@ export function createOrdersService(deps: OrdersDeps) {
     /** A montagem marca pronto (só com todos os tickets feitos); o balcão entrega. */
     async transition(
       orderId: string,
-      userId: string,
+      principal: Principal,
       action: OrderTransition['action'],
     ): Promise<Order> {
       const permission: Permission = action === 'ready' ? 'order:ready' : 'order:collect';
-      const { ctx } = await authorizeStaff(orderId, userId, permission);
+      const { ctx } = await authorizeStaff(orderId, principal, permission);
       const updated =
         action === 'ready'
           ? await orders.markReady(ctx, orderId, now())

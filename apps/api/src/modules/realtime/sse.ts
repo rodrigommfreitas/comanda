@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { BusEvent, EventBus } from '../../platform/eventbus/index.ts';
+import { PRINCIPALS_CHANNEL, revokedKey } from '../../platform/identity/index.ts';
 
 /** Batimento: um comentário SSE a cada 25 s, para proxies e balanceadores não cortarem a ligação. */
 export const HEARTBEAT_MS = 25_000;
@@ -15,10 +16,22 @@ const RETRY_MS = 3_000;
  */
 export class SseHub {
   private readonly open = new Set<() => void>();
+  /** As ligações de cada principal, para as fechar quando ele é revogado. */
+  private readonly byPrincipal = new Map<string, Set<() => void>>();
   private readonly bus: EventBus;
 
   constructor(bus: EventBus) {
     this.bus = bus;
+    // Revogar um dispositivo noutra instância também chega aqui (pelo EventBus).
+    bus.subscribe(PRINCIPALS_CHANNEL, (event) => {
+      const key = revokedKey(event);
+      if (key) this.closePrincipal(key);
+    });
+  }
+
+  /** Fecha já todas as ligações abertas deste principal (ex.: dispositivo revogado). */
+  closePrincipal(key: string): void {
+    for (const close of [...(this.byPrincipal.get(key) ?? [])]) close();
   }
 
   /** Ligações abertas agora (para testes e métricas). */
@@ -27,7 +40,12 @@ export class SseHub {
   }
 
   /** Abre a ligação e subscreve os canais. A autorização já foi feita por quem chama. */
-  stream(request: FastifyRequest, reply: FastifyReply, channels: string[]): void {
+  stream(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    channels: string[],
+    principalKey?: string,
+  ): void {
     // A partir daqui o Fastify deixa de gerir a resposta: escrevemos diretamente no socket.
     reply.hijack();
     const res = reply.raw;
@@ -49,11 +67,17 @@ export class SseHub {
 
     const close = () => {
       if (!this.open.delete(close)) return;
+      if (principalKey) this.byPrincipal.get(principalKey)?.delete(close);
       clearInterval(heartbeat);
       for (const off of unsubscribe) off();
       if (!res.writableEnded) res.end();
     };
     this.open.add(close);
+    if (principalKey) {
+      const mine = this.byPrincipal.get(principalKey) ?? new Set();
+      mine.add(close);
+      this.byPrincipal.set(principalKey, mine);
+    }
     // O cliente fechou o separador, ou a rede caiu.
     request.raw.on('close', close);
   }

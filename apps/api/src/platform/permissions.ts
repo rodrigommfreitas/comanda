@@ -1,4 +1,4 @@
-import type { OrgRole, StoreRole } from '@comanda/contract';
+import type { DeviceKind, OrgRole, StoreRole } from '@comanda/contract';
 
 /**
  * Permissões e papéis nos dois âmbitos (plano, §3). As rotas pedem PERMISSÕES
@@ -82,3 +82,16 @@ export function effectivePermissions(roles: {
 export function can(permissions: ReadonlySet<Permission>, permission: Permission): boolean {
   return permissions.has(permission);
 }
+
+/**
+ * O que cada tipo de ecrã emparelhado pode fazer, na SUA loja. Um dispositivo não é uma
+ * pessoa: nunca herda papéis, e nunca tem permissões de organização.
+ */
+export const DEVICE_GRANTS: Readonly<Record<DeviceKind, readonly Permission[]>> = {
+  kiosk: ['order:create'],
+  // Um KDS de posição avança só os tickets das SUAS posições (ver `stationTypeIds`).
+  kds_station: ['order:view', 'ticket:advance', 'availability:edit'],
+  kds_assembly: ['order:view', 'order:ready', 'availability:edit'],
+  // O ecrã de estado só lê números: basta ter acesso à loja.
+  board: [],
+};

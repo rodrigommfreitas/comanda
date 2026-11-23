@@ -45,6 +45,8 @@ const Env = Type.Object({
    * todos os clientes teriam o IP do proxy, e partilhariam o mesmo limite de tentativas.
    */
   TRUST_PROXY: Type.String({ default: 'loopback,linklocal,uniquelocal' }),
+  /** Pedidos de código e aprovações de ecrãs, por minuto (contra adivinhar os 6 dígitos). */
+  PAIRING_RATE_LIMIT_MAX: Type.Integer({ minimum: 1, default: 10 }),
   /** Tentativas de login por IP e email, por minuto. */
   LOGIN_RATE_LIMIT_MAX: Type.Integer({ minimum: 1, default: 10 }),
 });

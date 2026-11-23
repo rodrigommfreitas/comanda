@@ -59,7 +59,13 @@ const orgCtx = { organizationId: orgId };
 
 async function ensureStore(slug: string, name: string): Promise<string> {
   const stores = await tenancy.service.listStores(
-    { tenant: orgCtx, permissions: new Set(), orgRole: 'org_owner', storeRole: undefined },
+    {
+      tenant: orgCtx,
+      permissions: new Set(),
+      orgRole: 'org_owner',
+      storeRole: undefined,
+      stationTypeIds: undefined,
+    },
     ids.owner,
   );
   const found = stores.find((s) => s.slug === slug);

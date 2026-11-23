@@ -1,9 +1,14 @@
 import type { Metadata } from 'next';
-import { AreaPlaceholder } from '@/components/area-placeholder';
+import { PairingScreen } from '@/components/devices/pairing-screen';
 
 export const metadata: Metadata = { title: 'Emparelhar' };
 
-/** Ecrã por emparelhar: mostrará o código em grande e esperará pelo SSE `pairing.approved`. */
+/** Ecrã por emparelhar: o quiosque, um KDS ou o ecrã de estado, ainda sem loja. */
 export default function PairPage() {
-  return <AreaPlaceholder title="Emparelhar este ecrã" />;
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col items-center justify-center gap-8 p-6">
+      <h1 className="text-3xl font-semibold">Emparelhar este ecrã</h1>
+      <PairingScreen />
+    </main>
+  );
 }

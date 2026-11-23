@@ -43,6 +43,7 @@ export function createTenancyService(orgs: OrganizationRepository, stores: Store
         permissions: effectivePermissions({ orgRole }),
         orgRole,
         storeRole: undefined,
+        stationTypeIds: undefined,
       };
     },
 
@@ -57,6 +58,7 @@ export function createTenancyService(orgs: OrganizationRepository, stores: Store
         permissions: effectivePermissions({ orgRole, storeRole }),
         orgRole,
         storeRole,
+        stationTypeIds: undefined,
       };
     },
   };

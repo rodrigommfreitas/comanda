@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
 import type { App, Modules } from '../../src/app.ts';
 import { registerUser, type LoggedIn } from './auth.ts';
+import { pairDevice, startPairing, type PairedDevice, type PendingScreen } from './devices.ts';
 
 export interface SeededOrg {
   orgId: string;
@@ -14,8 +15,12 @@ export interface SeededOrg {
   storeManager: LoggedIn;
   cashier: LoggedIn;
   catalog: SeededCatalog;
-  /** Um pedido por pagar na loja, feito por um cliente convidado. */
+  /** Um pedido pago na loja, feito por um cliente convidado. */
   order: SeededOrder;
+  /** Um ecrã de estado emparelhado. */
+  device: PairedDevice;
+  /** Um ecrã à espera de aprovação (para o teste de isolamento aprovar). */
+  pendingScreen: PendingScreen;
 }
 
 export interface SeededOrder {
@@ -211,6 +216,8 @@ export async function seedOrg(app: App, modules: Modules, label: string): Promis
   // Um pedido já pago (com um ticket na posição do seed).
   const order = await placeOrder(app, storeId, catalog);
   await payOrder(app, order);
+  const device = await pairDevice(app, owner, storeId, 'board');
+  const pendingScreen = await startPairing(app);
 
   return {
     orgId,
@@ -223,6 +230,8 @@ export async function seedOrg(app: App, modules: Modules, label: string): Promis
     cashier,
     catalog,
     order,
+    device,
+    pendingScreen,
   };
 }
 

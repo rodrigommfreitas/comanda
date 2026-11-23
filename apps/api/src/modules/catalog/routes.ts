@@ -30,7 +30,7 @@ import {
   UpdateCategory,
 } from '@comanda/contract';
 import { notFound } from '../../platform/errors.ts';
-import { accessOf, principalOf, type Guards } from '../../platform/identity/index.ts';
+import { accessOf, userIdOf, type Guards } from '../../platform/identity/index.ts';
 import type { CatalogService } from './service.ts';
 
 const security = [{ sessionCookie: [] }];
@@ -391,10 +391,29 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
         },
       },
       async (request, reply) =>
-        reply.code(201).send(await service.publish(tenant(request), principalOf(request).userId)),
+        reply.code(201).send(await service.publish(tenant(request), userIdOf(request))),
     );
 
     // ------------------------------------------------------------ menu público
+    app.get(
+      '/stores/:sid/menu',
+      {
+        schema: {
+          tags: ['menu público'],
+          summary: 'O mesmo menu, pelo id da loja (quiosque, caixa, KDS), com ETag e 304',
+          params: StoreParams,
+          response: { 200: StoreMenu, 304: NoContent, 400: ApiError, 404: ApiError },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.storeMenuById(request.params.sid);
+        if (!result) throw notFound('Esta loja não existe ou ainda não tem menu');
+        reply.header('etag', result.etag).header('cache-control', 'public, no-cache');
+        if (request.headers['if-none-match'] === result.etag) return reply.code(304).send(null);
+        return result.menu;
+      },
+    );
+
     app.get(
       '/menus/:orgSlug/:storeSlug',
       {

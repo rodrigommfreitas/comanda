@@ -10,7 +10,7 @@ import {
   StoreParams,
   UpdateStore,
 } from '@comanda/contract';
-import { accessOf, principalOf, type Guards } from '../../platform/identity/index.ts';
+import { accessOf, userIdOf, type Guards } from '../../platform/identity/index.ts';
 import type { TenancyService } from './service.ts';
 
 const security = [{ sessionCookie: [] }];
@@ -22,7 +22,7 @@ export function tenancyRoutes(service: TenancyService, guards: Guards): FastifyP
     app.post(
       '/orgs',
       {
-        preHandler: guards.requireAuth,
+        preHandler: guards.requireUser,
         schema: {
           tags,
           security,
@@ -38,7 +38,7 @@ export function tenancyRoutes(service: TenancyService, guards: Guards): FastifyP
         },
       },
       async (request, reply) => {
-        const org = await service.createOrganization(principalOf(request).userId, request.body);
+        const org = await service.createOrganization(userIdOf(request), request.body);
         return reply.code(201).send(org);
       },
     );
@@ -97,7 +97,7 @@ export function tenancyRoutes(service: TenancyService, guards: Guards): FastifyP
         },
       },
       async (request) => ({
-        items: await service.listStores(accessOf(request), principalOf(request).userId),
+        items: await service.listStores(accessOf(request), userIdOf(request)),
       }),
     );
 

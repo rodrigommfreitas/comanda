@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Me, OrgMembership, Store } from '@comanda/contract';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { StoreDevices } from '@/components/devices/store-devices';
 import { Field, FormError, SubmitButton } from '@/components/form';
 
 type State =
@@ -112,6 +113,7 @@ export function AdminHome() {
             {otherStores.map((s) => (
               <li key={s.id}>
                 {s.name} <span className="text-muted-foreground">({ROLE_LABEL[s.role]})</span>
+                {s.role === 'store_manager' && <DevicesDetails storeId={s.id} storeName={s.name} />}
               </li>
             ))}
           </ul>
@@ -160,6 +162,7 @@ function OrganizationCard({ org }: { org: OrgMembership }) {
               <span className="text-sm text-muted-foreground">
                 /{org.slug}/{s.slug} · {s.timezone} · números {s.orderPrefix}-001
               </span>
+              {org.role === 'org_owner' && <DevicesDetails storeId={s.id} storeName={s.name} />}
             </li>
           ))}
         </ul>
@@ -237,6 +240,18 @@ function CreateStoreForm({ orgId, onCreated }: { orgId: string; onCreated: () =>
         <FormError message={error} />
         <SubmitButton>Criar loja</SubmitButton>
       </form>
+    </details>
+  );
+}
+
+/** Os dispositivos de uma loja, fechados num <details> nativo para não encher a página. */
+function DevicesDetails({ storeId, storeName }: { storeId: string; storeName: string }) {
+  return (
+    <details className="mt-1 mb-2">
+      <summary className="cursor-pointer text-sm font-medium">Dispositivos de {storeName}</summary>
+      <div className="mt-2">
+        <StoreDevices storeId={storeId} />
+      </div>
     </details>
   );
 }

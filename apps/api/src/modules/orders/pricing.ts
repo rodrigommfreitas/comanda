@@ -35,6 +35,14 @@ export function priceOrder(menu: PricedMenu, lines: CreateOrder['items']): Prici
       });
       return;
     }
+    if (product.soldOut) {
+      problems.push({
+        field: `${field}/productId`,
+        rule: 'sold_out',
+        message: `"${product.name}" está esgotado`,
+      });
+      return;
+    }
 
     const groupOf = new Map(
       product.groups.flatMap((g) => g.options.map((o) => [o.id, g] as const)),

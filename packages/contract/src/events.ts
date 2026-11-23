@@ -47,6 +47,20 @@ export const OrderStatusEvent = Type.Object({
 });
 export type OrderStatusEvent = Type.Static<typeof OrderStatusEvent>;
 
+/** Um produto esgotou ou voltou (canal `menu:<loja>`): o menu e o quiosque atualizam-no. */
+export const ProductAvailabilityEvent = Type.Object({
+  type: Type.Literal('product.availability'),
+  payload: Type.Object({ productId: Uuid, soldOut: Type.Boolean() }),
+});
+export type ProductAvailabilityEvent = Type.Static<typeof ProductAvailabilityEvent>;
+
+/** O gerente aprovou o código deste ecrã (canal `pairing:<id>`): agora pode reclamar. */
+export const PairingApprovedEvent = Type.Object({
+  type: Type.Literal('pairing.approved'),
+  payload: Type.Object({}),
+});
+export type PairingApprovedEvent = Type.Static<typeof PairingApprovedEvent>;
+
 /** Tudo o que pode chegar por uma ligação SSE. O cliente valida contra esta união. */
 export const StreamEvent = Type.Union([
   MenuPublishedEvent,
@@ -54,5 +68,7 @@ export const StreamEvent = Type.Union([
   OrderChangedEvent,
   BoardUpdateEvent,
   OrderStatusEvent,
+  ProductAvailabilityEvent,
+  PairingApprovedEvent,
 ]);
 export type StreamEvent = Type.Static<typeof StreamEvent>;

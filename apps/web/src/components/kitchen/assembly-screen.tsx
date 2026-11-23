@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Order, OrderTransition, StationType } from '@comanda/contract';
 import { ScreenStatus } from '@/components/screens/screen-status';
+import { SoldOutPanel } from '@/components/kitchen/sold-out-panel';
 import { api, errorMessage } from '@/lib/api';
 import { beep } from '@/lib/sound';
 import { useEventStream } from '@/lib/use-event-stream';
@@ -19,6 +20,7 @@ export function AssemblyScreen({ storeId }: { storeId: string }) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [stations, setStations] = useState<StationType[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [menuVersion, setMenuVersion] = useState(0);
   const now = useWorkerClock();
   const seen = useRef<Set<string> | null>(null);
 
@@ -41,7 +43,18 @@ export function AssemblyScreen({ storeId }: { storeId: string }) {
     );
   }, [storeId]);
 
-  const state = useEventStream(`/api/stores/${storeId}/stream?channels=assembly`, load, load);
+  const state = useEventStream(
+    `/api/stores/${storeId}/stream?channels=assembly,menu`,
+    (event) => {
+      // Os avisos do menu (esgotar, nova versão) só refrescam o painel de esgotar.
+      if (event.type === 'product.availability' || event.type === 'menu.published') {
+        setMenuVersion((v) => v + 1);
+      } else {
+        load();
+      }
+    },
+    load,
+  );
 
   async function act(order: Order, action: OrderTransition['action']) {
     setError(null);
@@ -61,6 +74,7 @@ export function AssemblyScreen({ storeId }: { storeId: string }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <ScreenStatus state={state} title="Cozinha · Montagem" />
+      <SoldOutPanel storeId={storeId} refreshKey={menuVersion} />
       <p role="alert" className="min-h-6 px-4 text-danger">
         {error}
       </p>

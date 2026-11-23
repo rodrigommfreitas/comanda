@@ -4,6 +4,13 @@ import { Value } from 'typebox/value';
 import {
   ApiError,
   BoardView,
+  Device,
+  DeviceList,
+  DeviceSelf,
+  PairingStarted,
+  StoreAvailability,
+  StoreMenu,
+  type ApprovePairing,
   FakeIntent,
   OrderList,
   StationTypeList,
@@ -119,6 +126,22 @@ export const api = {
     }),
   orderTransition: (orderId: string, body: OrderTransition) =>
     request(`/api/orders/${orderId}/transitions`, Order, { method: 'POST', body }),
+
+  storeMenu: (storeId: string) => request(`/api/stores/${storeId}/menu`, StoreMenu),
+  setAvailability: (storeId: string, productId: string, soldOut: boolean) =>
+    request(`/api/stores/${storeId}/availability/${productId}`, StoreAvailability, {
+      method: 'PUT',
+      body: { soldOut },
+    }),
+
+  startPairing: () => request('/api/devices/pairings', PairingStarted, { method: 'POST' }),
+  claimPairing: () => request('/api/devices/pairings/claim', DeviceSelf, { method: 'POST' }),
+  deviceMe: () => request('/api/devices/me', DeviceSelf),
+  approveDevice: (storeId: string, body: ApprovePairing) =>
+    request(`/api/stores/${storeId}/devices`, Device, { method: 'POST', body }),
+  devices: (storeId: string) => request(`/api/stores/${storeId}/devices`, DeviceList),
+  revokeDevice: (storeId: string, deviceId: string) =>
+    request(`/api/stores/${storeId}/devices/${deviceId}`, NoContent, { method: 'DELETE' }),
 };
 
 /** O 409 "o total mudou": devolve o novo total, ou undefined se o erro for outro. */
@@ -136,4 +159,18 @@ export function errorMessage(error: unknown): string {
     return detail ? `${error.message}: ${detail.field} (${detail.message})` : error.message;
   }
   return 'Não foi possível contactar o servidor.';
+}
+
+/** Para onde vai um ecrã emparelhado, conforme o seu tipo. */
+export function screenUrl(device: DeviceSelf): string {
+  switch (device.kind) {
+    case 'board':
+      return `/board?store=${device.storeId}`;
+    case 'kds_assembly':
+      return `/kitchen?store=${device.storeId}&mode=assembly`;
+    case 'kds_station':
+      return `/kitchen?store=${device.storeId}&station=${device.stationTypeIds[0] ?? ''}`;
+    case 'kiosk':
+      return '/kiosk';
+  }
 }

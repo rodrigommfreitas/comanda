@@ -3,6 +3,7 @@ import { registerUser, type LoggedIn } from './helpers/auth.ts';
 import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { payOrder, placeOrder, seedOrg, type SeededOrg } from './helpers/seed.ts';
 import { openStream, type TestStream } from './helpers/sse.ts';
+import { pairDevice, startPairing } from './helpers/devices.ts';
 
 /** O SSE precisa de um servidor a escutar numa porta: o `inject` não lê respostas sem fim. */
 describe('tempo real (SSE)', () => {
@@ -119,6 +120,50 @@ describe('tempo real (SSE)', () => {
           e.payload.status === 'ready',
       );
       await customer.waitFor((e) => e.type === 'order.status' && e.payload.status === 'ready');
+    });
+
+    it('o ecrã por emparelhar recebe a aprovação pelo seu canal', async () => {
+      const screen = await startPairing(ctx.app);
+      expect((await stream('/api/devices/pairings/stream')).status).toBe(404); // sem o segredo
+      const waiting = await stream('/api/devices/pairings/stream', screen.pairingHeaders);
+      expect(waiting.status).toBe(200);
+      await ctx.app.inject({
+        method: 'POST',
+        url: `/api/stores/${a.storeId}/devices`,
+        headers: a.owner.headers,
+        payload: { userCode: screen.userCode, kind: 'board', name: 'TV' },
+      });
+      await waiting.waitFor((e) => e.type === 'pairing.approved');
+    });
+
+    it('revogar um ecrã fecha já a ligação que ele tinha aberta', async () => {
+      const device = await pairDevice(ctx.app, a.owner, a.storeId, 'board');
+      const before = ctx.modules.realtime.hub.size;
+      const screen = await storeStream(a.storeId, 'board', {
+        userId: '',
+        email: '',
+        headers: device.headers,
+      });
+      expect(screen.status).toBe(200);
+      await expect.poll(() => ctx.modules.realtime.hub.size).toBe(before + 1);
+      await ctx.app.inject({
+        method: 'DELETE',
+        url: `/api/stores/${a.storeId}/devices/${device.deviceId}`,
+        headers: a.owner.headers,
+      });
+      await expect.poll(() => ctx.modules.realtime.hub.size).toBe(before);
+    });
+
+    it('um KDS de posição não abre o canal de outra posição (403)', async () => {
+      const kds = await pairDevice(ctx.app, a.owner, a.storeId, 'kds_station', [
+        a.catalog.stationTypeId,
+      ]);
+      const as = { userId: '', email: '', headers: kds.headers };
+      expect((await storeStream(a.storeId, `position:${a.catalog.stationTypeId}`, as)).status).toBe(
+        200,
+      );
+      const otherStation = '00000000-0000-4000-8000-000000000001';
+      expect((await storeStream(a.storeId, `position:${otherStation}`, as)).status).toBe(403);
     });
 
     it('fechar no cliente liberta a ligação no servidor', async () => {

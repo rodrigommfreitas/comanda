@@ -1,18 +1,35 @@
 import type { FastifyRequest } from 'fastify';
-import type { OrgRole, StoreRole } from '@comanda/contract';
+import type { DeviceKind, OrgRole, StoreRole } from '@comanda/contract';
 import type { Permission } from '../permissions.ts';
 import type { TenantContext } from '../tenancy-context.ts';
 
 /**
  * Quem está a fazer o pedido, venha de que porta vier (plano, §3: "três portas, uma
- * identidade"). Por agora só existe a sessão de pessoa; o dispositivo e o convidado
- * acrescentam-se como novos ramos.
+ * identidade"): a sessão de uma pessoa ou a credencial de um ecrã emparelhado.
+ * (O acesso do convidado a UM pedido é um cookie desse pedido, verificado no `orders`.)
  */
-export type Principal = {
+export type UserPrincipal = {
   readonly kind: 'user';
   readonly userId: string;
   readonly sessionId: string;
 };
+
+/** Um ecrã emparelhado: pertence a UMA loja, e o tipo decide o que pode fazer. */
+export type DevicePrincipal = {
+  readonly kind: 'device';
+  readonly deviceId: string;
+  readonly organizationId: string;
+  readonly storeId: string;
+  readonly deviceKind: DeviceKind;
+  readonly stationTypeIds: readonly string[];
+};
+
+export type Principal = UserPrincipal | DevicePrincipal;
+
+/** A chave de um principal (para fechar as suas ligações em tempo real ao revogar). */
+export function principalKey(principal: Principal): string {
+  return principal.kind === 'user' ? `user:${principal.userId}` : `device:${principal.deviceId}`;
+}
 
 /** Uma porta: lê o pedido (um cookie) e devolve o Principal, ou null se não for a sua. */
 export type Door = (request: FastifyRequest) => Promise<Principal | null>;
@@ -23,12 +40,18 @@ export interface Access {
   readonly permissions: ReadonlySet<Permission>;
   readonly orgRole: OrgRole | undefined;
   readonly storeRole: StoreRole | undefined;
+  /**
+   * Só num KDS de posição: as posições a que está limitado. `undefined` = todas
+   * (pessoas e outros dispositivos).
+   */
+  readonly stationTypeIds: readonly string[] | undefined;
 }
 
 /**
- * Implementado pelo módulo `tenancy`. É o ÚNICO sítio onde se procura um recurso sem
- * contexto de inquilino, porque é aqui que o contexto nasce.
+ * Implementado pelo módulo `tenancy`, para PESSOAS. É o ÚNICO sítio onde se procura um
+ * recurso sem contexto de inquilino, porque é aqui que o contexto nasce.
  * Devolve null quando a pessoa não tem nenhum papel ali (→ 404, nunca 403).
+ * (Os dispositivos resolvem-se sem base de dados: ver `accessForStore`.)
  */
 export interface AccessResolver {
   forOrganization(userId: string, organizationId: string): Promise<Access | null>;

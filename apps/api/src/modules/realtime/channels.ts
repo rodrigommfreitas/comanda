@@ -9,6 +9,8 @@ export interface ChannelSpec {
   /** O nome no EventBus, já com a loja: o cliente nunca escolhe a loja de outro canal. */
   busChannel: string;
   requirement: ChannelRequirement;
+  /** Nos canais de posição: qual (um KDS de posição só abre as suas). */
+  stationTypeId?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,9 +48,11 @@ export function parseChannels(raw: string, storeId: string): ChannelSpec[] | Err
         requirement: { kind: 'permission', permission: 'payment:record' },
       });
     } else if (name.startsWith('position:') && UUID.test(name.slice('position:'.length))) {
+      const stationTypeId = name.slice('position:'.length);
       specs.push({
-        busChannel: `position:${storeId}:${name.slice('position:'.length)}`,
+        busChannel: `position:${storeId}:${stationTypeId}`,
         requirement: { kind: 'permission', permission: 'ticket:advance' },
+        stationTypeId,
       });
     } else {
       return {

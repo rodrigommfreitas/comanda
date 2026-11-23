@@ -85,13 +85,15 @@ export function ProductCard({
     <>
       <button
         type="button"
+        // Esgotado: o botão fica inativo (o servidor recusaria o pedido na mesma, com 422).
+        disabled={product.soldOut}
         onClick={() => dialogRef.current?.showModal()}
-        className="flex w-full flex-col gap-1 rounded-lg border bg-card p-4 text-left hover:bg-accent"
+        className="flex w-full flex-col gap-1 rounded-lg border bg-card p-4 text-left hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-card"
       >
         <span className="flex items-baseline justify-between gap-4">
           <span className="font-medium">{product.name}</span>
           <span className="whitespace-nowrap font-semibold">
-            {formatMoney(product.priceCents, currency)}
+            {product.soldOut ? 'Esgotado' : formatMoney(product.priceCents, currency)}
           </span>
         </span>
         {product.description && (

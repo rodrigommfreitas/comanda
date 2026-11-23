@@ -113,6 +113,21 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
     url: `/api/orders/${v.order.id}/transitions`,
     payload: { action: 'ready' },
   }),
+
+  // disponibilidade e dispositivos
+  'GET /api/stores/:sid/availability': (v) => ({ url: `/api/stores/${v.storeId}/availability` }),
+  'PUT /api/stores/:sid/availability/:productId': (v) => ({
+    url: `/api/stores/${v.storeId}/availability/${v.catalog.productId}`,
+    payload: { soldOut: false },
+  }),
+  'POST /api/stores/:sid/devices': (v) => ({
+    url: `/api/stores/${v.storeId}/devices`,
+    payload: { userCode: v.pendingScreen.userCode, kind: 'board', name: 'Intruso' },
+  }),
+  'GET /api/stores/:sid/devices': (v) => ({ url: `/api/stores/${v.storeId}/devices` }),
+  'DELETE /api/stores/:sid/devices/:id': (v) => ({
+    url: `/api/stores/${v.storeId}/devices/${v.device.deviceId}`,
+  }),
 };
 
 /**
@@ -142,6 +157,13 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'POST /api/payments/webhooks/fake': 'fornecedor: autenticado pela assinatura HMAC',
   'GET /api/fake-provider/intents/:intentId': 'página do fornecedor simulado',
   'POST /api/fake-provider/intents/:intentId/decision': 'página do fornecedor simulado',
+  'POST /api/devices/pairings': 'um ecrã ainda sem loja pede um código',
+  'POST /api/devices/pairings/claim':
+    'só com o segredo do próprio ecrã (testado em devices.test.ts)',
+  'GET /api/devices/me': 'só o próprio dispositivo',
+  'GET /api/devices/pairings/stream':
+    'só com o segredo do próprio ecrã (testado em realtime.test.ts)',
+  'GET /api/stores/:sid/menu': 'público: o mesmo menu publicado, pelo id da loja',
 };
 
 describe('isolamento entre inquilinos', () => {
@@ -180,7 +202,7 @@ describe('isolamento entre inquilinos', () => {
   });
 
   describe.each(Object.entries(STREAM_ROUTES))('%s', (_key, build) => {
-    for (const role of ['owner', 'storeManager', 'cashier'] as const) {
+    for (const role of ['owner', 'storeManager', 'cashier', 'device'] as const) {
       it(`${role} de outra organização → 404 antes de abrir`, async () => {
         const res = await ctx.app.inject({
           method: 'GET',
@@ -204,7 +226,7 @@ describe('isolamento entre inquilinos', () => {
       throw new Error(`Método sem suporte no teste: ${key}`);
     }
 
-    for (const role of ['owner', 'storeManager', 'cashier'] as const) {
+    for (const role of ['owner', 'storeManager', 'cashier', 'device'] as const) {
       it(`${role} de outra organização → 404, sem dados`, async () => {
         const { url, payload } = build(a);
         const res = await ctx.app.inject({

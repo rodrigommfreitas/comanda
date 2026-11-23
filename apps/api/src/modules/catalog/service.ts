@@ -51,6 +51,8 @@ export interface PricedProduct {
   priceCents: number;
   productionMode: Product['productionMode'];
   stationTypeId: string | undefined;
+  /** Esgotado nesta loja agora: um pedido com ele é recusado (422). */
+  soldOut: boolean;
   groups: {
     id: string;
     name: string;
@@ -74,6 +76,8 @@ export interface CatalogDeps {
   products: ProductRepository;
   versions: MenuVersionRepository;
   stores: StoreDirectory;
+  /** O que está esgotado em cada loja (módulo `availability`), e a versão para o ETag. */
+  availability(ctx: StoreContext): Promise<{ soldOut: ReadonlySet<string>; version: number }>;
   bus: EventBus;
   now?: () => Date;
 }
@@ -239,6 +243,7 @@ export function createCatalogService(deps: CatalogDeps) {
     organization: { name: string; slug: string; currency: string },
     store: Store,
     priceListId: string,
+    soldOut: ReadonlySet<string>,
   ): StoreMenu {
     const priceIn = (prices: PriceEntry[]) =>
       prices.find((p) => p.priceListId === priceListId)?.cents;
@@ -260,6 +265,7 @@ export function createCatalogService(deps: CatalogDeps) {
               ...(product.description ? { description: product.description } : {}),
               allergens: product.allergens,
               priceCents,
+              soldOut: soldOut.has(product.id),
               optionGroups: product.optionGroups.map((group) => ({
                 id: group.id,
                 name: group.name,
@@ -514,6 +520,10 @@ export function createCatalogService(deps: CatalogDeps) {
       if (!activeMenuVersionId) return null;
       const snapshot = await versions.findSnapshot(ctx, activeMenuVersionId);
       if (!snapshot) return null;
+      const { soldOut } = await deps.availability({
+        organizationId: found.organization.id,
+        storeId,
+      });
 
       const priceIn = (prices: PriceEntry[]) =>
         prices.find((p) => p.priceListId === priceListId)?.cents;
@@ -527,6 +537,7 @@ export function createCatalogService(deps: CatalogDeps) {
           priceCents,
           productionMode: product.productionMode,
           stationTypeId: product.stationTypeId,
+          soldOut: soldOut.has(product.id),
           groups: product.optionGroups.map((group) => ({
             id: group.id,
             name: group.name,
@@ -554,32 +565,50 @@ export function createCatalogService(deps: CatalogDeps) {
 
     /**
      * null = esta loja não tem menu (não existe, sem tabela de preços ou nada publicado).
-     * O `etag` muda quando muda a versão OU a tabela da loja: é a chave de cache.
+     * O `etag` muda quando muda a versão, a tabela da loja ou o que está esgotado:
+     * é a chave de cache.
      */
     async storeMenu(
       orgSlug: string,
       storeSlug: string,
     ): Promise<{ menu: StoreMenu; etag: string } | null> {
-      const found = await stores.findPublicStore(orgSlug, storeSlug);
-      if (!found?.store.priceListId) return null;
-      const ctx = { organizationId: found.organization.id };
-      const { activeMenuVersionId } = await catalogs.get(ctx);
-      if (!activeMenuVersionId) return null;
-      const snapshot = await versions.findSnapshot(ctx, activeMenuVersionId);
-      if (!snapshot) return null;
-      const { priceListId } = found.store;
-      return {
-        menu: menuForStore(
-          snapshot,
-          activeMenuVersionId,
-          found.organization,
-          found.store,
-          priceListId,
-        ),
-        etag: `"${activeMenuVersionId}.${priceListId}"`,
-      };
+      return menuOf(await stores.findPublicStore(orgSlug, storeSlug));
+    },
+
+    /** O mesmo menu, pelo id da loja (o quiosque, a caixa e o KDS só conhecem o id). */
+    async storeMenuById(storeId: string): Promise<{ menu: StoreMenu; etag: string } | null> {
+      return menuOf(await stores.findPublicStoreById(storeId));
     },
   };
+
+  /**
+   * O menu público de uma loja já encontrada (pelo endereço ou pelo id): a versão ativa,
+   * com os preços da tabela da loja e o que está esgotado. Declarada depois do `return`,
+   * mas as declarações de função são içadas (hoisting).
+   */
+  async function menuOf(
+    found: Awaited<ReturnType<StoreDirectory['findPublicStore']>>,
+  ): Promise<{ menu: StoreMenu; etag: string } | null> {
+    if (!found?.store.priceListId) return null;
+    const ctx = { organizationId: found.organization.id };
+    const { activeMenuVersionId } = await catalogs.get(ctx);
+    if (!activeMenuVersionId) return null;
+    const snapshot = await versions.findSnapshot(ctx, activeMenuVersionId);
+    if (!snapshot) return null;
+    const { priceListId } = found.store;
+    const availability = await deps.availability({ ...ctx, storeId: found.store.id });
+    return {
+      menu: menuForStore(
+        snapshot,
+        activeMenuVersionId,
+        found.organization,
+        found.store,
+        priceListId,
+        availability.soldOut,
+      ),
+      etag: `"${activeMenuVersionId}.${priceListId}.${availability.version}"`,
+    };
+  }
 }
 
 export type CatalogService = ReturnType<typeof createCatalogService>;

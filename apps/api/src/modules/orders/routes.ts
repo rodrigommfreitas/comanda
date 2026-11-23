@@ -15,7 +15,13 @@ import {
   TicketTransition,
   TotalChanged,
 } from '@comanda/contract';
-import { accessOf, principalOf, type Guards } from '../../platform/identity/index.ts';
+import { forbidden } from '../../platform/errors.ts';
+import {
+  accessOf,
+  canUseStation,
+  principalOf,
+  type Guards,
+} from '../../platform/identity/index.ts';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
 import type { OrdersService } from './service.ts';
 
@@ -75,9 +81,13 @@ export function orderRoutes({
           response: { 200: OrderList, ...staffErrors },
         },
       },
-      async (request) => ({
-        items: await service.stationQueue(storeContext(request), request.query.station),
-      }),
+      async (request) => {
+        // Um KDS de posição só vê a fila das SUAS posições.
+        if (!canUseStation(accessOf(request), request.query.station)) {
+          throw forbidden('Esta posição não é deste ecrã');
+        }
+        return { items: await service.stationQueue(storeContext(request), request.query.station) };
+      },
     );
 
     app.get(
@@ -128,7 +138,7 @@ export function orderRoutes({
         service.advanceTicket(
           request.params.id,
           request.params.stationTypeId,
-          principalOf(request).userId,
+          principalOf(request),
           request.body.action,
         ),
     );
@@ -147,7 +157,7 @@ export function orderRoutes({
         },
       },
       async (request) =>
-        service.transition(request.params.id, principalOf(request).userId, request.body.action),
+        service.transition(request.params.id, principalOf(request), request.body.action),
     );
 
     app.post(
@@ -194,7 +204,7 @@ export function orderRoutes({
       async (request) =>
         service.getForViewer(request.params.id, {
           token: request.cookies[ORDER_COOKIE],
-          userId: request.principal?.userId,
+          principal: request.principal,
         }),
     );
   };

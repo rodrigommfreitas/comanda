@@ -7,3 +7,5 @@ export * from './catalog.ts';
 export * from './events.ts';
 export * from './orders.ts';
 export * from './payments.ts';
+export * from './devices.ts';
+export * from './availability.ts';

@@ -2,7 +2,13 @@ import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { Type } from 'typebox';
 import { ApiError, OrderParams, StoreParams } from '@comanda/contract';
 import { forbidden, HttpError, notFound, unauthorized } from '../../platform/errors.ts';
-import type { AccessResolver } from '../../platform/identity/index.ts';
+import {
+  accessForStore,
+  canUseStation,
+  principalKey,
+  type AccessResolver,
+} from '../../platform/identity/index.ts';
+import { PAIRING_COOKIE, type DevicesService } from '../devices/index.ts';
 import { ORDER_COOKIE, type OrdersService } from '../orders/index.ts';
 import { parseChannels } from './channels.ts';
 import type { SseHub } from './sse.ts';
@@ -11,6 +17,7 @@ export interface RealtimeRouteOptions {
   hub: SseHub;
   access: AccessResolver;
   orders: OrdersService;
+  devices: DevicesService;
   storeExists(storeId: string): Promise<boolean>;
 }
 
@@ -50,12 +57,16 @@ export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyn
         if (needsIdentity) {
           const principal = request.principal;
           if (!principal) throw unauthorized();
-          const granted = await access.forStore(principal.userId, storeId);
+          const granted = await accessForStore(access, principal, storeId);
           if (!granted) throw notFound(); // outra loja: nem se confirma que existe
           for (const spec of specs) {
             const req = spec.requirement;
             if (req.kind === 'permission' && !granted.permissions.has(req.permission)) {
               throw forbidden(`Sem permissão para o canal ${spec.busChannel.split(':')[0]}`);
+            }
+            // Um KDS de posição só abre os canais das SUAS posições.
+            if (spec.stationTypeId && !canUseStation(granted, spec.stationTypeId)) {
+              throw forbidden('Esta posição não é deste ecrã');
             }
           }
         } else if (!(await options.storeExists(storeId))) {
@@ -66,6 +77,7 @@ export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyn
           request,
           reply,
           specs.map((s) => s.busChannel),
+          request.principal ? principalKey(request.principal) : undefined,
         );
       },
     );
@@ -85,9 +97,26 @@ export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyn
         // As mesmas regras do GET /orders/:id: lança 404 a quem não o pode ver.
         await orders.getForViewer(request.params.id, {
           token: request.cookies[ORDER_COOKIE],
-          userId: request.principal?.userId,
+          principal: request.principal,
         });
         hub.stream(request, reply, [`order:${request.params.id}`]);
+      },
+    );
+
+    app.get(
+      '/devices/pairings/stream',
+      {
+        schema: {
+          tags,
+          summary: 'O ecrã por emparelhar espera aqui pelo `pairing.approved`',
+          description: streamDescription,
+          response: { 404: ApiError },
+        },
+      },
+      async (request, reply) => {
+        const pairingId = await options.devices.pairingIdFor(request.cookies[PAIRING_COOKIE]);
+        if (!pairingId) throw notFound('Emparelhamento desconhecido: peça um novo código');
+        hub.stream(request, reply, [`pairing:${pairingId}`]);
       },
     );
   };

@@ -6,7 +6,9 @@ import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { allowedOrigins, type AppConfig } from './config.ts';
+import { createAvailabilityModule } from './modules/availability/index.ts';
 import { createCatalogModule } from './modules/catalog/index.ts';
+import { createDevicesModule } from './modules/devices/index.ts';
 import { createIdentityModule, SESSION_COOKIE } from './modules/identity/index.ts';
 import { createOrdersModule } from './modules/orders/index.ts';
 import { createPaymentsModule } from './modules/payments/index.ts';
@@ -26,7 +28,22 @@ export function createModules(deps: {
 }) {
   const tenancy = createTenancyModule();
   const identity = createIdentityModule({ memberships: tenancy.service });
-  const catalog = createCatalogModule({ stores: tenancy.service, bus: deps.bus });
+  // `availability` e `catalog` precisam um do outro (o menu mostra o que está esgotado;
+  // só se esgota o que está no menu): ligam-se por funções, chamadas só mais tarde.
+  const availability = createAvailabilityModule({
+    bus: deps.bus,
+    isOnMenu: async (storeId, productId) =>
+      (await catalog.service.pricedMenu(storeId))?.products.has(productId) ?? false,
+  });
+  const catalog = createCatalogModule({
+    stores: tenancy.service,
+    bus: deps.bus,
+    availability: (ctx) => availability.service.snapshot(ctx),
+  });
+  const devices = createDevicesModule({
+    bus: deps.bus,
+    stationIds: async (ctx) => (await catalog.service.listStationTypes(ctx)).map((s) => s.id),
+  });
   const orders = createOrdersModule({
     pricedMenu: (storeId) => catalog.service.pricedMenu(storeId),
     access: tenancy.service.access,
@@ -41,9 +58,10 @@ export function createModules(deps: {
     bus: deps.bus,
     access: tenancy.service.access,
     orders: orders.service,
+    devices: devices.service,
     storeExists: async (storeId) => (await tenancy.service.findPublicStoreById(storeId)) !== null,
   });
-  return { tenancy, identity, catalog, orders, payments, realtime };
+  return { tenancy, identity, catalog, availability, devices, orders, payments, realtime };
 }
 export type Modules = ReturnType<typeof createModules>;
 
@@ -107,7 +125,8 @@ export async function buildApp(deps: AppDeps) {
       new HttpError(429, 'Too Many Requests', 'Demasiadas tentativas. Tenta daqui a um minuto.'),
   });
   registerOriginCheck(app, allowedOrigins(config));
-  registerIdentity(app, [modules.identity.sessionDoor]);
+  // As portas, por ordem: a sessão de uma pessoa, depois a credencial de um ecrã.
+  registerIdentity(app, [modules.identity.sessionDoor, modules.devices.deviceDoor]);
   const guards = createGuards(modules.tenancy.service.access);
 
   // O swagger regista-se ANTES das rotas, senão não as vê.
@@ -150,6 +169,18 @@ export async function buildApp(deps: AppDeps) {
     },
   );
   await app.register(modules.payments.routes(modules.payments.service), { prefix: '/api' });
+  await app.register(modules.availability.routes(modules.availability.service, guards), {
+    prefix: '/api',
+  });
+  await app.register(
+    modules.devices.routes({
+      service: modules.devices.service,
+      guards,
+      secureCookies,
+      rateLimitMax: config.PAIRING_RATE_LIMIT_MAX,
+    }),
+    { prefix: '/api' },
+  );
   await app.register(modules.realtime.routes(), { prefix: '/api' });
   // Ao encerrar, fechar as ligações SSE: sem isto, o app.close() esperava por elas para sempre.
   app.addHook('preClose', async () => modules.realtime.hub.closeAll());

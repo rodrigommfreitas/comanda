@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { CartBar } from '@/components/menu/cart-bar';
+import { MenuLiveUpdates } from '@/components/menu/menu-live-updates';
 import { ProductCard } from '@/components/menu/product-card';
 import { fetchStoreMenu } from '@/lib/server-api';
 
@@ -65,6 +66,7 @@ export default async function StoreMenuPage({ params }: PageProps<'/[org]/[store
           </section>
         ))}
       </main>
+      <MenuLiveUpdates storeId={menu.store.id} />
       <CartBar
         storeId={menu.store.id}
         currency={menu.currency}

@@ -2,7 +2,7 @@ import type { FastifyReply } from 'fastify';
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { Type } from 'typebox';
 import { ApiError, LoginBody, Me, RegisterBody } from '@comanda/contract';
-import { principalOf, type Guards } from '../../platform/identity/index.ts';
+import { userIdOf, type Guards } from '../../platform/identity/index.ts';
 import type { IdentityService, IssuedSession } from './service.ts';
 
 export const SESSION_COOKIE = 'comanda_session';
@@ -108,7 +108,7 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
     app.get(
       '/auth/me',
       {
-        preHandler: guards.requireAuth,
+        preHandler: guards.requireUser,
         schema: {
           tags,
           security: [{ sessionCookie: [] }],
@@ -116,7 +116,7 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
           response: { 200: Me, 401: ApiError },
         },
       },
-      async (request) => service.me(principalOf(request).userId),
+      async (request) => service.me(userIdOf(request)),
     );
   };
 }

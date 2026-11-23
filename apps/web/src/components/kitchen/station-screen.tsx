@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import type { Order, Ticket, TicketStatus, TicketTransition } from '@comanda/contract';
 import { ScreenStatus } from '@/components/screens/screen-status';
+import { SoldOutPanel } from '@/components/kitchen/sold-out-panel';
 import { api, errorMessage } from '@/lib/api';
 import { beep } from '@/lib/sound';
 import { useEventStream } from '@/lib/use-event-stream';
@@ -40,6 +41,7 @@ export function StationScreen({ storeId, stationId }: { storeId: string; station
   const [orders, setOrders] = useState<Order[]>([]);
   const [stationName, setStationName] = useState('Posição');
   const [error, setError] = useState<string | null>(null);
+  const [menuVersion, setMenuVersion] = useState(0);
   const now = useWorkerClock();
   const seen = useRef<Set<string> | null>(null);
 
@@ -65,8 +67,15 @@ export function StationScreen({ storeId, stationId }: { storeId: string; station
 
   // Cada aviso da posição faz voltar a ler a fila; ao (re)ligar também.
   const state = useEventStream(
-    `/api/stores/${storeId}/stream?channels=position:${stationId}`,
-    load,
+    `/api/stores/${storeId}/stream?channels=position:${stationId},menu`,
+    (event) => {
+      // Os avisos do menu (esgotar, nova versão) só refrescam o painel de esgotar.
+      if (event.type === 'product.availability' || event.type === 'menu.published') {
+        setMenuVersion((v) => v + 1);
+      } else {
+        load();
+      }
+    },
     load,
   );
 
@@ -95,6 +104,7 @@ export function StationScreen({ storeId, stationId }: { storeId: string; station
   return (
     <div className="flex min-h-dvh flex-col">
       <ScreenStatus state={state} title={`Cozinha · ${stationName}`} />
+      <SoldOutPanel storeId={storeId} refreshKey={menuVersion} />
       <p role="alert" className="min-h-6 px-4 text-danger">
         {error}
       </p>

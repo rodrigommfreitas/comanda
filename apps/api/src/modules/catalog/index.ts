@@ -5,18 +5,23 @@ import {
   MongoProductRepository,
 } from './repository.mongo.ts';
 import { catalogRoutes } from './routes.ts';
-import { createCatalogService, type StoreDirectory } from './service.ts';
+import { createCatalogService, type CatalogDeps, type StoreDirectory } from './service.ts';
 
 /**
  * API pública do módulo `catalog`: categorias, posições, tabelas de preços, produtos
  * (rascunho), versões do menu e o menu público de cada loja.
  */
-export function createCatalogModule(deps: { stores: StoreDirectory; bus: EventBus }) {
+export function createCatalogModule(deps: {
+  stores: StoreDirectory;
+  bus: EventBus;
+  availability: CatalogDeps['availability'];
+}) {
   const service = createCatalogService({
     catalogs: new MongoCatalogRepository(),
     products: new MongoProductRepository(),
     versions: new MongoMenuVersionRepository(),
     stores: deps.stores,
+    availability: deps.availability,
     bus: deps.bus,
   });
   return { service, routes: catalogRoutes };

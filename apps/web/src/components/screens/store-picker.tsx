@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { useRouter } from 'next/navigation';
+import { api, ApiRequestError, errorMessage, screenUrl } from '@/lib/api';
 
 type StoreOption = { id: string; name: string };
 type State =
@@ -16,11 +17,18 @@ type State =
  * os ecrãs usam a sessão de uma pessoa da loja.
  */
 export function StorePicker({ basePath }: { basePath: string }) {
+  const router = useRouter();
   const [state, setState] = useState<State>({ kind: 'loading' });
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // Um ecrã emparelhado já sabe a sua loja e o seu modo: vai direto para lá.
+      const device = await api.deviceMe().catch(() => null);
+      if (device) {
+        if (!cancelled) router.replace(screenUrl(device));
+        return [];
+      }
       const me = await api.me();
       // As lojas onde tenho papel, e todas as das organizações onde tenho papel.
       const fromOrgs = await Promise.all(me.organizations.map((o) => api.listStores(o.id)));
@@ -39,17 +47,22 @@ export function StorePicker({ basePath }: { basePath: string }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
 
   if (state.kind === 'loading') return <p role="status">A carregar…</p>;
   if (state.kind === 'error') return <p role="alert">{state.message}</p>;
   if (state.kind === 'anonymous') {
     return (
       <p>
-        Este ecrã precisa de uma pessoa da loja.{' '}
+        Este ecrã precisa de ser{' '}
+        <Link href="/pair" className="text-primary underline">
+          emparelhado
+        </Link>{' '}
+        com uma loja, ou de uma pessoa da loja que{' '}
         <Link href="/login" className="text-primary underline">
-          Entrar
+          entre
         </Link>
+        .
       </p>
     );
   }
