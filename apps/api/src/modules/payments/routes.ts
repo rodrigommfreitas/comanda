@@ -1,6 +1,8 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import {
   ApiError,
+  CounterPayment,
+  CounterPaymentResult,
   FakeDecision,
   FakeIntent,
   OrderParams,
@@ -9,11 +11,44 @@ import {
   WebhookAck,
 } from '@comanda/contract';
 import { badRequest } from '../../platform/errors.ts';
+import { principalOf, type Guards } from '../../platform/identity/index.ts';
 import { ORDER_COOKIE } from '../orders/index.ts';
 import type { PaymentsService } from './service.ts';
 
-export function paymentRoutes(service: PaymentsService): FastifyPluginAsyncTypebox {
+export function paymentRoutes(service: PaymentsService, guards: Guards): FastifyPluginAsyncTypebox {
   return async (app) => {
+    /*
+     * Duas rotas, e não uma com dois corpos: pagar pelo fornecedor é do CLIENTE (o cookie
+     * do pedido) e devolve para onde ir; registar na caixa é da EQUIPA (`payment:record`)
+     * e devolve o pedido pago e o troco. Autorização e resposta diferentes.
+     */
+    app.post(
+      '/orders/:id/counter-payments',
+      {
+        // A permissão é verificada no serviço, na loja DO PEDIDO (o id vem no caminho).
+        // Não é `requireUser`: um ecrã de outra loja tem de receber 404, e não 403.
+        preHandler: guards.requireAuth,
+        schema: {
+          tags: ['caixa'],
+          security: [{ sessionCookie: [] }],
+          summary: 'A caixa regista um pagamento recebido (dinheiro com troco, multibanco, MB Way)',
+          params: OrderParams,
+          body: CounterPayment,
+          response: {
+            200: CounterPaymentResult,
+            400: ApiError,
+            401: ApiError,
+            403: ApiError,
+            404: ApiError,
+            409: ApiError,
+            422: ApiError,
+          },
+        },
+      },
+      async (request) =>
+        service.recordAtCounter(request.params.id, principalOf(request), request.body),
+    );
+
     app.post(
       '/orders/:id/payments',
       {

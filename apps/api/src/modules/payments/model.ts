@@ -11,7 +11,11 @@ const intentSchema = new Schema(
     provider: { type: String, required: true },
     amountCents: { type: Number, required: true },
     currency: { type: String, required: true },
-    status: { type: String, required: true, enum: ['pending', 'succeeded', 'failed'] },
+    status: {
+      type: String,
+      required: true,
+      enum: ['pending', 'succeeded', 'failed', 'refunded'],
+    },
   },
   { timestamps: true, versionKey: false },
 );
@@ -34,5 +38,29 @@ const paymentEventSchema = new Schema(
   { timestamps: { createdAt: 'receivedAt', updatedAt: false }, versionKey: false },
 );
 
+/**
+ * Um pagamento recebido na caixa (dinheiro, multibanco, MB Way). Não passa por nenhum
+ * fornecedor: a pessoa que o registou é a prova, e fica guardada.
+ */
+const counterPaymentSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    organizationId: { type: String, required: true },
+    storeId: { type: String, required: true },
+    orderId: { type: String, required: true },
+    method: { type: String, required: true, enum: ['cash', 'card', 'mbway'] },
+    amountCents: { type: Number, required: true },
+    tenderedCents: { type: Number },
+    changeCents: { type: Number, required: true },
+    currency: { type: String, required: true },
+    recordedBy: { type: String, required: true },
+    recordedAt: { type: Date, required: true },
+  },
+  { versionKey: false },
+);
+// Um pedido paga-se uma vez: um segundo registo (dois cliques, duas caixas) falha.
+counterPaymentSchema.index({ orderId: 1 }, { unique: true });
+
+export const CounterPaymentModel = mongoose.model('CounterPayment', counterPaymentSchema);
 export const PaymentIntentModel = mongoose.model('PaymentIntent', intentSchema);
 export const PaymentEventModel = mongoose.model('PaymentEvent', paymentEventSchema);

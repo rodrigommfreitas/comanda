@@ -35,6 +35,10 @@ export class FakePaymentProvider implements PaymentProvider {
     return { redirectUrl: `/pay/${input.intentId}` };
   }
 
+  async refund(): Promise<void> {
+    // No simulado não há dinheiro a devolver: o estado `refunded` da intenção é o registo.
+  }
+
   verifyWebhook(rawBody: Buffer, headers: IncomingHttpHeaders): ProviderEvent {
     const signature = headers[SIGNATURE_HEADER];
     const timestamp = headers[TIMESTAMP_HEADER];

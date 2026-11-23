@@ -1,7 +1,12 @@
 import type { StoreContext } from '../../platform/tenancy-context.ts';
-import { PaymentEventModel, PaymentIntentModel } from './model.ts';
+import { CounterPaymentModel, PaymentEventModel, PaymentIntentModel } from './model.ts';
 import type { ProviderEvent } from './provider.ts';
-import type { IntentStatus, PaymentIntentRecord, PaymentRepository } from './repository.ts';
+import type {
+  CounterPaymentRecord,
+  IntentStatus,
+  PaymentIntentRecord,
+  PaymentRepository,
+} from './repository.ts';
 
 type StoredIntent = Omit<PaymentIntentRecord, 'id'> & { _id: string };
 
@@ -72,5 +77,19 @@ export class MongoPaymentRepository implements PaymentRepository {
 
   async hasEvent(eventId: string) {
     return (await PaymentEventModel.exists({ _id: eventId })) !== null;
+  }
+
+  async recordCounterPayment(ctx: StoreContext, payment: CounterPaymentRecord) {
+    const { id, tenderedCents, ...rest } = payment;
+    // Com array, para usar a sessão da transação (AsyncLocalStorage).
+    await CounterPaymentModel.create([
+      {
+        ...rest,
+        _id: id,
+        organizationId: ctx.organizationId,
+        storeId: ctx.storeId,
+        ...(tenderedCents === null ? {} : { tenderedCents }),
+      },
+    ]);
   }
 }

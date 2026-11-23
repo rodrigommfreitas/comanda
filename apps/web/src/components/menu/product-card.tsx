@@ -3,7 +3,9 @@
 import { useRef, useState, type FormEvent } from 'react';
 import type { StoreMenu } from '@comanda/contract';
 import { useCart } from '@/lib/cart';
-import { ALLERGEN_LABEL, formatMoney } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
+import { allergenLabel, DICTIONARIES, type Lang } from '@/lib/i18n';
+import { cn } from '@comanda/ui/lib/utils';
 
 type MenuProduct = StoreMenu['categories'][number]['products'][number];
 
@@ -13,21 +15,31 @@ type MenuProduct = StoreMenu['categories'][number]['products'][number];
  * nada disso é feito à mão (regra 13).
  *
  * O total aqui é só uma estimativa para o cliente: o servidor recalcula tudo no pedido.
+ *
+ * Serve o menu online, a caixa e o quiosque: `cartKey` separa os carrinhos (a caixa e o
+ * quiosque têm o seu), `lang` escolhe os textos e `touch` aumenta os alvos (≥ 64 px).
  */
 export function ProductCard({
   product,
   currency,
   storeId,
+  cartKey = storeId,
+  lang = 'pt',
+  touch = false,
 }: {
   product: MenuProduct;
   currency: string;
   storeId: string;
+  cartKey?: string;
+  lang?: Lang;
+  touch?: boolean;
 }) {
+  const t = DICTIONARIES[lang];
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<Record<string, string[]>>({});
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState('');
-  const { add } = useCart(storeId);
+  const { add } = useCart(cartKey);
   const titleId = `product-${product.id}-title`;
 
   const optionsTotal = product.optionGroups.reduce(
@@ -85,15 +97,19 @@ export function ProductCard({
     <>
       <button
         type="button"
+        data-product-card={product.id}
         // Esgotado: o botão fica inativo (o servidor recusaria o pedido na mesma, com 422).
         disabled={product.soldOut}
         onClick={() => dialogRef.current?.showModal()}
-        className="flex w-full flex-col gap-1 rounded-lg border bg-card p-4 text-left hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-card"
+        className={cn(
+          'flex w-full flex-col gap-1 rounded-lg border bg-card p-4 text-left hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-card',
+          touch && 'min-h-24 text-lg',
+        )}
       >
         <span className="flex items-baseline justify-between gap-4">
           <span className="font-medium">{product.name}</span>
           <span className="whitespace-nowrap font-semibold">
-            {product.soldOut ? 'Esgotado' : formatMoney(product.priceCents, currency)}
+            {product.soldOut ? t.soldOut : formatMoney(product.priceCents, currency)}
           </span>
         </span>
         {product.description && (
@@ -104,7 +120,10 @@ export function ProductCard({
       <dialog
         ref={dialogRef}
         aria-labelledby={titleId}
-        className="m-auto w-full max-w-lg rounded-xl border bg-background p-0 text-foreground backdrop:bg-black/50"
+        className={cn(
+          'm-auto w-full max-w-lg rounded-xl border bg-background p-0 text-foreground backdrop:bg-black/50',
+          touch && 'max-w-2xl text-xl',
+        )}
       >
         <form method="dialog" onSubmit={onAdd} className="flex flex-col gap-4 p-6">
           <h2 id={titleId} className="text-2xl font-semibold">
@@ -113,8 +132,8 @@ export function ProductCard({
           {product.description && <p className="text-muted-foreground">{product.description}</p>}
           {product.allergens.length > 0 && (
             <p className="text-sm">
-              <strong>Alérgenos:</strong>{' '}
-              {product.allergens.map((a) => ALLERGEN_LABEL[a]).join(', ')}
+              <strong>{t.allergens}:</strong>{' '}
+              {product.allergens.map((a) => allergenLabel(a, lang)).join(', ')}
             </p>
           )}
 
@@ -129,17 +148,21 @@ export function ProductCard({
                   <span className="text-sm font-normal text-muted-foreground">
                     {group.minSelect > 0
                       ? single
-                        ? '(escolha 1)'
-                        : `(escolha ${group.minSelect} a ${group.maxSelect})`
-                      : `(opcional, até ${group.maxSelect})`}
+                        ? t.chooseOne
+                        : t.chooseRange(group.minSelect, group.maxSelect)
+                      : t.optionalUpTo(group.maxSelect)}
                   </span>
                 </legend>
                 {group.options.map((option) => {
                   const checked = chosen.includes(option.id);
                   return (
-                    <label key={option.id} className="flex items-center gap-2">
+                    <label
+                      key={option.id}
+                      className={cn('flex items-center gap-2', touch && 'min-h-16 text-lg')}
+                    >
                       <input
                         type={single ? 'radio' : 'checkbox'}
+                        className={cn(touch && 'size-7')}
                         name={group.id}
                         value={option.id}
                         checked={checked}
@@ -161,34 +184,40 @@ export function ProductCard({
           })}
 
           <label className="flex items-center gap-3">
-            Quantidade
+            {t.quantity}
             <input
               type="number"
               min={1}
               max={20}
               value={quantity}
               onChange={(e) => setQuantity(Math.min(20, Math.max(1, Number(e.target.value) || 1)))}
-              className="w-20 rounded-md border border-input bg-background px-2 py-1"
+              className={cn(
+                'w-20 rounded-md border border-input bg-background px-2 py-1',
+                touch && 'min-h-16 w-28 text-xl',
+              )}
             />
           </label>
 
           <label className="flex flex-col gap-1 text-sm font-medium">
-            Notas para a cozinha (opcional)
+            {t.notes}
             <input
               type="text"
               maxLength={140}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="rounded-md border border-input bg-background px-3 py-2 text-base font-normal"
+              className={cn(
+                'rounded-md border border-input bg-background px-3 py-2 text-base font-normal',
+                touch && 'min-h-16 text-xl',
+              )}
             />
           </label>
 
           <p className="text-lg">
-            Total: <strong>{formatMoney(total, currency)}</strong>
+            {t.total}: <strong>{formatMoney(total, currency)}</strong>
           </p>
           {missing.length > 0 && (
             <p className="text-sm text-muted-foreground">
-              Falta escolher: {missing.map((g) => g.name).join(', ')}.
+              {t.missing}: {missing.map((g) => g.name).join(', ')}.
             </p>
           )}
 
@@ -197,17 +226,23 @@ export function ProductCard({
             <button
               type="submit"
               value="close"
-              className="rounded-md border px-4 py-2 hover:bg-accent"
+              className={cn(
+                'rounded-md border px-4 py-2 hover:bg-accent',
+                touch && 'min-h-16 px-6',
+              )}
             >
-              Fechar
+              {t.close}
             </button>
             <button
               type="submit"
               value="add"
               disabled={missing.length > 0}
-              className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              className={cn(
+                'rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50',
+                touch && 'min-h-16 px-6 text-lg',
+              )}
             >
-              Adicionar · {formatMoney(total, currency)}
+              {t.add} · {formatMoney(total, currency)}
             </button>
           </div>
         </form>

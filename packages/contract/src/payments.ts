@@ -19,6 +19,8 @@ export const FakeIntentStatus = Type.Union([
   Type.Literal('pending'),
   Type.Literal('succeeded'),
   Type.Literal('failed'),
+  // Pago depois de o pedido expirar: devolvido ao cliente.
+  Type.Literal('refunded'),
 ]);
 
 export const FakeIntent = Type.Object({

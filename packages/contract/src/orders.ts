@@ -54,13 +54,21 @@ export const CreateOrder = Type.Object(
       { minItems: 1, maxItems: 50 },
     ),
     fulfillment: Fulfillment,
-    customer: Type.Object(
-      {
-        name: Type.String({ minLength: 1, maxLength: 60 }),
-        email: Type.String({ format: 'email', maxLength: 254 }),
-      },
-      { additionalProperties: false },
+    /**
+     * Obrigatório no online (nome e email). No quiosque e na caixa é opcional: o
+     * cliente é chamado pelo número.
+     */
+    customer: Type.Optional(
+      Type.Object(
+        {
+          name: Type.String({ minLength: 1, maxLength: 60 }),
+          email: Type.Optional(Type.String({ format: 'email', maxLength: 254 })),
+        },
+        { additionalProperties: false },
+      ),
     ),
+    /** Só no quiosque: o cliente paga na caixa, e o pedido entra na fila dela. */
+    payAtCounter: Type.Optional(Type.Boolean()),
     expectedTotalCents: Cents,
   },
   { additionalProperties: false },
@@ -115,7 +123,10 @@ export const Order = Type.Object({
   totalCents: Cents,
   /** O IVA incluído no total. */
   vatCents: Cents,
+  /** Vazio quando o cliente não deu nome (quiosque, caixa). */
   customerName: Type.String(),
+  /** Um pedido do quiosque que se paga na caixa. */
+  payAtCounter: Type.Boolean(),
   menuVersionId: Uuid,
   createdAt: Type.String({ format: 'date-time' }),
   expiresAt: Type.String({ format: 'date-time' }),
@@ -173,3 +184,37 @@ export const BoardView = Type.Object({
   ready: Type.Array(BoardEntry),
 });
 export type BoardView = Type.Static<typeof BoardView>;
+
+// ------------------------------------------------------------------ caixa (POS)
+
+/**
+ * Registar na caixa um pagamento recebido. Em dinheiro, o valor entregue é obrigatório
+ * (para o troco); no multibanco e no MB Way, o valor é o total do pedido.
+ */
+export const CounterPayment = Type.Union([
+  Type.Object(
+    { method: Type.Literal('cash'), amountTenderedCents: Cents },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { method: Type.Union([Type.Literal('card'), Type.Literal('mbway')]) },
+    { additionalProperties: false },
+  ),
+]);
+export type CounterPayment = Type.Static<typeof CounterPayment>;
+
+export const CounterPaymentResult = Type.Object({
+  order: Order,
+  /** O troco a dar ao cliente (0 fora do dinheiro). */
+  changeCents: Cents,
+});
+export type CounterPaymentResult = Type.Static<typeof CounterPaymentResult>;
+
+/** As duas filas da caixa. */
+export const PosView = Type.Object({
+  /** Os pedidos da caixa e os do quiosque com "pagar na caixa", por número. */
+  awaitingPayment: Type.Array(Order),
+  /** Prontos a entregar, o mais antigo primeiro. */
+  ready: Type.Array(Order),
+});
+export type PosView = Type.Static<typeof PosView>;

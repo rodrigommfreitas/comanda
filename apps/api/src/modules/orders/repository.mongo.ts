@@ -33,7 +33,9 @@ type StoredOrder = {
   totalCents: number;
   vatCents: number;
   menuVersionId: string;
-  customer: { name: string; email: string };
+  customer: { name: string; email?: string };
+  /** Os documentos anteriores a este campo não o têm (= false). */
+  payAtCounter?: boolean;
   accessTokenHash: string;
   requestHash: string;
   expiresAt: Date;
@@ -76,6 +78,7 @@ function toRecord(doc: StoredOrder): OrderRecord {
     totalCents: doc.totalCents,
     vatCents: doc.vatCents,
     customerName: doc.customer.name,
+    payAtCounter: doc.payAtCounter ?? false,
     menuVersionId: doc.menuVersionId,
     accessTokenHash: doc.accessTokenHash,
     requestHash: doc.requestHash,
@@ -123,7 +126,7 @@ export class MongoOrderRepository implements OrderRepository {
         ...rest,
         organizationId: ctx.organizationId,
         storeId: ctx.storeId,
-        customer: { name: customerName, email: customerEmail },
+        customer: { name: customerName, ...(customerEmail ? { email: customerEmail } : {}) },
         expiresAt: new Date(expiresAt),
         timeline: timeline.map((t) => ({ status: t.status, at: new Date(t.at) })),
       });
@@ -245,6 +248,27 @@ export class MongoOrderRepository implements OrderRepository {
       .limit(200)
       .lean<StoredOrder[]>();
     return docs.map(toRecord);
+  }
+
+  async listAwaitingAtCounter(ctx: StoreContext) {
+    const docs = await OrderModel.find({
+      storeId: ctx.storeId,
+      organizationId: ctx.organizationId,
+      status: 'awaiting_payment',
+      $or: [{ channel: 'pos' }, { payAtCounter: true }],
+    })
+      .sort({ createdAt: 1 })
+      .limit(200)
+      .lean<StoredOrder[]>();
+    return docs.map(toRecord);
+  }
+
+  async expireOneDue(now: Date) {
+    // Servido pelo índice parcial { status, expiresAt } (só os por pagar entram nele).
+    return this.transition(
+      { status: 'awaiting_payment', expiresAt: { $lte: now } },
+      { $set: { status: 'expired' }, $push: { timeline: { status: 'expired', at: now } } },
+    );
   }
 
   async listForStation(ctx: StoreContext, stationTypeId: string) {

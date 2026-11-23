@@ -8,6 +8,12 @@ on:
 jobs:
   check-and-test:
     runs-on: ubuntu-latest
+    # O RedisEventBus testa-se contra um Redis real (o MongoDB é o de memória).
+    services:
+      redis:
+        image: redis:8.8.4-alpine
+        ports:
+          - 6379:6379
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -29,6 +35,8 @@ jobs:
 
       - name: Testes (unidade e API com inject)
         run: pnpm test
+        env:
+          REDIS_URL: redis://localhost:6379
 
       - name: openapi.json atualizado
         run: |

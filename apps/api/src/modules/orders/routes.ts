@@ -9,6 +9,7 @@ import {
   OrderList,
   OrderParams,
   OrderTransition,
+  PosView,
   StationQuery,
   StoreParams,
   TicketParams,
@@ -27,18 +28,28 @@ import type { OrdersService } from './service.ts';
 
 export const ORDER_COOKIE = 'comanda_order';
 const ORDER_ACCESS_MAX_AGE_S = 2 * 24 * 60 * 60;
+/**
+ * No quiosque o cookie só serve para pagar ali mesmo: dura pouco, para o browser do
+ * quiosque não acumular os cookies de centenas de clientes.
+ */
+const KIOSK_ORDER_ACCESS_MAX_AGE_S = 30 * 60;
 
 /**
  * O cookie de acesso ao pedido fica preso ao caminho `/api/orders/<id>`: o browser só o
  * envia nos pedidos desse pedido, e um convidado pode ter vários pedidos, um cookie cada.
  */
-function setOrderCookie(reply: FastifyReply, orderId: string, token: string, secure: boolean) {
+function setOrderCookie(
+  reply: FastifyReply,
+  order: { id: string; channel: string },
+  token: string,
+  secure: boolean,
+) {
   reply.setCookie(ORDER_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
     secure,
-    path: `/api/orders/${orderId}`,
-    maxAge: ORDER_ACCESS_MAX_AGE_S,
+    path: `/api/orders/${order.id}`,
+    maxAge: order.channel === 'kiosk' ? KIOSK_ORDER_ACCESS_MAX_AGE_S : ORDER_ACCESS_MAX_AGE_S,
   });
 }
 
@@ -165,7 +176,8 @@ export function orderRoutes({
       {
         schema: {
           tags,
-          summary: 'Cria um pedido por pagar (o servidor calcula os preços)',
+          summary:
+            'Cria um pedido por pagar: online, ou no quiosque (o servidor calcula os preços)',
           params: StoreParams,
           headers: IdempotencyHeaders,
           body: CreateOrder,
@@ -185,10 +197,60 @@ export function orderRoutes({
           request.params.sid,
           request.body,
           request.headers['idempotency-key'],
+          request.principal,
         );
-        setOrderCookie(reply, order.id, accessToken, secureCookies);
+        setOrderCookie(reply, order, accessToken, secureCookies);
         return reply.code(replayed ? 200 : 201).send(order);
       },
+    );
+
+    // ------------------------------------------------------------ caixa (POS)
+    const posTags = ['caixa'];
+    app.post(
+      '/stores/:sid/pos/orders',
+      {
+        // `order:create` também é do quiosque: a caixa exige, além disso, uma PESSOA.
+        preHandler: [guards.requirePermission('order:create', store), guards.requireUser],
+        schema: {
+          tags: posTags,
+          security,
+          summary: 'A caixa regista um pedido ao balcão (fica por pagar até se cobrar)',
+          params: StoreParams,
+          headers: IdempotencyHeaders,
+          body: CreateOrder,
+          response: {
+            201: Order,
+            200: Order,
+            ...staffErrors,
+            409: TotalChanged,
+            422: ApiError,
+          },
+        },
+      },
+      async (request, reply) => {
+        const { order, replayed } = await service.createAtCounter(
+          storeContext(request),
+          request.body,
+          request.headers['idempotency-key'],
+        );
+        // Sem cookie do pedido: a equipa vê-o pela sua sessão (`order:view`).
+        return reply.code(replayed ? 200 : 201).send(order);
+      },
+    );
+
+    app.get(
+      '/stores/:sid/pos',
+      {
+        preHandler: guards.requirePermission('payment:record', store),
+        schema: {
+          tags: posTags,
+          security,
+          summary: 'As filas da caixa: a aguardar pagamento e prontos a entregar',
+          params: StoreParams,
+          response: { 200: PosView, ...staffErrors },
+        },
+      },
+      async (request) => service.posQueues(storeContext(request)),
     );
 
     app.get(

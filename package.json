@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "dev": "pnpm --parallel --filter \"./apps/*\" run \"/^dev(:worker)?$/\"",
     "check": "pnpm lint && pnpm format:check && pnpm -r typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",

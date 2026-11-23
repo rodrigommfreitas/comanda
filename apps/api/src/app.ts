@@ -168,7 +168,7 @@ export async function buildApp(deps: AppDeps) {
       prefix: '/api',
     },
   );
-  await app.register(modules.payments.routes(modules.payments.service), { prefix: '/api' });
+  await app.register(modules.payments.routes(modules.payments.service, guards), { prefix: '/api' });
   await app.register(modules.availability.routes(modules.availability.service, guards), {
     prefix: '/api',
   });

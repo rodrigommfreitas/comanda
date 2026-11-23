@@ -1,11 +1,15 @@
 import pino from 'pino';
 import { loadConfig } from './config.ts';
+import { createOrdersJobs } from './modules/orders/index.ts';
 import { connectMongo, disconnectMongo } from './platform/db/mongo.ts';
+import { createEventBus } from './platform/eventbus/index.ts';
 
 /**
  * Processo do worker: trabalho que não deve correr dentro de um pedido HTTP
- * (expirar pedidos, ativar versões do menu, imagens, resumos). Não recebe HTTP.
- * Ainda sem tarefas: cada módulo vai acrescentar as suas em `jobs.ts`.
+ * (expirar pedidos; mais tarde, ativar versões do menu, imagens, resumos). Não recebe HTTP.
+ *
+ * Publica no MESMO EventBus da API (Redis): é assim que um pedido expirado aqui sai da
+ * fila da caixa que está aberta numa instância da API.
  */
 const config = loadConfig();
 const log = pino({
@@ -13,13 +17,34 @@ const log = pino({
   ...(config.NODE_ENV === 'development' ? { transport: { target: 'pino-pretty' } } : {}),
 });
 
+if (!config.REDIS_URL) {
+  log.warn('sem REDIS_URL: os avisos do worker não chegam aos ecrãs abertos na API');
+}
 await connectMongo(config.MONGO_URL);
+const bus = createEventBus(config.REDIS_URL);
+const orders = createOrdersJobs({ bus });
 log.info('worker a correr');
 
 const TICK_MS = 10_000;
-const timer = setInterval(() => {
-  log.debug('tick');
-}, TICK_MS);
+let running: Promise<void> | null = null;
+
+/** Uma passagem de cada vez: se a anterior ainda corre, esta salta-se. */
+function tick(): void {
+  if (running) return;
+  running = (async () => {
+    try {
+      const expired = await orders.expireUnpaid();
+      if (expired > 0) log.info({ expired }, 'pedidos por pagar expirados');
+    } catch (error) {
+      log.error({ err: error }, 'falha ao expirar pedidos');
+    } finally {
+      running = null;
+    }
+  })();
+}
+
+tick();
+const timer = setInterval(tick, TICK_MS);
 
 let closing = false;
 async function shutdown(signal: string): Promise<void> {
@@ -27,6 +52,9 @@ async function shutdown(signal: string): Promise<void> {
   closing = true;
   log.info({ signal }, 'a encerrar o worker');
   clearInterval(timer);
+  // Deixa acabar a passagem em curso antes de fechar as ligações.
+  await running;
+  await bus.close();
   await disconnectMongo();
   process.exit(0);
 }

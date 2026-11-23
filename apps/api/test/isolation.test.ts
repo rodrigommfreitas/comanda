@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
-import { seedTwoOrgs, type SeededOrg } from './helpers/seed.ts';
+import { orderBody, seedTwoOrgs, type SeededOrg } from './helpers/seed.ts';
 
 /**
  * Isolamento entre inquilinos, GERADO a partir das rotas registadas (ADR 0002).
@@ -8,7 +9,7 @@ import { seedTwoOrgs, type SeededOrg } from './helpers/seed.ts';
  * Cada rota da API tem de estar numa de duas listas. Uma rota nova que não esteja
  * em nenhuma faz falhar a suíte: quem a escreve tem de decidir como se isola.
  */
-type Call = { url: string; payload?: object };
+type Call = { url: string; payload?: object; headers?: Record<string, string> };
 
 /** Rotas com recursos de um inquilino: como chamá-las sobre os dados da organização `victim`. */
 const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
@@ -112,6 +113,18 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
   'POST /api/orders/:id/transitions': (v) => ({
     url: `/api/orders/${v.order.id}/transitions`,
     payload: { action: 'ready' },
+  }),
+
+  // caixa
+  'GET /api/stores/:sid/pos': (v) => ({ url: `/api/stores/${v.storeId}/pos` }),
+  'POST /api/stores/:sid/pos/orders': (v) => ({
+    url: `/api/stores/${v.storeId}/pos/orders`,
+    payload: orderBody(v.catalog),
+    headers: { 'idempotency-key': randomUUID() },
+  }),
+  'POST /api/orders/:id/counter-payments': (v) => ({
+    url: `/api/orders/${v.order.id}/counter-payments`,
+    payload: { method: 'card' },
   }),
 
   // disponibilidade e dispositivos
@@ -228,11 +241,11 @@ describe('isolamento entre inquilinos', () => {
 
     for (const role of ['owner', 'storeManager', 'cashier', 'device'] as const) {
       it(`${role} de outra organização → 404, sem dados`, async () => {
-        const { url, payload } = build(a);
+        const { url, payload, headers } = build(a);
         const res = await ctx.app.inject({
           method,
           url,
-          headers: b[role].headers,
+          headers: { ...b[role].headers, ...headers },
           ...(payload ? { payload } : {}),
         });
         expect(res.statusCode).toBe(404);
@@ -244,11 +257,11 @@ describe('isolamento entre inquilinos', () => {
 
     // Corre DEPOIS dos intrusos: se mudar dados de A (ex.: arquivar), já não afeta nada.
     it('o dono da própria organização chega lá (o 404 acima não é por acaso)', async () => {
-      const { url, payload } = build(a);
+      const { url, payload, headers } = build(a);
       const res = await ctx.app.inject({
         method,
         url,
-        headers: a.owner.headers,
+        headers: { ...a.owner.headers, ...headers },
         ...(payload ? { payload } : {}),
       });
       // Passou a guarda: pode ainda ser recusado por uma regra (409), mas não por acesso.

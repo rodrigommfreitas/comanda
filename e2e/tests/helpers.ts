@@ -30,3 +30,38 @@ export async function signedInPage(
   await expect(page).toHaveURL(/\/admin$/);
   return page;
 }
+
+/**
+ * Emparelha um ecrã novo pelo caminho real: o ecrã mostra o código em `/pair`, e o dono
+ * aprova-o no backoffice com o tipo pedido. Devolve o ecrã (já no seu modo) e a página
+ * do dono, para o poder revogar no fim.
+ */
+export async function pairScreen(
+  browser: Browser,
+  kind: 'kiosk' | 'board',
+  viewport: { width: number; height: number },
+) {
+  const screen = await (await browser.newContext({ viewport })).newPage();
+  await screen.goto('/pair');
+  const code = screen.getByLabel(/^Código \d/);
+  await expect(code).toBeVisible();
+  const userCode = ((await code.textContent()) ?? '').trim();
+
+  const owner = await signedInPage(browser, 'dono@demo.comanda', { width: 1280, height: 900 });
+  const devices = owner.locator('details', {
+    has: owner.getByText('Dispositivos de Comanda Burgers Centro'),
+  });
+  await devices.getByText('Dispositivos de Comanda Burgers Centro').click();
+  await devices.getByLabel('Código do ecrã').fill(userCode);
+  const name = `${kind} ${userCode}`;
+  await devices.getByLabel('Nome do ecrã').fill(name);
+  await devices.getByLabel('Tipo').selectOption(kind);
+  await devices.getByRole('button', { name: 'Emparelhar' }).click();
+
+  const revoke = async () => {
+    await devices.getByRole('button', { name: `Revogar ${name}` }).click();
+    await owner.context().close();
+    await screen.context().close();
+  };
+  return { screen, revoke };
+}

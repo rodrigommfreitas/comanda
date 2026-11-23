@@ -1,13 +1,13 @@
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { connectMongo, disconnectMongo, ensureIndexes, pingMongo } from './platform/db/mongo.ts';
-import { MemoryEventBus } from './platform/eventbus/index.ts';
+import { createEventBus } from './platform/eventbus/index.ts';
 
 /** Processo da API: HTTP e SSE, sem estado, em várias instâncias (ADR 0003). */
 const config = loadConfig();
 await connectMongo(config.MONGO_URL);
 
-const bus = new MemoryEventBus();
+const bus = createEventBus(config.REDIS_URL);
 const app = await buildApp({ config, bus, probes: { mongo: pingMongo } });
 await ensureIndexes();
 

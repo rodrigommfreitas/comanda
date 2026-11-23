@@ -74,9 +74,12 @@ const orderSchema = new Schema(
     vatCents: { type: Number, required: true },
     menuVersionId: { type: String, required: true },
     customer: {
-      name: { type: String, required: true },
-      email: { type: String, required: true },
+      // Vazio no quiosque e na caixa sem nome (o `required` do Mongoose recusaria '').
+      name: { type: String, default: '' },
+      // Só no online: o quiosque e a caixa chamam pelo número.
+      email: { type: String },
     },
+    payAtCounter: { type: Boolean, default: false },
     // SHA-256 do token do cookie de acesso ao pedido (o convidado não tem conta).
     accessTokenHash: { type: String, required: true },
     idempotencyKey: { type: String, required: true },

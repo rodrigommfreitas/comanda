@@ -1,16 +1,21 @@
 import { createHash } from 'node:crypto';
 import type {
-  BoardUpdateEvent,
   BoardView,
   CreateOrder,
   Order,
-  OrderChangedEvent,
-  OrderStatusEvent,
+  OrderChannel,
   OrderTransition,
-  TicketChangedEvent,
+  PosView,
   TicketTransition,
 } from '@comanda/contract';
-import { conflict, forbidden, HttpError, notFound, unprocessable } from '../../platform/errors.ts';
+import {
+  badRequest,
+  conflict,
+  forbidden,
+  HttpError,
+  notFound,
+  unprocessable,
+} from '../../platform/errors.ts';
 import type { EventBus } from '../../platform/eventbus/index.ts';
 import {
   accessForStore,
@@ -25,10 +30,18 @@ import type { StoreContext } from '../../platform/tenancy-context.ts';
 import type { PricedMenu } from '../catalog/index.ts';
 import { businessDate, formatOrderNumber } from './numbering.ts';
 import { includedVat, priceOrder, ticketsFor } from './pricing.ts';
-import type { OrderRecord, OrderRepository } from './repository.ts';
+import { createAnnouncer } from './events.ts';
+import { toOrder, type OrderRecord, type OrderRepository } from './repository.ts';
 
-/** Um pedido online por pagar expira ao fim de 15 minutos (plano, §5). */
-export const ONLINE_PAYMENT_WINDOW_MS = 15 * 60 * 1000;
+/**
+ * Quanto tempo um pedido pode ficar por pagar (plano, §5): 15 minutos no online e 10 no
+ * quiosque. Na caixa também 10: um pedido registado e abandonado não fica na fila.
+ */
+export const PAYMENT_WINDOW_MS: Readonly<Record<OrderChannel, number>> = {
+  online: 15 * 60 * 1000,
+  kiosk: 10 * 60 * 1000,
+  pos: 10 * 60 * 1000,
+};
 /** Um ticket feito pode voltar atrás durante 60 s, para corrigir um toque errado. */
 export const UNDO_WINDOW_MS = 60 * 1000;
 
@@ -45,12 +58,6 @@ export interface OrdersDeps {
 export interface OrderViewer {
   token: string | undefined;
   principal: Principal | null;
-}
-
-/** O que sai pela API: sem hashes nem dados internos. */
-function toOrder(record: OrderRecord): Order {
-  const { organizationId: _o, accessTokenHash: _a, requestHash: _r, ...order } = record;
-  return order;
 }
 
 /** Compara o corpo de dois pedidos com a mesma chave de idempotência. */
@@ -83,122 +90,130 @@ export function createOrdersService(deps: OrdersDeps) {
     return { ctx, record, access };
   }
 
+  const announce = createAnnouncer(bus);
+
   /**
-   * Avisa os ecrãs de que um pedido mudou. Os eventos são AVISOS mínimos: cada ecrã volta
-   * a ler o seu estado por REST. Só o `realtime` escreve nas ligações (regra 11).
+   * De que canal vem um pedido público. Um quiosque emparelhado com esta loja → `kiosk`;
+   * outro dispositivo, ou um ecrã de outra loja, não cria pedidos (404/403). Uma pessoa
+   * (com ou sem conta) → `online`: a caixa tem a sua própria rota.
    */
-  async function announce(
-    order: Order,
-    stations: string[] = order.tickets.map((t) => t.stationTypeId),
-  ) {
-    const sid = order.storeId;
-    for (const stationTypeId of new Set(stations)) {
-      const ticket: TicketChangedEvent = {
-        type: 'ticket.changed',
-        payload: { orderId: order.id, stationTypeId },
-      };
-      await bus.publish(`position:${sid}:${stationTypeId}`, ticket);
+  async function publicChannel(
+    storeId: string,
+    principal: Principal | null,
+  ): Promise<OrderChannel> {
+    if (principal?.kind !== 'device') return 'online';
+    const access = await accessForStore(deps.access, principal, storeId);
+    if (!access) throw notFound();
+    if (!access.permissions.has('order:create')) throw forbidden();
+    return 'kiosk';
+  }
+
+  /** As regras de cada canal que o esquema sozinho não exprime. */
+  function checkChannelRules(channel: OrderChannel, input: CreateOrder) {
+    if (channel === 'online' && !input.customer?.email) {
+      throw badRequest('O pedido online precisa do nome e do email do cliente');
     }
-    const changed: OrderChangedEvent = {
-      type: 'order.changed',
-      payload: { orderId: order.id, status: order.status },
-    };
-    await bus.publish(`assembly:${sid}`, changed);
-    await bus.publish(`pos:${sid}`, changed);
+    if (input.payAtCounter && channel !== 'kiosk') {
+      throw badRequest('"Pagar na caixa" só existe no quiosque');
+    }
+  }
 
-    const boardStatus =
-      order.status === 'paid' || order.status === 'preparing'
-        ? 'preparing'
-        : order.status === 'ready'
-          ? 'ready'
-          : 'gone';
-    // O ecrã de estado é público: só o número e o estado, nunca o nome do cliente.
-    const board: BoardUpdateEvent = {
-      type: 'board.update',
-      payload: { orderId: order.id, number: order.number, status: boardStatus },
-    };
-    await bus.publish(`board:${sid}`, board);
+  /**
+   * Cria um pedido por pagar. Os preços vêm do menu ativo da loja: o browser manda
+   * só ids e quantidades. Devolve também o token de acesso, para o cookie.
+   */
+  async function place(
+    storeId: string,
+    input: CreateOrder,
+    idempotencyKey: string,
+    channel: OrderChannel,
+  ): Promise<{ order: Order; accessToken: string; replayed: boolean }> {
+    const menu = await deps.pricedMenu(storeId);
+    if (!menu) throw notFound('Esta loja não existe ou ainda não tem menu');
+    const ctx: StoreContext = { organizationId: menu.organizationId, storeId };
+    const requestHash = hashRequest(input);
 
-    const status: OrderStatusEvent = {
-      type: 'order.status',
-      payload: { orderId: order.id, status: order.status },
-    };
-    await bus.publish(`order:${order.id}`, status);
+    // Idempotência: a mesma chave devolve o mesmo pedido, em vez de criar outro.
+    const existing = await orders.findByIdempotencyKey(ctx, idempotencyKey);
+    if (existing) {
+      if (existing.requestHash !== requestHash || existing.channel !== channel) {
+        throw unprocessable('Esta Idempotency-Key já foi usada com outro pedido');
+      }
+      // A primeira resposta (com o cookie) pode ter-se perdido: emite-se um token novo.
+      return {
+        order: toOrder(existing),
+        accessToken: await rotateAccess(ctx, existing),
+        replayed: true,
+      };
+    }
+
+    const priced = priceOrder(menu, input.items);
+    if (!priced.ok) throw unprocessable('O pedido não respeita o menu', priced.problems);
+    if (priced.totalCents !== input.expectedTotalCents) {
+      // O menu mudou desde que o cliente viu o carrinho: mostra-se o novo total.
+      throw new HttpError(409, 'Conflict', 'O total mudou: confirme o novo valor', undefined, {
+        totalCents: priced.totalCents,
+      });
+    }
+
+    const at = now();
+    const day = businessDate(at, menu.store.timezone);
+    const sequence = await orders.nextSequence(ctx, day);
+    const accessToken = generateToken();
+    const created = await orders.create(ctx, {
+      number: formatOrderNumber(menu.store.orderPrefix, sequence),
+      businessDate: day,
+      status: 'awaiting_payment',
+      channel,
+      fulfillment: input.fulfillment,
+      items: priced.items,
+      currency: menu.currency,
+      totalCents: priced.totalCents,
+      vatCents: includedVat(priced.totalCents),
+      customerName: input.customer?.name.trim() ?? '',
+      customerEmail: input.customer?.email?.trim().toLowerCase() ?? null,
+      payAtCounter: input.payAtCounter ?? false,
+      menuVersionId: menu.versionId,
+      accessTokenHash: hashToken(accessToken),
+      requestHash,
+      idempotencyKey,
+      expiresAt: new Date(at.getTime() + PAYMENT_WINDOW_MS[channel]).toISOString(),
+      timeline: [{ status: 'awaiting_payment', at: at.toISOString() }],
+    });
+
+    if (created === 'duplicate') {
+      // Dois pedidos com a mesma chave em paralelo: o outro ganhou. Devolve-se o dele.
+      const winner = await orders.findByIdempotencyKey(ctx, idempotencyKey);
+      if (!winner) throw new Error('Pedido duplicado sem vencedor');
+      return {
+        order: toOrder(winner),
+        accessToken: await rotateAccess(ctx, winner),
+        replayed: true,
+      };
+    }
+    const order = toOrder(created);
+    // A caixa vê aparecer na fila os seus pedidos e os do quiosque com "pagar na caixa".
+    if (channel === 'pos' || order.payAtCounter) await announce(order, []);
+    return { order, accessToken, replayed: false };
   }
 
   return {
-    /**
-     * Cria um pedido por pagar. Os preços vêm do menu ativo da loja: o browser manda
-     * só ids e quantidades. Devolve também o token de acesso, para o cookie.
-     */
+    /** O pedido online (convidado ou cliente) ou do quiosque (o dispositivo da loja). */
     async create(
       storeId: string,
       input: CreateOrder,
       idempotencyKey: string,
-    ): Promise<{ order: Order; accessToken: string; replayed: boolean }> {
-      const menu = await deps.pricedMenu(storeId);
-      if (!menu) throw notFound('Esta loja não existe ou ainda não tem menu');
-      const ctx: StoreContext = { organizationId: menu.organizationId, storeId };
-      const requestHash = hashRequest(input);
+      principal: Principal | null,
+    ) {
+      const channel = await publicChannel(storeId, principal);
+      checkChannelRules(channel, input);
+      return place(storeId, input, idempotencyKey, channel);
+    },
 
-      // Idempotência: a mesma chave devolve o mesmo pedido, em vez de criar outro.
-      const existing = await orders.findByIdempotencyKey(ctx, idempotencyKey);
-      if (existing) {
-        if (existing.requestHash !== requestHash) {
-          throw unprocessable('Esta Idempotency-Key já foi usada com outro pedido');
-        }
-        // A primeira resposta (com o cookie) pode ter-se perdido: emite-se um token novo.
-        return {
-          order: toOrder(existing),
-          accessToken: await rotateAccess(ctx, existing),
-          replayed: true,
-        };
-      }
-
-      const priced = priceOrder(menu, input.items);
-      if (!priced.ok) throw unprocessable('O pedido não respeita o menu', priced.problems);
-      if (priced.totalCents !== input.expectedTotalCents) {
-        // O menu mudou desde que o cliente viu o carrinho: mostra-se o novo total.
-        throw new HttpError(409, 'Conflict', 'O total mudou: confirme o novo valor', undefined, {
-          totalCents: priced.totalCents,
-        });
-      }
-
-      const at = now();
-      const day = businessDate(at, menu.store.timezone);
-      const sequence = await orders.nextSequence(ctx, day);
-      const accessToken = generateToken();
-      const created = await orders.create(ctx, {
-        number: formatOrderNumber(menu.store.orderPrefix, sequence),
-        businessDate: day,
-        status: 'awaiting_payment',
-        channel: 'online',
-        fulfillment: input.fulfillment,
-        items: priced.items,
-        currency: menu.currency,
-        totalCents: priced.totalCents,
-        vatCents: includedVat(priced.totalCents),
-        customerName: input.customer.name.trim(),
-        customerEmail: input.customer.email.trim().toLowerCase(),
-        menuVersionId: menu.versionId,
-        accessTokenHash: hashToken(accessToken),
-        requestHash,
-        idempotencyKey,
-        expiresAt: new Date(at.getTime() + ONLINE_PAYMENT_WINDOW_MS).toISOString(),
-        timeline: [{ status: 'awaiting_payment', at: at.toISOString() }],
-      });
-
-      if (created === 'duplicate') {
-        // Dois pedidos com a mesma chave em paralelo: o outro ganhou. Devolve-se o dele.
-        const winner = await orders.findByIdempotencyKey(ctx, idempotencyKey);
-        if (!winner) throw new Error('Pedido duplicado sem vencedor');
-        return {
-          order: toOrder(winner),
-          accessToken: await rotateAccess(ctx, winner),
-          replayed: true,
-        };
-      }
-      return { order: toOrder(created), accessToken, replayed: false };
+    /** A caixa regista um pedido ao balcão (a rota já exige `order:create` e uma pessoa). */
+    async createAtCounter(ctx: StoreContext, input: CreateOrder, idempotencyKey: string) {
+      checkChannelRules('pos', input);
+      return place(ctx.storeId, input, idempotencyKey, 'pos');
     },
 
     /**
@@ -225,8 +240,12 @@ export function createOrdersService(deps: OrdersDeps) {
       return record;
     },
 
+    /** Para o `payments` (registo na caixa): a equipa da loja do pedido, com esta permissão. */
+    authorizeStaff,
+
     /**
-     * Para o `payments`, dentro da transação do webhook. Cria os tickets das posições.
+     * Para o `payments`, dentro da transação do webhook ou do registo na caixa. Cria os
+     * tickets das posições.
      * null = já não estava por pagar.
      */
     async markPaid(ctx: StoreContext, orderId: string, at: Date): Promise<Order | null> {
@@ -306,6 +325,18 @@ export function createOrdersService(deps: OrdersDeps) {
     /** A montagem: pagos e em preparação (a juntar), e prontos (a entregar). */
     async assemblyQueue(ctx: StoreContext): Promise<Order[]> {
       return (await orders.listByStatus(ctx, ['paid', 'preparing', 'ready'])).map(toOrder);
+    },
+
+    /** As duas filas da caixa: a aguardar pagamento e prontos a entregar. */
+    async posQueues(ctx: StoreContext): Promise<PosView> {
+      const [awaiting, ready] = await Promise.all([
+        orders.listAwaitingAtCounter(ctx),
+        orders.listByStatus(ctx, ['ready']),
+      ]);
+      return {
+        awaitingPayment: awaiting.map(toOrder),
+        ready: ready.sort((a, b) => (a.readyAt ?? '').localeCompare(b.readyAt ?? '')).map(toOrder),
+      };
     },
 
     /** O ecrã de estado: só números. */

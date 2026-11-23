@@ -14,8 +14,15 @@ export type NewOrder = Omit<
 > & {
   businessDate: string;
   idempotencyKey: string;
-  customerEmail: string;
+  /** Só no online (o quiosque e a caixa não pedem email). */
+  customerEmail: string | null;
 };
+
+/** O que sai pela API: sem hashes nem dados internos. */
+export function toOrder(record: OrderRecord): Order {
+  const { organizationId: _o, accessTokenHash: _a, requestHash: _r, ...order } = record;
+  return order;
+}
 
 export interface OrderRepository {
   /** O próximo número do dia (atómico: `$inc` com upsert). */
@@ -66,4 +73,14 @@ export interface OrderRepository {
   listByStatus(ctx: StoreContext, statuses: OrderStatus[]): Promise<OrderRecord[]>;
   /** Os pedidos em curso com um ticket desta posição. */
   listForStation(ctx: StoreContext, stationTypeId: string): Promise<OrderRecord[]>;
+  /** A fila "a aguardar pagamento" da caixa: os da caixa e os do quiosque com "pagar na caixa". */
+  listAwaitingAtCounter(ctx: StoreContext): Promise<OrderRecord[]>;
+
+  /**
+   * Exceção ao contexto: é uma tarefa do SISTEMA (o worker), sem principal, que varre
+   * todas as lojas. Expira UM pedido por pagar cujo prazo já passou e devolve-o (com o
+   * seu inquilino), ou null se não houver mais. O estado de origem está no filtro: duas
+   * cópias do worker nunca expiram o mesmo pedido duas vezes.
+   */
+  expireOneDue(now: Date): Promise<OrderRecord | null>;
 }

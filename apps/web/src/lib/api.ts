@@ -4,6 +4,9 @@ import { Value } from 'typebox/value';
 import {
   ApiError,
   BoardView,
+  CounterPaymentResult,
+  PosView,
+  type CounterPayment,
   Device,
   DeviceList,
   DeviceSelf,
@@ -105,6 +108,20 @@ export const api = {
       headers: { 'idempotency-key': idempotencyKey },
     }),
   order: (orderId: string) => request(`/api/orders/${orderId}`, Order),
+
+  // Caixa (POS)
+  createPosOrder: (storeId: string, body: CreateOrder, idempotencyKey: string) =>
+    request(`/api/stores/${storeId}/pos/orders`, Order, {
+      method: 'POST',
+      body,
+      headers: { 'idempotency-key': idempotencyKey },
+    }),
+  posQueues: (storeId: string) => request(`/api/stores/${storeId}/pos`, PosView),
+  counterPayment: (orderId: string, body: CounterPayment) =>
+    request(`/api/orders/${orderId}/counter-payments`, CounterPaymentResult, {
+      method: 'POST',
+      body,
+    }),
   startPayment: (orderId: string) =>
     request(`/api/orders/${orderId}/payments`, PaymentStart, { method: 'POST' }),
   fakeIntent: (intentId: string) => request(`/api/fake-provider/intents/${intentId}`, FakeIntent),

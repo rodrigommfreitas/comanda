@@ -11,7 +11,7 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 
 - `corepack enable && pnpm install`: instala o monorepo (pnpm fixado em `packageManager`)
 - `pnpm infra:up` / `pnpm infra:down`: sobe/desce MongoDB (replica set), Redis e Caddy em Docker (MinIO *(por fazer)*)
-- `pnpm dev`: API (:3001) e web (:3000) com recarregamento automático; o worker é `pnpm --filter @comanda/api dev:worker`
+- `pnpm dev`: API (:3001), worker e web (:3000) com recarregamento automático (o worker sozinho: `pnpm --filter @comanda/api dev:worker`)
 - `pnpm check`: ESLint + Prettier + `tsc` em todos os pacotes (tem de passar antes de cada commit)
 - `pnpm test`: Vitest; a API usa inject contra MongoDB 9 em memória (replica set)
 - `pnpm test:e2e`: Playwright contra o Caddy (`pnpm infra:up` antes); depois, contra o Compose completo
@@ -42,7 +42,7 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 - **`ensureIndexes()` antes de servir** (no `main.api.ts` e nos testes): sem isto, numa base de dados nova, o índice único pode ainda não existir.
 - **Tempo real:** o `SseHub` (`modules/realtime/sse.ts`) é o único que escreve nas ligações (`reply.hijack()`). Os canais são autorizados ao abrir (`channels.ts`), e o `preClose` fecha as ligações (sem isto, o `app.close()` ficava à espera). Os eventos são AVISOS mínimos: o ecrã volta a ler o estado por REST no `onOpen` e a cada aviso. O `board` só recebe números. A retoma com `Last-Event-ID` fica para depois.
 - **Tickets:** criados em `markPaid` (`ticketsFor`, um por posição, só com os itens `made_to_order`). Todas as transições têm o estado de origem no filtro e usam `arrayFilters`; quando perdem a corrida, a resposta é 409.
-- **Ecrãs operacionais** (`/kitchen?store=&station=` ou `&mode=assembly`, `/board?store=`): por agora com a sessão de uma pessoa da loja; os dispositivos emparelhados vêm depois. O relógio corre num Web Worker (`public/clock-worker.js`). O som só toca depois do botão "Ativar som" (política de autoplay).
+- **Ecrãs operacionais** (`/kitchen?store=&station=` ou `&mode=assembly`, `/board?store=`, `/pos?store=`, `/kiosk`): com a sessão de uma pessoa da loja ou com um dispositivo emparelhado (o quiosque só com dispositivo). O relógio corre num Web Worker (`public/clock-worker.js`). O som só toca depois do botão "Ativar som" (política de autoplay).
 - **Teclado no KDS:** botões nativos (Tab e Enter), e não atalhos de setas feitos à mão (regra 13). O drag and drop é um caminho extra, com exceção de lint justificada no código.
 - **Tema escuro num contentor** (`className="dark …"`): leva também `text-foreground`, senão o texto herda a cor do `<body>` claro (o axe apanhou isto).
 - **Atrás do Caddy:** `trustProxy` (`TRUST_PROXY`) para o `request.ip` ser o do cliente. O limite do login conta por IP e email, no `preHandler` (no `onRequest` o corpo ainda não foi lido).
@@ -55,6 +55,15 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 - **Substituições de texto em ficheiros formatados:** confirmar sempre que o texto original existe (o Prettier parte as linhas). Uma substituição que falha em silêncio deixa o código a meio.
 - **O e2e corre `pnpm seed` no `globalSetup`:** os testes do menu usam a organização `demo`.
 - **Formulários:** a dica de um campo fica fora do `<label>`, ligada com `aria-describedby`, porque dentro do label entra no nome acessível (o Playwright e o axe apanharam isto).
+- **EventBus em Redis** (`REDIS_URL`): a API e o worker publicam no mesmo bus, e um aviso do worker chega às ligações SSE abertas na API. Sem `REDIS_URL`, o bus fica em memória (testes). São precisas duas ligações ao Redis: uma em modo de subscrição não publica. O teste do `RedisEventBus` só corre com `REDIS_URL` (na CI há um serviço Redis).
+- **O canal do pedido vem de quem pede:** um quiosque emparelhado → `kiosk`; uma pessoa → `online`; a caixa tem a sua rota (`POST /stores/:sid/pos/orders`, `order:create` E `requireUser`, porque o quiosque também tem `order:create`). O `customer` é obrigatório só no online; `payAtCounter` só no quiosque (400 nos outros).
+- **Prazos para pagar:** `PAYMENT_WINDOW_MS` (online 15 min, quiosque e caixa 10 min). O worker expira com `expireOneDue` (`findOneAndUpdate` com o estado de origem no filtro), SEM lock: duas cópias nunca expiram o mesmo pedido, e só quem ganha publica. É uma exceção documentada ao contexto de inquilino (tarefa do sistema).
+- **Pagamento na caixa:** `POST /orders/:id/counter-payments` (rota separada da do fornecedor: outra autorização e outra resposta). Usa o MESMO `markPaid` do webhook, numa transação com o registo em `counterpayments` (índice único em `orderId`, `recordedBy`). A guarda da rota é `requireAuth` e a permissão verifica-se na loja do pedido, para um ecrã de outra loja ter 404 e não 403.
+- **Pagamento que chega depois de expirar:** a intenção passa a `refunded` na transação e `provider.refund()` é chamado DEPOIS do commit (chamada externa).
+- **`announce` está em `orders/events.ts`** (`createAnnouncer(bus)`), partilhado pela API e pelo worker.
+- **Quiosque:** `ProductCard` com `cartKey` (cada ecrã o seu carrinho), `lang` (`lib/i18n.ts`, PT/EN com as mesmas chaves) e `touch` (≥ 64 px). A inatividade usa dois `setTimeout` no documento (`useInactivity`), e não o relógio do Web Worker, para o `page.clock` do Playwright a poder avançar. Fullscreen no primeiro toque; Wake Lock só em HTTPS.
+- **E2E com dispositivos:** emparelhar tem limite por IP e por minuto. Um ficheiro emparelha UM ecrã no `beforeAll` e reutiliza o `storageState`. Correr a suíte várias vezes no mesmo minuto pode bater no limite (429 no `/pair`).
+- **Números do dia repetem-se entre dias:** nos dados partilhados pode haver um "A-002" de ontem por acabar. No e2e, escolhe-se o botão ativo (`disabled: false`), não o primeiro.
 - **Lint:** a regra `consistent-type-assertions: never` proíbe o `as` em `apps/api/src` (o `as const` continua permitido), e o `no-restricted-imports` impõe as fronteiras dos módulos.
 
 ## Mapa do repositório

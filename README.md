@@ -21,7 +21,7 @@ pnpm install
 cp .env.example .env
 pnpm infra:up      # MongoDB (replica set), Redis e Caddy; espera até estarem saudáveis
 pnpm seed          # organização de demonstração (pode correr-se várias vezes)
-pnpm dev           # API em :3001 e web em :3000, com recarregamento automático
+pnpm dev           # API em :3001, worker e web em :3000, com recarregamento automático
 ```
 
 Contas de demonstração criadas pelo `pnpm seed` (palavra-passe de teste `comanda-demo`):
@@ -54,7 +54,7 @@ e importar `caddy-root.crt` como autoridade de confiança (no macOS, no Keychain
 
 | Comando | O que faz |
 | --- | --- |
-| `pnpm dev` | API e web com recarregamento automático |
+| `pnpm dev` | API, worker e web com recarregamento automático |
 | `pnpm --filter @comanda/api dev:worker` | Processo worker |
 | `pnpm check` | ESLint + Prettier + `tsc` em todos os pacotes (tem de passar antes de cada commit) |
 | `pnpm test` | Testes (Vitest; a API usa `inject` contra um MongoDB 9 em memória, em replica set) |

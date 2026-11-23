@@ -26,6 +26,11 @@ const Env = Type.Object({
   ),
   MONGO_URL: Type.String({ minLength: 1 }),
   /**
+   * Redis para o EventBus entre processos (as instâncias da API e o worker). Sem ele, o
+   * bus fica em memória: serve uma só instância, e os avisos do worker não chegam aos ecrãs.
+   */
+  REDIS_URL: Type.Optional(Type.String({ minLength: 1 })),
+  /**
    * Origens de onde o browser pode fazer mutações (defesa CSRF, além do SameSite=Lax).
    * Separadas por vírgulas, sem barra final.
    */

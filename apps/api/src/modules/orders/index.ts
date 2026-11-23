@@ -1,6 +1,7 @@
 import type { EventBus } from '../../platform/eventbus/index.ts';
 import type { AccessResolver } from '../../platform/identity/index.ts';
 import type { PricedMenu } from '../catalog/index.ts';
+import { createOrderJobs } from './jobs.ts';
 import { MongoOrderRepository } from './repository.mongo.ts';
 import { ORDER_COOKIE, orderRoutes } from './routes.ts';
 import { createOrdersService } from './service.ts';
@@ -16,5 +17,11 @@ export function createOrdersModule(deps: {
 }
 
 export type OrdersModule = ReturnType<typeof createOrdersModule>;
-export type { OrdersService } from './service.ts';
+
+/** As tarefas do worker (expirar os pedidos por pagar). */
+export function createOrdersJobs(deps: { bus: EventBus; now?: () => Date }) {
+  return createOrderJobs({ orders: new MongoOrderRepository(), ...deps });
+}
+export type { OrderJobs } from './jobs.ts';
+export { PAYMENT_WINDOW_MS, type OrdersService } from './service.ts';
 export { ORDER_COOKIE };
