@@ -113,6 +113,11 @@ export function AdminHome() {
             {otherStores.map((s) => (
               <li key={s.id}>
                 {s.name} <span className="text-muted-foreground">({ROLE_LABEL[s.role]})</span>
+                <StoreLinks
+                  storeId={s.id}
+                  storeName={s.name}
+                  canAudit={s.role === 'store_manager'}
+                />
                 {s.role === 'store_manager' && <DevicesDetails storeId={s.id} storeName={s.name} />}
               </li>
             ))}
@@ -162,10 +167,20 @@ function OrganizationCard({ org }: { org: OrgMembership }) {
               <span className="text-sm text-muted-foreground">
                 /{org.slug}/{s.slug} · {s.timezone} · números {s.orderPrefix}-001
               </span>
-              {org.role === 'org_owner' && <DevicesDetails storeId={s.id} storeName={s.name} />}
+              {org.role === 'org_owner' && (
+                <>
+                  <StoreLinks storeId={s.id} storeName={s.name} canAudit />
+                  <DevicesDetails storeId={s.id} storeName={s.name} />
+                </>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {org.role === 'org_owner' && (
+        <Link href={`/admin/audit?org=${org.id}`} className="text-sm text-primary underline">
+          Auditoria de {org.name}
+        </Link>
       )}
       {org.role === 'org_owner' && <CreateStoreForm orgId={org.id} onCreated={reload} />}
     </article>
@@ -253,5 +268,32 @@ function DevicesDetails({ storeId, storeName }: { storeId: string; storeName: st
         <StoreDevices storeId={storeId} />
       </div>
     </details>
+  );
+}
+
+/**
+ * As páginas da loja a que este papel tem acesso. Esconder uma ligação é só conforto: a
+ * rota responde 403 na mesma.
+ */
+function StoreLinks({
+  storeId,
+  storeName,
+  canAudit,
+}: {
+  storeId: string;
+  storeName: string;
+  canAudit: boolean;
+}) {
+  return (
+    <span className="ml-2 inline-flex gap-3 text-sm">
+      <Link href={`/admin/orders?store=${storeId}`} className="text-primary underline">
+        Pedidos de {storeName}
+      </Link>
+      {canAudit && (
+        <Link href={`/admin/audit?store=${storeId}`} className="text-primary underline">
+          Auditoria de {storeName}
+        </Link>
+      )}
+    </span>
   );
 }

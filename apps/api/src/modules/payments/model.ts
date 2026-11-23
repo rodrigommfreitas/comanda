@@ -61,6 +61,27 @@ const counterPaymentSchema = new Schema(
 // Um pedido paga-se uma vez: um segundo registo (dois cliques, duas caixas) falha.
 counterPaymentSchema.index({ orderId: 1 }, { unique: true });
 
+/** Cada devolução de dinheiro, parcial ou total, com o motivo e quem a decidiu. */
+const refundSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    organizationId: { type: String, required: true },
+    storeId: { type: String, required: true },
+    orderId: { type: String, required: true },
+    amountCents: { type: Number, required: true },
+    currency: { type: String, required: true },
+    via: { type: String, required: true, enum: ['provider', 'cash', 'card', 'mbway'] },
+    intentId: { type: String },
+    reason: { type: String, required: true },
+    decidedBy: { type: String, required: true },
+    at: { type: Date, required: true },
+  },
+  { versionKey: false },
+);
+// Os reembolsos de um pedido.
+refundSchema.index({ orderId: 1, at: 1 });
+
+export const RefundModel = mongoose.model('Refund', refundSchema);
 export const CounterPaymentModel = mongoose.model('CounterPayment', counterPaymentSchema);
 export const PaymentIntentModel = mongoose.model('PaymentIntent', intentSchema);
 export const PaymentEventModel = mongoose.model('PaymentEvent', paymentEventSchema);

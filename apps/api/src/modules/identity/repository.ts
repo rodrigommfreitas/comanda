@@ -4,6 +4,8 @@ export interface UserRepository {
   /** Devolve null se o email já estiver registado. */
   create(input: { email: string; name: string; passwordHash: string }): Promise<PublicUser | null>;
   findById(id: string): Promise<PublicUser | null>;
+  /** Os nomes de várias pessoas de uma vez (ex.: os atores de uma página de auditoria). */
+  namesByIds(ids: string[]): Promise<Map<string, string>>;
   /** O único método que devolve o hash, e só para o login o verificar. */
   findCredentials(email: string): Promise<{ user: PublicUser; passwordHash: string } | null>;
 }

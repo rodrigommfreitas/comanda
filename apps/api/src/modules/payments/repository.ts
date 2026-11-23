@@ -30,6 +30,23 @@ export interface PaymentIntentRecord {
   status: IntentStatus;
 }
 
+/** Como o dinheiro volta: pelo fornecedor (online, terminal do quiosque) ou ao balcão. */
+export type RefundVia = 'provider' | 'cash' | 'card' | 'mbway';
+
+export interface RefundRecord {
+  id: string;
+  orderId: string;
+  amountCents: number;
+  currency: string;
+  via: RefundVia;
+  /** Só pelo fornecedor: a intenção paga que se reembolsa. */
+  intentId: string | null;
+  reason: string;
+  /** O id de quem decidiu (pessoa) ou do sistema. */
+  decidedBy: string;
+  at: Date;
+}
+
 export interface PaymentRepository {
   createIntent(
     ctx: StoreContext,
@@ -54,4 +71,10 @@ export interface PaymentRepository {
    * O índice único em `orderId` impede dois registos para o mesmo pedido.
    */
   recordCounterPayment(ctx: StoreContext, payment: CounterPaymentRecord): Promise<void>;
+  /** A intenção que pagou o pedido (se foi pago pelo fornecedor). */
+  findSucceededIntent(ctx: StoreContext, orderId: string): Promise<PaymentIntentRecord | null>;
+  /** O pagamento registado na caixa (se foi pago ao balcão). */
+  findCounterPayment(ctx: StoreContext, orderId: string): Promise<CounterPaymentRecord | null>;
+  /** Regista um reembolso (dentro da transação que o soma ao pedido). */
+  recordRefund(ctx: StoreContext, refund: RefundRecord): Promise<void>;
 }

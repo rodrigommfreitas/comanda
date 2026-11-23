@@ -3,18 +3,25 @@ import type { IncomingHttpHeaders } from 'node:http';
 import type {
   CounterPayment,
   CounterPaymentResult,
+  CreateRefund,
   FakeIntent,
   Order,
+  OrderStatus,
   PaymentStart,
 } from '@comanda/contract';
+import { systemAuditContext, type AuditContext, type AuditRecorder } from '../../platform/audit.ts';
 import { isDuplicateKeyError } from '../../platform/db/errors.ts';
 import { inTransaction } from '../../platform/db/mongo.ts';
 import { conflict, forbidden, notFound, unprocessable } from '../../platform/errors.ts';
 import type { Principal } from '../../platform/identity/index.ts';
+import type { StoreContext } from '../../platform/tenancy-context.ts';
 import type { OrdersService } from '../orders/index.ts';
 import type { FakePaymentProvider } from './fake-provider.ts';
 import type { PaymentProvider } from './provider.ts';
-import type { PaymentRepository } from './repository.ts';
+import type { PaymentRepository, RefundVia } from './repository.ts';
+
+/** De onde se pode reembolsar sem anular: pago, a preparar, pronto ou já entregue. */
+const REFUNDABLE: OrderStatus[] = ['paid', 'preparing', 'ready', 'collected'];
 
 export interface PaymentsDeps {
   payments: PaymentRepository;
@@ -22,6 +29,8 @@ export interface PaymentsDeps {
   /** Só existe com o fornecedor simulado: faz de "servidores da Stripe" nesta app. */
   simulator: FakePaymentProvider | undefined;
   orders: OrdersService;
+  /** Pagamentos na caixa, anulações e reembolsos ficam na auditoria. */
+  audit: AuditRecorder;
   log: (message: string, data: object) => void;
   now?: () => Date;
 }
@@ -31,6 +40,65 @@ export type WebhookOutcome = 'paid' | 'failed' | 'refunded' | 'duplicate' | 'ign
 export function createPaymentsService(deps: PaymentsDeps) {
   const { payments, provider, orders } = deps;
   const now = deps.now ?? (() => new Date());
+
+  /** Um reembolso decidido na transação, a enviar ao fornecedor depois do commit. */
+  type PlannedRefund = {
+    via: RefundVia;
+    intentId: string | null;
+    amountCents: number;
+    currency: string;
+  };
+
+  /**
+   * Dentro de uma transação: soma o reembolso ao pedido (com o limite atómico no filtro)
+   * e regista-o, pelo mesmo caminho por onde o pedido foi pago.
+   */
+  async function refundWithin(
+    ctx: StoreContext,
+    order: { id: string; currency: string },
+    amountCents: number,
+    statuses: OrderStatus[],
+    reason: string,
+    who: AuditContext,
+  ): Promise<{ order: Order; planned: PlannedRefund }> {
+    // Uma a seguir à outra, NUNCA com Promise.all: dentro de uma transação, duas
+    // operações em paralelo na mesma sessão tentam ambas abrir a transação (o MongoDB
+    // recusa: "Only servers in a sharded cluster can start a new transaction…").
+    const intent = await payments.findSucceededIntent(ctx, order.id);
+    const counter = intent ? null : await payments.findCounterPayment(ctx, order.id);
+    // Online ou terminal do quiosque → fornecedor; caixa → devolve-se pelo mesmo método.
+    const via: RefundVia | null = intent ? 'provider' : (counter?.method ?? null);
+    if (!via) throw conflict('Não há pagamento registado para este pedido');
+
+    const updated = await orders.addRefund(ctx, order.id, amountCents, statuses);
+    // Outro reembolso (ou uma mudança de estado) ganhou a corrida: nada fica registado.
+    if (!updated) throw unprocessable('O valor passa o que ainda falta devolver');
+    await payments.recordRefund(ctx, {
+      id: randomUUID(),
+      orderId: order.id,
+      amountCents,
+      currency: order.currency,
+      via,
+      intentId: intent?.id ?? null,
+      reason,
+      decidedBy: who.actor.id,
+      at: now(),
+    });
+    return {
+      order: updated,
+      planned: { via, intentId: intent?.id ?? null, amountCents, currency: order.currency },
+    };
+  }
+
+  /** A chamada externa, sempre DEPOIS do commit (um abort não a desfazia). */
+  async function sendToProvider(planned: PlannedRefund): Promise<void> {
+    if (planned.via !== 'provider' || planned.intentId === null) return;
+    await provider.refund({
+      intentId: planned.intentId,
+      amountCents: planned.amountCents,
+      currency: planned.currency,
+    });
+  }
 
   /**
    * O webhook: a ÚNICA forma de um pagamento online marcar um pedido como pago.
@@ -83,6 +151,13 @@ export function createPaymentsService(deps: PaymentsDeps) {
             orderId: intent.orderId,
           });
           await payments.setIntentStatus(ctx, intent.id, 'refunded');
+          // Quem decidiu foi o sistema: fica na auditoria como tal.
+          await deps.audit(ctx, systemAuditContext('payments.webhook', event.id), {
+            action: 'order.refund',
+            target: { type: 'order', id: intent.orderId, label: intent.orderNumber },
+            reason: 'Pagamento recebido depois de o pedido deixar de estar por pagar',
+            after: { amountCents: intent.amountCents, via: 'provider', intentId: intent.id },
+          });
           return 'refunded';
         }
         return 'paid';
@@ -119,6 +194,7 @@ export function createPaymentsService(deps: PaymentsDeps) {
     async recordAtCounter(
       orderId: string,
       principal: Principal,
+      who: AuditContext,
       input: CounterPayment,
     ): Promise<CounterPaymentResult> {
       // 404 antes de 403: primeiro, se o pedido é de uma loja onde quem pede tem acesso.
@@ -150,6 +226,16 @@ export function createPaymentsService(deps: PaymentsDeps) {
             recordedBy: userId,
             recordedAt: at,
           });
+          await deps.audit(ctx, who, {
+            action: 'payment.counter',
+            target: { type: 'order', id: orderId, label: record.number },
+            after: {
+              method: input.method,
+              amountCents: record.totalCents,
+              tenderedCents,
+              changeCents,
+            },
+          });
           return order;
         });
       } catch (error) {
@@ -158,6 +244,96 @@ export function createPaymentsService(deps: PaymentsDeps) {
       }
       await orders.announce(paid);
       return { order: paid, changeCents };
+    },
+
+    /**
+     * O gerente anula um pedido (com motivo). Se já estava pago, devolve o que ainda não
+     * tinha sido devolvido. Tudo numa transação: o pedido anulado, o reembolso e a
+     * auditoria; a chamada ao fornecedor fica para DEPOIS do commit.
+     */
+    async cancel(
+      orderId: string,
+      principal: Principal,
+      who: AuditContext,
+      reason: string,
+    ): Promise<Order> {
+      const { ctx } = await orders.authorizeStaff(orderId, principal, 'order:refund');
+      const at = now();
+      let pending: PlannedRefund | null = null;
+      const cancelled = await inTransaction(async () => {
+        pending = null;
+        const order = await orders.cancel(ctx, orderId, at, reason);
+        if (!order) {
+          throw conflict('Este pedido já não se pode anular (entregue, expirado ou já anulado)');
+        }
+        // `paidAt` do pedido DEPOIS da anulação: se um pagamento entrou mesmo antes,
+        // é visto aqui (uma leitura feita antes podia dizer "por pagar").
+        const remaining = order.totalCents - order.refundedCents;
+        let result = order;
+        if (order.paidAt !== undefined && remaining > 0) {
+          ({ order: result, planned: pending } = await refundWithin(
+            ctx,
+            order,
+            remaining,
+            ['cancelled'],
+            reason,
+            who,
+          ));
+        }
+        await deps.audit(ctx, who, {
+          action: 'order.cancel',
+          target: { type: 'order', id: order.id, label: order.number },
+          reason,
+          before: { status: order.timeline.at(-2)?.status ?? null },
+          after: { status: 'cancelled', refundedCents: result.refundedCents },
+        });
+        return result;
+      });
+      const planned: PlannedRefund | null = pending;
+      if (planned) await sendToProvider(planned);
+      // A cozinha, a montagem, a caixa e o ecrã de estado tiram-no já.
+      await orders.announce(cancelled);
+      return cancelled;
+    },
+
+    /** Um reembolso parcial (ex.: faltou um item), sem anular o pedido. */
+    async refund(
+      orderId: string,
+      principal: Principal,
+      who: AuditContext,
+      input: CreateRefund,
+    ): Promise<Order> {
+      const { ctx, record } = await orders.authorizeStaff(orderId, principal, 'order:refund');
+      if (!REFUNDABLE.includes(record.status)) {
+        throw conflict('Só se reembolsa um pedido pago (ou já entregue)');
+      }
+      if (input.amountCents > record.totalCents - record.refundedCents) {
+        throw unprocessable('O valor passa o que ainda falta devolver');
+      }
+      const { order, planned } = await inTransaction(async () => {
+        const done = await refundWithin(
+          ctx,
+          record,
+          input.amountCents,
+          REFUNDABLE,
+          input.reason,
+          who,
+        );
+        await deps.audit(ctx, who, {
+          action: 'order.refund',
+          target: { type: 'order', id: orderId, label: record.number },
+          reason: input.reason,
+          before: { refundedCents: record.refundedCents },
+          after: {
+            refundedCents: done.order.refundedCents,
+            amountCents: input.amountCents,
+            via: done.planned.via,
+          },
+        });
+        return done;
+      });
+      await sendToProvider(planned);
+      return order;
     },
 
     /** O cliente quer pagar o SEU pedido (o cookie do pedido prova-o). */

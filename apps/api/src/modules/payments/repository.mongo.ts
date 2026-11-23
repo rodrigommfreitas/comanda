@@ -1,12 +1,23 @@
 import type { StoreContext } from '../../platform/tenancy-context.ts';
-import { CounterPaymentModel, PaymentEventModel, PaymentIntentModel } from './model.ts';
+import {
+  CounterPaymentModel,
+  PaymentEventModel,
+  PaymentIntentModel,
+  RefundModel,
+} from './model.ts';
 import type { ProviderEvent } from './provider.ts';
 import type {
   CounterPaymentRecord,
   IntentStatus,
   PaymentIntentRecord,
   PaymentRepository,
+  RefundRecord,
 } from './repository.ts';
+
+type StoredCounterPayment = Omit<CounterPaymentRecord, 'id' | 'tenderedCents'> & {
+  _id: string;
+  tenderedCents?: number;
+};
 
 type StoredIntent = Omit<PaymentIntentRecord, 'id'> & { _id: string };
 
@@ -77,6 +88,50 @@ export class MongoPaymentRepository implements PaymentRepository {
 
   async hasEvent(eventId: string) {
     return (await PaymentEventModel.exists({ _id: eventId })) !== null;
+  }
+
+  async findSucceededIntent(ctx: StoreContext, orderId: string) {
+    const doc = await PaymentIntentModel.findOne({
+      orderId,
+      status: 'succeeded',
+      storeId: ctx.storeId,
+      organizationId: ctx.organizationId,
+    }).lean<StoredIntent>();
+    return doc ? toIntent(doc) : null;
+  }
+
+  async findCounterPayment(ctx: StoreContext, orderId: string) {
+    const doc = await CounterPaymentModel.findOne({
+      orderId,
+      storeId: ctx.storeId,
+      organizationId: ctx.organizationId,
+    }).lean<StoredCounterPayment>();
+    if (!doc) return null;
+    const { _id, tenderedCents, ...rest } = doc;
+    return {
+      id: _id,
+      orderId: rest.orderId,
+      method: rest.method,
+      amountCents: rest.amountCents,
+      tenderedCents: tenderedCents ?? null,
+      changeCents: rest.changeCents,
+      currency: rest.currency,
+      recordedBy: rest.recordedBy,
+      recordedAt: rest.recordedAt,
+    };
+  }
+
+  async recordRefund(ctx: StoreContext, refund: RefundRecord) {
+    const { id, intentId, ...rest } = refund;
+    await RefundModel.create([
+      {
+        ...rest,
+        _id: id,
+        organizationId: ctx.organizationId,
+        storeId: ctx.storeId,
+        ...(intentId === null ? {} : { intentId }),
+      },
+    ]);
   }
 
   async recordCounterPayment(ctx: StoreContext, payment: CounterPaymentRecord) {

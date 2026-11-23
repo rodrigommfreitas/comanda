@@ -115,6 +115,15 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
     payload: { action: 'ready' },
   }),
 
+  // gerente: lista, reembolsos e auditoria
+  'GET /api/stores/:sid/orders': (v) => ({ url: `/api/stores/${v.storeId}/orders` }),
+  'POST /api/orders/:id/refunds': (v) => ({
+    url: `/api/orders/${v.order.id}/refunds`,
+    payload: { amountCents: 1, reason: 'Teste de isolamento' },
+  }),
+  'GET /api/orgs/:oid/audit': (v) => ({ url: `/api/orgs/${v.orgId}/audit` }),
+  'GET /api/stores/:sid/audit': (v) => ({ url: `/api/stores/${v.storeId}/audit` }),
+
   // caixa
   'GET /api/stores/:sid/pos': (v) => ({ url: `/api/stores/${v.storeId}/pos` }),
   'POST /api/stores/:sid/pos/orders': (v) => ({

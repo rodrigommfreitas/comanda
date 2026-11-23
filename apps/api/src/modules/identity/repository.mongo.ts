@@ -37,6 +37,14 @@ export class MongoUserRepository implements UserRepository {
     return doc ? toUser(doc) : null;
   }
 
+  async namesByIds(ids: string[]) {
+    if (ids.length === 0) return new Map<string, string>();
+    const docs = await UserModel.find({ _id: { $in: ids } }, { name: 1 }).lean<
+      { _id: string; name: string }[]
+    >();
+    return new Map(docs.map((d) => [d._id, d.name]));
+  }
+
   async findCredentials(email: string) {
     const doc = await UserModel.findOne(
       { email },

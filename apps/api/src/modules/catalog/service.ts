@@ -13,6 +13,7 @@ import type {
   StoreMenu,
   UpdateCategory,
 } from '@comanda/contract';
+import type { AuditContext, AuditRecorder } from '../../platform/audit.ts';
 import { inTransaction } from '../../platform/db/mongo.ts';
 import { conflict, notFound, unprocessable } from '../../platform/errors.ts';
 import type { EventBus } from '../../platform/eventbus/index.ts';
@@ -79,6 +80,8 @@ export interface CatalogDeps {
   /** O que está esgotado em cada loja (módulo `availability`), e a versão para o ETag. */
   availability(ctx: StoreContext): Promise<{ soldOut: ReadonlySet<string>; version: number }>;
   bus: EventBus;
+  /** Preços e versões do menu são ações sensíveis: ficam na auditoria (módulo `audit`). */
+  audit: AuditRecorder;
   now?: () => Date;
 }
 
@@ -369,14 +372,24 @@ export function createCatalogService(deps: CatalogDeps) {
       return priceList;
     },
 
-    async assignPriceList(ctx: StoreContext, priceListId: string) {
-      const { priceLists } = await catalogs.get(ctx);
-      if (!priceLists.some((p) => p.id === priceListId)) {
+    async assignPriceList(ctx: StoreContext, priceListId: string, who: AuditContext) {
+      const [{ priceLists }, before] = await Promise.all([catalogs.get(ctx), stores.getStore(ctx)]);
+      const chosen = priceLists.find((p) => p.id === priceListId);
+      if (!chosen) {
         throw unprocessable('Tabela de preços inexistente', [
           rule('body/priceListId', 'exists', 'Não existe nesta organização'),
         ]);
       }
-      await stores.setStorePriceList(ctx, priceListId);
+      // A mudança e o seu registo na auditoria: os dois ou nenhum.
+      await inTransaction(async () => {
+        await stores.setStorePriceList(ctx, priceListId);
+        await deps.audit(ctx, who, {
+          action: 'store.price_list',
+          target: { type: 'store', id: ctx.storeId, label: before.name },
+          before: { priceListId: before.priceListId ?? null },
+          after: { priceListId, name: chosen.name },
+        });
+      });
       return stores.getStore(ctx);
     },
 
@@ -410,7 +423,12 @@ export function createCatalogService(deps: CatalogDeps) {
     },
 
     /** Substitui todos os preços do produto e das opções. Só com `price:edit`. */
-    async setProductPrices(ctx: TenantContext, id: string, input: ProductPrices) {
+    async setProductPrices(
+      ctx: TenantContext,
+      id: string,
+      input: ProductPrices,
+      who: AuditContext,
+    ) {
       const [current, catalog] = await Promise.all([requireProduct(ctx, id), catalogs.get(ctx)]);
       const listIds = new Set(catalog.priceLists.map((p) => p.id));
       const optionIds = new Set(current.optionGroups.flatMap((g) => g.options).map((o) => o.id));
@@ -445,12 +463,27 @@ export function createCatalogService(deps: CatalogDeps) {
         ...group,
         options: group.options.map((o) => ({ ...o, prices: optionPrices.get(o.id) ?? [] })),
       }));
-      const updated = await products.replace(ctx, id, {
-        ...current,
-        prices: input.prices,
-        optionGroups,
+      const updated = await inTransaction(async () => {
+        const replaced = await products.replace(ctx, id, {
+          ...current,
+          prices: input.prices,
+          optionGroups,
+        });
+        if (!replaced) throw notFound();
+        // O antes e o depois: a auditoria mostra exatamente que preço mudou, e quem mudou.
+        await deps.audit(ctx, who, {
+          action: 'price.update',
+          target: { type: 'product', id, label: current.name },
+          before: {
+            prices: current.prices,
+            options: current.optionGroups.flatMap((g) =>
+              g.options.map((o) => ({ optionId: o.id, prices: o.prices })),
+            ),
+          },
+          after: input,
+        });
+        return replaced;
       });
-      if (!updated) throw notFound();
       return updated;
     },
 
@@ -466,7 +499,11 @@ export function createCatalogService(deps: CatalogDeps) {
      * Criar a versão e ativá-la acontecem numa TRANSAÇÃO: nunca fica uma versão ativa
      * que não existe, nem uma versão criada que devia estar ativa e não está.
      */
-    async publish(ctx: TenantContext, userId: string): Promise<MenuVersionSummary> {
+    async publish(
+      ctx: TenantContext,
+      userId: string,
+      who: AuditContext,
+    ): Promise<MenuVersionSummary> {
       const [catalog, active] = await Promise.all([
         catalogs.get(ctx),
         products.list(ctx, { includeArchived: false }),
@@ -491,6 +528,12 @@ export function createCatalogService(deps: CatalogDeps) {
           effectiveFrom: now(),
         });
         await catalogs.setActiveVersion(ctx, created.id);
+        await deps.audit(ctx, who, {
+          action: 'menu.publish',
+          target: { type: 'menuVersion', id: created.id },
+          before: { activeMenuVersionId: catalog.activeMenuVersionId ?? null },
+          after: { activeMenuVersionId: created.id, productCount: created.productCount },
+        });
         return created;
       });
 

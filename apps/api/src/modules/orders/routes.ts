@@ -7,6 +7,8 @@ import {
   IdempotencyHeaders,
   Order,
   OrderList,
+  OrderListQuery,
+  OrderPage,
   OrderParams,
   OrderTransition,
   PosView,
@@ -16,12 +18,14 @@ import {
   TicketTransition,
   TotalChanged,
 } from '@comanda/contract';
+import { auditContextOf, type AuditContext } from '../../platform/audit.ts';
 import { forbidden } from '../../platform/errors.ts';
 import {
   accessOf,
   canUseStation,
   principalOf,
   type Guards,
+  type Principal,
 } from '../../platform/identity/index.ts';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
 import type { OrdersService } from './service.ts';
@@ -57,6 +61,12 @@ export interface OrderRouteOptions {
   service: OrdersService;
   guards: Guards;
   secureCookies: boolean;
+  /**
+   * Anular é do módulo `payments` (num pedido pago, devolve o dinheiro), mas a ação é uma
+   * transição do pedido. Liga-se por função em `app.ts`: o `orders` não importa o
+   * `payments` (que já depende dele).
+   */
+  cancel(orderId: string, principal: Principal, who: AuditContext, reason: string): Promise<Order>;
 }
 
 /** As rotas `/stores/:sid/...` com guarda de loja têm sempre `storeId` no contexto. */
@@ -73,6 +83,7 @@ export function orderRoutes({
   service,
   guards,
   secureCookies,
+  cancel,
 }: OrderRouteOptions): FastifyPluginAsyncTypebox {
   const tags = ['pedidos'];
   const kitchenTags = ['cozinha e balcão'];
@@ -161,14 +172,41 @@ export function orderRoutes({
         schema: {
           tags: kitchenTags,
           security,
-          summary: 'A montagem marca pronto (todas as posições acabadas); o balcão entrega',
+          summary:
+            'A montagem marca pronto; o balcão entrega; o gerente anula (com motivo e reembolso)',
           params: OrderParams,
           body: OrderTransition,
           response: { 200: Order, ...staffErrors, 409: ApiError },
         },
       },
-      async (request) =>
-        service.transition(request.params.id, principalOf(request), request.body.action),
+      async (request) => {
+        const { body } = request;
+        if (body.action === 'cancel') {
+          return cancel(
+            request.params.id,
+            principalOf(request),
+            auditContextOf(request),
+            body.reason,
+          );
+        }
+        return service.transition(request.params.id, principalOf(request), body.action);
+      },
+    );
+
+    app.get(
+      '/stores/:sid/orders',
+      {
+        preHandler: guards.requirePermission('order:view', store),
+        schema: {
+          tags,
+          security,
+          summary: 'Os pedidos da loja, do mais recente para o mais antigo (por cursor)',
+          params: StoreParams,
+          querystring: OrderListQuery,
+          response: { 200: OrderPage, ...staffErrors },
+        },
+      },
+      async (request) => service.page(storeContext(request), request.query),
     );
 
     app.post(

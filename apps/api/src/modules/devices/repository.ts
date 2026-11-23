@@ -40,6 +40,7 @@ export interface DeviceRepository {
   findByCredential(credentialHash: string): Promise<DeviceRecord | null>;
   findById(ctx: StoreContext, deviceId: string): Promise<DeviceRecord | null>;
   list(ctx: StoreContext): Promise<DeviceRecord[]>;
-  revoke(ctx: StoreContext, deviceId: string, at: Date): Promise<boolean>;
+  /** O nome do ecrã revogado (para a auditoria), ou null se não existia ou já estava. */
+  revoke(ctx: StoreContext, deviceId: string, at: Date): Promise<{ name: string } | null>;
   touch(deviceId: string, at: Date): Promise<void>;
 }

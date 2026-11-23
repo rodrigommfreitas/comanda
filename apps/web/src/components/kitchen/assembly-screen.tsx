@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Order, OrderTransition, StationType } from '@comanda/contract';
+import type { Order, StationType } from '@comanda/contract';
 import { ScreenStatus } from '@/components/screens/screen-status';
 import { SoldOutPanel } from '@/components/kitchen/sold-out-panel';
 import { api, errorMessage } from '@/lib/api';
@@ -56,7 +56,7 @@ export function AssemblyScreen({ storeId }: { storeId: string }) {
     load,
   );
 
-  async function act(order: Order, action: OrderTransition['action']) {
+  async function act(order: Order, action: 'ready' | 'collect') {
     setError(null);
     try {
       await api.orderTransition(order.id, { action });

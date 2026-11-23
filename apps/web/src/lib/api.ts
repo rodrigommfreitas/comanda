@@ -3,8 +3,12 @@ import { Type } from 'typebox';
 import { Value } from 'typebox/value';
 import {
   ApiError,
+  AuditPage,
   BoardView,
   CounterPaymentResult,
+  OrderPage,
+  type CreateRefund,
+  type OrderStatus,
   PosView,
   type CounterPayment,
   Device,
@@ -84,6 +88,13 @@ async function request<S extends TSchema>(
 
 const NoContent = Type.Null();
 
+/** Os parâmetros definidos, codificados (um cursor tem caracteres que não podem ir crus). */
+function toQuery(params: Record<string, string | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
+  return query.toString();
+}
+
 // O browser envia só o que o contrato do pedido declara: os tipos vêm do mesmo esquema.
 export const api = {
   health: () => request('/api/health', Health),
@@ -117,6 +128,16 @@ export const api = {
       headers: { 'idempotency-key': idempotencyKey },
     }),
   posQueues: (storeId: string) => request(`/api/stores/${storeId}/pos`, PosView),
+
+  // Gerente: lista de pedidos, anular (pela transição) e reembolsos; auditoria
+  storeOrders: (storeId: string, query: { status?: OrderStatus; cursor?: string }) =>
+    request(`/api/stores/${storeId}/orders?${toQuery(query)}`, OrderPage),
+  refundOrder: (orderId: string, body: CreateRefund) =>
+    request(`/api/orders/${orderId}/refunds`, Order, { method: 'POST', body }),
+  storeAudit: (storeId: string, cursor?: string) =>
+    request(`/api/stores/${storeId}/audit?${toQuery({ cursor })}`, AuditPage),
+  orgAudit: (orgId: string, cursor?: string) =>
+    request(`/api/orgs/${orgId}/audit?${toQuery({ cursor })}`, AuditPage),
   counterPayment: (orderId: string, body: CounterPayment) =>
     request(`/api/orders/${orderId}/counter-payments`, CounterPaymentResult, {
       method: 'POST',

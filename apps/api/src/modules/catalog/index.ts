@@ -15,6 +15,7 @@ export function createCatalogModule(deps: {
   stores: StoreDirectory;
   bus: EventBus;
   availability: CatalogDeps['availability'];
+  audit: CatalogDeps['audit'];
 }) {
   const service = createCatalogService({
     catalogs: new MongoCatalogRepository(),
@@ -23,6 +24,7 @@ export function createCatalogModule(deps: {
     stores: deps.stores,
     availability: deps.availability,
     bus: deps.bus,
+    audit: deps.audit,
   });
   return { service, routes: catalogRoutes };
 }

@@ -147,7 +147,7 @@ export class MongoDeviceRepository implements DeviceRepository {
 
   async revoke(ctx: StoreContext, deviceId: string, at: Date) {
     // Apagar a credencial: o próximo pedido deste ecrã já não tem principal.
-    const res = await DeviceModel.updateOne(
+    const doc = await DeviceModel.findOneAndUpdate(
       {
         _id: deviceId,
         storeId: ctx.storeId,
@@ -155,8 +155,9 @@ export class MongoDeviceRepository implements DeviceRepository {
         revokedAt: { $exists: false },
       },
       { $set: { revokedAt: at }, $unset: { credentialHash: 1 } },
-    );
-    return res.modifiedCount === 1;
+      { projection: { name: 1 } },
+    ).lean<{ name: string }>();
+    return doc ? { name: doc.name } : null;
   }
 
   async touch(deviceId: string, at: Date) {

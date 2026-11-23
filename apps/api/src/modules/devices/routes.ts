@@ -13,6 +13,7 @@ import {
 import { notFound } from '../../platform/errors.ts';
 import { accessOf, principalOf, type Guards } from '../../platform/identity/index.ts';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
+import { auditContextOf } from '../../platform/audit.ts';
 import { PAIRING_TTL_MS, type DevicesService } from './service.ts';
 
 /** O segredo do ecrã à espera: só vai para os pedidos de /api/devices/pairings. */
@@ -146,7 +147,13 @@ export function deviceRoutes({
       async (request, reply) =>
         reply
           .code(201)
-          .send(await service.approve(storeContext(request, request.params.sid), request.body)),
+          .send(
+            await service.approve(
+              storeContext(request, request.params.sid),
+              request.body,
+              auditContextOf(request),
+            ),
+          ),
     );
 
     app.get(
@@ -176,7 +183,11 @@ export function deviceRoutes({
         },
       },
       async (request, reply) => {
-        await service.revoke(storeContext(request, request.params.sid), request.params.id);
+        await service.revoke(
+          storeContext(request, request.params.sid),
+          request.params.id,
+          auditContextOf(request),
+        );
         return reply.code(204).send(null);
       },
     );

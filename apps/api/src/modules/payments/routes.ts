@@ -3,13 +3,16 @@ import {
   ApiError,
   CounterPayment,
   CounterPaymentResult,
+  CreateRefund,
   FakeDecision,
+  Order,
   FakeIntent,
   OrderParams,
   PaymentIntentParams,
   PaymentStart,
   WebhookAck,
 } from '@comanda/contract';
+import { auditContextOf } from '../../platform/audit.ts';
 import { badRequest } from '../../platform/errors.ts';
 import { principalOf, type Guards } from '../../platform/identity/index.ts';
 import { ORDER_COOKIE } from '../orders/index.ts';
@@ -46,7 +49,43 @@ export function paymentRoutes(service: PaymentsService, guards: Guards): Fastify
         },
       },
       async (request) =>
-        service.recordAtCounter(request.params.id, principalOf(request), request.body),
+        service.recordAtCounter(
+          request.params.id,
+          principalOf(request),
+          auditContextOf(request),
+          request.body,
+        ),
+    );
+
+    app.post(
+      '/orders/:id/refunds',
+      {
+        // Como na caixa: a permissão (`order:refund`) verifica-se na loja DO PEDIDO.
+        preHandler: guards.requireAuth,
+        schema: {
+          tags: ['pagamentos'],
+          security: [{ sessionCookie: [] }],
+          summary: 'Reembolso parcial, com motivo (o total devolvido nunca passa o total)',
+          params: OrderParams,
+          body: CreateRefund,
+          response: {
+            200: Order,
+            400: ApiError,
+            401: ApiError,
+            403: ApiError,
+            404: ApiError,
+            409: ApiError,
+            422: ApiError,
+          },
+        },
+      },
+      async (request) =>
+        service.refund(
+          request.params.id,
+          principalOf(request),
+          auditContextOf(request),
+          request.body,
+        ),
     );
 
     app.post(

@@ -89,6 +89,10 @@ const orderSchema = new Schema(
     paidAt: { type: Date },
     readyAt: { type: Date },
     collectedAt: { type: Date },
+    // Reembolsos (parciais, ou o que faltava ao anular) e anulação.
+    refundedCents: { type: Number, default: 0 },
+    cancelledAt: { type: Date },
+    cancelReason: { type: String },
     tickets: { type: [ticketSchema], default: [] },
     timeline: {
       type: [

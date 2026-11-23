@@ -4,7 +4,9 @@ import type {
   CreateOrder,
   Order,
   OrderChannel,
-  OrderTransition,
+  OrderListQuery,
+  OrderPage,
+  OrderStatus,
   PosView,
   TicketTransition,
 } from '@comanda/contract';
@@ -30,6 +32,7 @@ import type { StoreContext } from '../../platform/tenancy-context.ts';
 import type { PricedMenu } from '../catalog/index.ts';
 import { businessDate, formatOrderNumber } from './numbering.ts';
 import { includedVat, priceOrder, ticketsFor } from './pricing.ts';
+import { decodeCursor, encodeCursor } from '../../platform/cursor.ts';
 import { createAnnouncer } from './events.ts';
 import { toOrder, type OrderRecord, type OrderRepository } from './repository.ts';
 
@@ -42,6 +45,15 @@ export const PAYMENT_WINDOW_MS: Readonly<Record<OrderChannel, number>> = {
   kiosk: 10 * 60 * 1000,
   pos: 10 * 60 * 1000,
 };
+/**
+ * As filas (cozinha, montagem, ecrã de estado, "prontos" da caixa) só mostram pedidos
+ * pagos nas últimas 12 horas. Num serviço rápido nenhum pedido espera tanto: o que lá
+ * ficasse seria um pedido esquecido (de ontem), que o gerente resolve na lista da loja.
+ * Um filtro pelo "dia de negócio" esconderia um pedido pago às 23:59 ainda por fazer.
+ */
+export const QUEUE_WINDOW_MS = 12 * 60 * 60 * 1000;
+const PAGE_LIMIT = 30;
+
 /** Um ticket feito pode voltar atrás durante 60 s, para corrigir um toque errado. */
 export const UNDO_WINDOW_MS = 60 * 1000;
 
@@ -91,6 +103,8 @@ export function createOrdersService(deps: OrdersDeps) {
   }
 
   const announce = createAnnouncer(bus);
+  /** O início da janela das filas. */
+  const queueSince = () => new Date(now().getTime() - QUEUE_WINDOW_MS);
 
   /**
    * De que canal vem um pedido público. Um quiosque emparelhado com esta loja → `kiosk`;
@@ -293,7 +307,7 @@ export function createOrdersService(deps: OrdersDeps) {
     async transition(
       orderId: string,
       principal: Principal,
-      action: OrderTransition['action'],
+      action: 'ready' | 'collect',
     ): Promise<Order> {
       const permission: Permission = action === 'ready' ? 'order:ready' : 'order:collect';
       const { ctx } = await authorizeStaff(orderId, principal, permission);
@@ -319,19 +333,57 @@ export function createOrdersService(deps: OrdersDeps) {
 
     /** A fila de uma posição: pedidos em curso com um ticket desta posição. */
     async stationQueue(ctx: StoreContext, stationTypeId: string): Promise<Order[]> {
-      return (await orders.listForStation(ctx, stationTypeId)).map(toOrder);
+      return (await orders.listForStation(ctx, stationTypeId, queueSince())).map(toOrder);
     },
 
     /** A montagem: pagos e em preparação (a juntar), e prontos (a entregar). */
     async assemblyQueue(ctx: StoreContext): Promise<Order[]> {
-      return (await orders.listByStatus(ctx, ['paid', 'preparing', 'ready'])).map(toOrder);
+      return (await orders.listByStatus(ctx, ['paid', 'preparing', 'ready'], queueSince())).map(
+        toOrder,
+      );
+    },
+
+    /** A lista de pedidos da loja (gerente), do mais recente para o mais antigo. */
+    async page(ctx: StoreContext, query: OrderListQuery): Promise<OrderPage> {
+      const limit = query.limit ?? PAGE_LIMIT;
+      const rows = await orders.page(
+        ctx,
+        { status: query.status },
+        decodeCursor(query.cursor),
+        limit,
+      );
+      const items = rows.slice(0, limit);
+      const last = items.at(-1);
+      return {
+        items: items.map(toOrder),
+        ...(rows.length > limit && last
+          ? { nextCursor: encodeCursor({ at: new Date(last.createdAt), id: last.id }) }
+          : {}),
+      };
+    },
+
+    /** Para o `payments`, dentro da transação de anular. null = já não se podia anular. */
+    async cancel(ctx: StoreContext, orderId: string, at: Date, reason: string) {
+      const record = await orders.cancel(ctx, orderId, at, reason);
+      return record ? toOrder(record) : null;
+    },
+
+    /** Para o `payments`, dentro da transação de um reembolso. null = estado ou valor. */
+    async addRefund(
+      ctx: StoreContext,
+      orderId: string,
+      amountCents: number,
+      statuses: OrderStatus[],
+    ) {
+      const record = await orders.addRefund(ctx, orderId, amountCents, statuses);
+      return record ? toOrder(record) : null;
     },
 
     /** As duas filas da caixa: a aguardar pagamento e prontos a entregar. */
     async posQueues(ctx: StoreContext): Promise<PosView> {
       const [awaiting, ready] = await Promise.all([
         orders.listAwaitingAtCounter(ctx),
-        orders.listByStatus(ctx, ['ready']),
+        orders.listByStatus(ctx, ['ready'], queueSince()),
       ]);
       return {
         awaitingPayment: awaiting.map(toOrder),
@@ -341,7 +393,7 @@ export function createOrdersService(deps: OrdersDeps) {
 
     /** O ecrã de estado: só números. */
     async board(ctx: StoreContext): Promise<BoardView> {
-      const records = await orders.listByStatus(ctx, ['paid', 'preparing', 'ready']);
+      const records = await orders.listByStatus(ctx, ['paid', 'preparing', 'ready'], queueSince());
       const entry = (r: OrderRecord) => ({ orderId: r.id, number: r.number });
       return {
         preparing: records.filter((r) => r.status !== 'ready').map(entry),

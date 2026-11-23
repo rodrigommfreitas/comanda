@@ -7,6 +7,7 @@ import type {
   TicketStatus,
 } from '@comanda/contract';
 import type { QueryFilter, UpdateQuery } from 'mongoose';
+import { afterCursor, type CursorPosition } from '../../platform/cursor.ts';
 import { isDuplicateKeyError } from '../../platform/db/errors.ts';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
 import { CounterModel, OrderModel } from './model.ts';
@@ -41,6 +42,10 @@ type StoredOrder = {
   expiresAt: Date;
   paidAt?: Date;
   readyAt?: Date;
+  /** Os documentos anteriores aos reembolsos não o têm (= 0). */
+  refundedCents?: number;
+  cancelledAt?: Date;
+  cancelReason?: string;
   tickets: StoredTicket[];
   timeline: { status: OrderStatus; at: Date }[];
   createdAt: Date;
@@ -61,6 +66,7 @@ function toTicket(t: StoredTicket): Ticket {
 function toRecord(doc: StoredOrder): OrderRecord {
   const paidAt = iso(doc.paidAt);
   const readyAt = iso(doc.readyAt);
+  const cancelledAt = iso(doc.cancelledAt);
   return {
     id: doc._id,
     organizationId: doc.organizationId,
@@ -86,6 +92,9 @@ function toRecord(doc: StoredOrder): OrderRecord {
     expiresAt: doc.expiresAt.toISOString(),
     ...(paidAt ? { paidAt } : {}),
     ...(readyAt ? { readyAt } : {}),
+    refundedCents: doc.refundedCents ?? 0,
+    ...(cancelledAt ? { cancelledAt } : {}),
+    ...(doc.cancelReason ? { cancelReason: doc.cancelReason } : {}),
     tickets: (doc.tickets ?? []).map(toTicket),
     timeline: doc.timeline.map((t) => ({ status: t.status, at: t.at.toISOString() })),
   };
@@ -237,12 +246,13 @@ export class MongoOrderRepository implements OrderRepository {
     );
   }
 
-  async listByStatus(ctx: StoreContext, statuses: OrderStatus[]) {
-    // Servido pelo índice { storeId, status, paidAt }.
+  async listByStatus(ctx: StoreContext, statuses: OrderStatus[], paidSince: Date) {
+    // Servido pelo índice { storeId, status, paidAt }: igualdade, igualdade, intervalo.
     const docs = await OrderModel.find({
       storeId: ctx.storeId,
       organizationId: ctx.organizationId,
       status: { $in: statuses },
+      paidAt: { $gte: paidSince },
     })
       .sort({ paidAt: 1 })
       .limit(200)
@@ -263,6 +273,54 @@ export class MongoOrderRepository implements OrderRepository {
     return docs.map(toRecord);
   }
 
+  async page(
+    ctx: StoreContext,
+    filter: { status?: OrderStatus | undefined },
+    after: CursorPosition | null,
+    limit: number,
+  ) {
+    // Índice { storeId, createdAt: -1, _id: -1 }: o cursor continua onde a página acabou.
+    const docs = await OrderModel.find({
+      storeId: ctx.storeId,
+      organizationId: ctx.organizationId,
+      ...(filter.status ? { status: filter.status } : {}),
+      ...afterCursor('createdAt', after),
+    })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .lean<StoredOrder[]>();
+    return docs.map(toRecord);
+  }
+
+  async cancel(ctx: StoreContext, id: string, at: Date, reason: string) {
+    return this.transition(
+      {
+        ...this.scope(ctx, id),
+        // Entregue, expirado ou já anulado: não se anula (um entregue só se reembolsa).
+        status: { $in: ['awaiting_payment', 'paid', 'preparing', 'ready'] },
+      },
+      {
+        $set: { status: 'cancelled', cancelledAt: at, cancelReason: reason },
+        $push: { timeline: { status: 'cancelled', at } },
+      },
+    );
+  }
+
+  async addRefund(ctx: StoreContext, id: string, amountCents: number, statuses: OrderStatus[]) {
+    return this.transition(
+      {
+        ...this.scope(ctx, id),
+        status: { $in: statuses },
+        // refundedCents + valor ≤ total, comparado DENTRO do documento: dois reembolsos em
+        // paralelo nunca passam o total, porque cada um vê o valor do outro já somado.
+        $expr: {
+          $lte: [{ $add: [{ $ifNull: ['$refundedCents', 0] }, amountCents] }, '$totalCents'],
+        },
+      },
+      { $inc: { refundedCents: amountCents } },
+    );
+  }
+
   async expireOneDue(now: Date) {
     // Servido pelo índice parcial { status, expiresAt } (só os por pagar entram nele).
     return this.transition(
@@ -271,11 +329,12 @@ export class MongoOrderRepository implements OrderRepository {
     );
   }
 
-  async listForStation(ctx: StoreContext, stationTypeId: string) {
+  async listForStation(ctx: StoreContext, stationTypeId: string, paidSince: Date) {
     const docs = await OrderModel.find({
       storeId: ctx.storeId,
       organizationId: ctx.organizationId,
       status: { $in: ['paid', 'preparing'] },
+      paidAt: { $gte: paidSince },
       'tickets.stationTypeId': stationTypeId,
     })
       .sort({ paidAt: 1 })

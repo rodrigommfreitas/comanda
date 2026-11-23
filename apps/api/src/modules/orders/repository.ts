@@ -1,4 +1,5 @@
 import type { Order, OrderStatus, Ticket } from '@comanda/contract';
+import type { CursorPosition } from '../../platform/cursor.ts';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
 
 /** O pedido com o que só o servidor vê (nunca sai pela API). */
@@ -10,7 +11,16 @@ export interface OrderRecord extends Order {
 
 export type NewOrder = Omit<
   OrderRecord,
-  'id' | 'organizationId' | 'storeId' | 'createdAt' | 'paidAt' | 'readyAt' | 'tickets'
+  | 'id'
+  | 'organizationId'
+  | 'storeId'
+  | 'createdAt'
+  | 'paidAt'
+  | 'readyAt'
+  | 'tickets'
+  | 'refundedCents'
+  | 'cancelledAt'
+  | 'cancelReason'
 > & {
   businessDate: string;
   idempotencyKey: string;
@@ -69,10 +79,40 @@ export interface OrderRepository {
   markReady(ctx: StoreContext, id: string, at: Date): Promise<OrderRecord | null>;
   markCollected(ctx: StoreContext, id: string, at: Date): Promise<OrderRecord | null>;
 
-  /** Pedidos da loja nestes estados, pelo mais antigo pago primeiro. */
-  listByStatus(ctx: StoreContext, statuses: OrderStatus[]): Promise<OrderRecord[]>;
-  /** Os pedidos em curso com um ticket desta posição. */
-  listForStation(ctx: StoreContext, stationTypeId: string): Promise<OrderRecord[]>;
+  /**
+   * Pedidos da loja nestes estados, pagos desde `paidSince`, pelo mais antigo pago
+   * primeiro. O limite no tempo tira das filas os pedidos esquecidos de outros dias.
+   */
+  listByStatus(ctx: StoreContext, statuses: OrderStatus[], paidSince: Date): Promise<OrderRecord[]>;
+  /** Os pedidos em curso com um ticket desta posição, pagos desde `paidSince`. */
+  listForStation(ctx: StoreContext, stationTypeId: string, paidSince: Date): Promise<OrderRecord[]>;
+  /**
+   * A lista da loja, do mais recente para o mais antigo, por cursor. Devolve até
+   * `limit + 1`, para se saber se há página seguinte.
+   */
+  page(
+    ctx: StoreContext,
+    filter: { status?: OrderStatus | undefined },
+    after: CursorPosition | null,
+    limit: number,
+  ): Promise<OrderRecord[]>;
+
+  /**
+   * Anula, só a partir destes estados (o de origem no filtro). Devolve o pedido DEPOIS:
+   * é por ele (`paidAt`) que se sabe se havia dinheiro a devolver, e não por uma leitura
+   * anterior, que podia já estar desatualizada.
+   */
+  cancel(ctx: StoreContext, id: string, at: Date, reason: string): Promise<OrderRecord | null>;
+  /**
+   * Soma um reembolso, só se o pedido estiver num destes estados E o total devolvido não
+   * passar o total do pedido (as duas condições no filtro: atómico, mesmo em paralelo).
+   */
+  addRefund(
+    ctx: StoreContext,
+    id: string,
+    amountCents: number,
+    statuses: OrderStatus[],
+  ): Promise<OrderRecord | null>;
   /** A fila "a aguardar pagamento" da caixa: os da caixa e os do quiosque com "pagar na caixa". */
   listAwaitingAtCounter(ctx: StoreContext): Promise<OrderRecord[]>;
 

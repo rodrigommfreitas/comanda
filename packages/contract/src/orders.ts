@@ -132,6 +132,10 @@ export const Order = Type.Object({
   expiresAt: Type.String({ format: 'date-time' }),
   paidAt: Type.Optional(Type.String({ format: 'date-time' })),
   readyAt: Type.Optional(Type.String({ format: 'date-time' })),
+  /** Quanto já foi devolvido ao cliente (reembolsos parciais, ou o total ao anular). */
+  refundedCents: Cents,
+  cancelledAt: Type.Optional(Type.String({ format: 'date-time' })),
+  cancelReason: Type.Optional(Type.String()),
   /** Um por posição com itens "por pedido". Vazio antes de pago. */
   tickets: Type.Array(Ticket),
   timeline: Type.Array(
@@ -168,11 +172,20 @@ export const TicketTransition = Type.Object(
 );
 export type TicketTransition = Type.Static<typeof TicketTransition>;
 
-/** A montagem marca pronto; o balcão entrega. */
-export const OrderTransition = Type.Object(
-  { action: Type.Union([Type.Literal('ready'), Type.Literal('collect')]) },
-  { additionalProperties: false },
-);
+/** O motivo de anular ou reembolsar: obrigatório, fica na auditoria. */
+export const Reason = Type.String({ minLength: 3, maxLength: 200 });
+
+/**
+ * A montagem marca pronto; o balcão entrega; o gerente anula (com motivo). Anular um
+ * pedido já pago devolve ao cliente o que ainda não tinha sido devolvido.
+ */
+export const OrderTransition = Type.Union([
+  Type.Object(
+    { action: Type.Union([Type.Literal('ready'), Type.Literal('collect')]) },
+    { additionalProperties: false },
+  ),
+  Type.Object({ action: Type.Literal('cancel'), reason: Reason }, { additionalProperties: false }),
+]);
 export type OrderTransition = Type.Static<typeof OrderTransition>;
 
 export const StationQuery = Type.Object({ station: Uuid }, { additionalProperties: false });
@@ -218,3 +231,29 @@ export const PosView = Type.Object({
   ready: Type.Array(Order),
 });
 export type PosView = Type.Static<typeof PosView>;
+
+// ------------------------------------------------------------------ gerente
+
+/** Um reembolso parcial (ex.: faltou um item). O total devolvido nunca passa o total. */
+export const CreateRefund = Type.Object(
+  { amountCents: Type.Integer({ minimum: 1 }), reason: Reason },
+  { additionalProperties: false },
+);
+export type CreateRefund = Type.Static<typeof CreateRefund>;
+
+/** A lista de pedidos da loja, do mais recente para o mais antigo, por cursor. */
+export const OrderListQuery = Type.Object(
+  {
+    status: Type.Optional(OrderStatus),
+    cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+    limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+  },
+  { additionalProperties: false },
+);
+export type OrderListQuery = Type.Static<typeof OrderListQuery>;
+
+export const OrderPage = Type.Object({
+  items: Type.Array(Order),
+  nextCursor: Type.Optional(Type.String()),
+});
+export type OrderPage = Type.Static<typeof OrderPage>;

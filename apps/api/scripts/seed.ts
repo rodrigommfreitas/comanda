@@ -1,9 +1,13 @@
 import type { Allergen, ProductionMode } from '@comanda/contract';
 import { createModules } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
+import { systemAuditContext } from '../src/platform/audit.ts';
 import { connectMongo, disconnectMongo } from '../src/platform/db/mongo.ts';
 import { HttpError } from '../src/platform/errors.ts';
 import { MemoryEventBus } from '../src/platform/eventbus/index.ts';
+
+/** O seed não é um pedido HTTP: na auditoria, as suas ações aparecem como do sistema. */
+const seedAudit = systemAuditContext('seed', `seed-${new Date().toISOString()}`);
 
 /**
  * Dados de demonstração: uma organização com duas lojas e uma pessoa por papel.
@@ -293,21 +297,31 @@ if ((await catalog.service.listProducts(orgCtx)).length === 0) {
     // As opções voltam pela mesma ordem: casam-se com os preços da definição.
     const demoOptions = (item.groups ?? []).flatMap((g) => g.options);
     const createdOptions = product.optionGroups.flatMap((g) => g.options);
-    await catalog.service.setProductPrices(orgCtx, product.id, {
-      prices: pricesFor(item.cents),
-      options: createdOptions.map((o, j) => ({
-        optionId: o.id,
-        prices: pricesFor(demoOptions[j]?.cents ?? 0),
-      })),
-    });
+    await catalog.service.setProductPrices(
+      orgCtx,
+      product.id,
+      {
+        prices: pricesFor(item.cents),
+        options: createdOptions.map((o, j) => ({
+          optionId: o.id,
+          prices: pricesFor(demoOptions[j]?.cents ?? 0),
+        })),
+      },
+      seedAudit,
+    );
   }
 
-  await catalog.service.assignPriceList({ organizationId: orgId, storeId: centro }, centroList.id);
+  await catalog.service.assignPriceList(
+    { organizationId: orgId, storeId: centro },
+    centroList.id,
+    seedAudit,
+  );
   await catalog.service.assignPriceList(
     { organizationId: orgId, storeId: aeroporto },
     aeroportoList.id,
+    seedAudit,
   );
-  await catalog.service.publish(orgCtx, ids.owner);
+  await catalog.service.publish(orgCtx, ids.owner, seedAudit);
   console.log('Menu de demonstração criado e publicado.');
 }
 

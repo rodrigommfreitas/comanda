@@ -103,6 +103,11 @@ export function createIdentityService(
       if (token) await sessions.deleteByTokenHash(hashToken(token));
     },
 
+    /** Para a auditoria: o nome de cada pessoa (só nomes, nunca emails). */
+    async userNames(ids: string[]): Promise<Map<string, string>> {
+      return users.namesByIds(ids);
+    },
+
     /** A porta da sessão de pessoa: cookie → hash → sessão ativa → Principal. */
     async principalFromToken(token: string | undefined): Promise<Principal | null> {
       if (!token) return null;

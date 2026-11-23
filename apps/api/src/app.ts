@@ -6,6 +6,7 @@ import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { allowedOrigins, type AppConfig } from './config.ts';
+import { createAuditModule } from './modules/audit/index.ts';
 import { createAvailabilityModule } from './modules/availability/index.ts';
 import { createCatalogModule } from './modules/catalog/index.ts';
 import { createDevicesModule } from './modules/devices/index.ts';
@@ -28,6 +29,8 @@ export function createModules(deps: {
 }) {
   const tenancy = createTenancyModule();
   const identity = createIdentityModule({ memberships: tenancy.service });
+  // A auditoria vem primeiro: os módulos com ações sensíveis recebem `audit.service.record`.
+  const audit = createAuditModule({ userNames: (ids) => identity.service.userNames(ids) });
   // `availability` e `catalog` precisam um do outro (o menu mostra o que está esgotado;
   // só se esgota o que está no menu): ligam-se por funções, chamadas só mais tarde.
   const availability = createAvailabilityModule({
@@ -39,10 +42,12 @@ export function createModules(deps: {
     stores: tenancy.service,
     bus: deps.bus,
     availability: (ctx) => availability.service.snapshot(ctx),
+    audit: audit.service.record,
   });
   const devices = createDevicesModule({
     bus: deps.bus,
     stationIds: async (ctx) => (await catalog.service.listStationTypes(ctx)).map((s) => s.id),
+    audit: audit.service.record,
   });
   const orders = createOrdersModule({
     pricedMenu: (storeId) => catalog.service.pricedMenu(storeId),
@@ -52,6 +57,7 @@ export function createModules(deps: {
   const payments = createPaymentsModule({
     orders: orders.service,
     fakePaymentSecret: deps.config.FAKE_PAYMENT_SECRET,
+    audit: audit.service.record,
     log: deps.log ?? ((message, data) => console.warn(message, data)),
   });
   const realtime = createRealtimeModule({
@@ -61,7 +67,17 @@ export function createModules(deps: {
     devices: devices.service,
     storeExists: async (storeId) => (await tenancy.service.findPublicStoreById(storeId)) !== null,
   });
-  return { tenancy, identity, catalog, availability, devices, orders, payments, realtime };
+  return {
+    tenancy,
+    identity,
+    audit,
+    catalog,
+    availability,
+    devices,
+    orders,
+    payments,
+    realtime,
+  };
 }
 export type Modules = ReturnType<typeof createModules>;
 
@@ -163,12 +179,19 @@ export async function buildApp(deps: AppDeps) {
   await app.register(modules.catalog.routes(modules.catalog.service, guards), { prefix: '/api' });
   const secureCookies = config.NODE_ENV === 'production';
   await app.register(
-    modules.orders.routes({ service: modules.orders.service, guards, secureCookies }),
+    modules.orders.routes({
+      service: modules.orders.service,
+      guards,
+      secureCookies,
+      cancel: (orderId, principal, who, reason) =>
+        modules.payments.service.cancel(orderId, principal, who, reason),
+    }),
     {
       prefix: '/api',
     },
   );
   await app.register(modules.payments.routes(modules.payments.service, guards), { prefix: '/api' });
+  await app.register(modules.audit.routes(modules.audit.service, guards), { prefix: '/api' });
   await app.register(modules.availability.routes(modules.availability.service, guards), {
     prefix: '/api',
   });

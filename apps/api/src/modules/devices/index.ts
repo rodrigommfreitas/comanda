@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify';
+import type { AuditRecorder } from '../../platform/audit.ts';
 import type { EventBus } from '../../platform/eventbus/index.ts';
 import type { Door } from '../../platform/identity/index.ts';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
@@ -10,6 +11,7 @@ import { createDevicesService } from './service.ts';
 export function createDevicesModule(deps: {
   bus: EventBus;
   stationIds(ctx: StoreContext): Promise<string[]>;
+  audit: AuditRecorder;
 }) {
   const service = createDevicesService({ devices: new MongoDeviceRepository(), ...deps });
   const deviceDoor: Door = (request: FastifyRequest) =>

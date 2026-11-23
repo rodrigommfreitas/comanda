@@ -30,6 +30,7 @@ import {
   UpdateCategory,
 } from '@comanda/contract';
 import { notFound } from '../../platform/errors.ts';
+import { auditContextOf } from '../../platform/audit.ts';
 import { accessOf, userIdOf, type Guards } from '../../platform/identity/index.ts';
 import type { CatalogService } from './service.ts';
 
@@ -258,6 +259,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
         return service.assignPriceList(
           { organizationId: ctx.organizationId, storeId: request.params.sid },
           request.body.priceListId,
+          auditContextOf(request),
         );
       },
     );
@@ -358,7 +360,12 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
         },
       },
       async (request) =>
-        service.setProductPrices(tenant(request), request.params.pid, request.body),
+        service.setProductPrices(
+          tenant(request),
+          request.params.pid,
+          request.body,
+          auditContextOf(request),
+        ),
     );
 
     // ------------------------------------------------------------ versões do menu
@@ -391,7 +398,9 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
         },
       },
       async (request, reply) =>
-        reply.code(201).send(await service.publish(tenant(request), userIdOf(request))),
+        reply
+          .code(201)
+          .send(await service.publish(tenant(request), userIdOf(request), auditContextOf(request))),
     );
 
     // ------------------------------------------------------------ menu público

@@ -6,6 +6,7 @@ import type {
   PairingApprovedEvent,
   PairingStarted,
 } from '@comanda/contract';
+import type { AuditContext, AuditRecorder } from '../../platform/audit.ts';
 import { inTransaction } from '../../platform/db/mongo.ts';
 import { conflict, gone, notFound, unprocessable } from '../../platform/errors.ts';
 import type { EventBus } from '../../platform/eventbus/index.ts';
@@ -29,6 +30,8 @@ export interface DevicesDeps {
   /** As posições da organização (módulo `catalog`), para validar um KDS de posição. */
   stationIds(ctx: StoreContext): Promise<string[]>;
   bus: EventBus;
+  /** Emparelhar e revogar ecrãs ficam na auditoria. */
+  audit: AuditRecorder;
   now?: () => Date;
 }
 
@@ -77,7 +80,7 @@ export function createDevicesService(deps: DevicesDeps) {
     },
 
     /** O gerente aprova o código que vê no ecrã, e diz o que o ecrã vai ser. */
-    async approve(ctx: StoreContext, input: ApprovePairing): Promise<Device> {
+    async approve(ctx: StoreContext, input: ApprovePairing, who: AuditContext): Promise<Device> {
       const stations = input.stationTypeIds ?? [];
       if (input.kind === 'kds_station') {
         const known = new Set(await deps.stationIds(ctx));
@@ -110,6 +113,11 @@ export function createDevicesService(deps: DevicesDeps) {
         if (!(await devices.approvePairing(pairing.id, ctx, created.id))) {
           throw conflict('Este código acabou de ser aprovado noutro lado');
         }
+        await deps.audit(ctx, who, {
+          action: 'device.approve',
+          target: { type: 'device', id: created.id, label: created.name },
+          after: { kind: created.kind, stationTypeIds: created.stationTypeIds },
+        });
         return created;
       });
 
@@ -187,8 +195,15 @@ export function createDevicesService(deps: DevicesDeps) {
     },
 
     /** Revogar: a credencial deixa de valer, e as ligações abertas fecham-se já. */
-    async revoke(ctx: StoreContext, deviceId: string): Promise<void> {
-      if (!(await devices.revoke(ctx, deviceId, now()))) throw notFound();
+    async revoke(ctx: StoreContext, deviceId: string, who: AuditContext): Promise<void> {
+      await inTransaction(async () => {
+        const revoked = await devices.revoke(ctx, deviceId, now());
+        if (!revoked) throw notFound();
+        await deps.audit(ctx, who, {
+          action: 'device.revoke',
+          target: { type: 'device', id: deviceId, label: revoked.name },
+        });
+      });
       await bus.publish(PRINCIPALS_CHANNEL, principalRevoked(`device:${deviceId}`));
     },
   };
