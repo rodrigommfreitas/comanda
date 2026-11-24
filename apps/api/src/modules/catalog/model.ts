@@ -64,6 +64,7 @@ const productSchema = new Schema(
       enum: ['made_to_order', 'ready_stock', 'no_kitchen'],
     },
     stationTypeId: { type: String },
+    imageId: { type: String },
     prices: { type: [priceSchema], default: [] },
     optionGroups: { type: [optionGroupSchema], default: [] },
     archived: { type: Boolean, required: true, default: false },

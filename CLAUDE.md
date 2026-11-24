@@ -10,12 +10,12 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 > Mantém esta lista atualizada. Os que ainda não existem estão marcados com *(por fazer)*.
 
 - `corepack enable && pnpm install`: instala o monorepo (pnpm fixado em `packageManager`)
-- `pnpm infra:up` / `pnpm infra:down`: sobe/desce MongoDB (replica set), Redis e Caddy em Docker (MinIO *(por fazer)*)
+- `pnpm infra:up` / `pnpm infra:down`: sobe/desce MongoDB (replica set), Redis, o armazenamento S3 (versitygw) e Caddy em Docker
 - `pnpm dev`: API (:3001), worker e web (:3000) com recarregamento automático (o worker sozinho: `pnpm --filter @comanda/api dev:worker`)
 - `pnpm check`: ESLint + Prettier + `tsc` em todos os pacotes (tem de passar antes de cada commit)
 - `pnpm test`: Vitest; a API usa inject contra MongoDB 9 em memória (replica set)
 - `pnpm test:e2e`: Playwright contra o Caddy (`pnpm infra:up` antes); depois, contra o Compose completo
-- `pnpm seed`: organização de demonstração com uma conta por papel (palavra-passe `comanda-demo`)
+- `pnpm seed`: organização de demonstração com uma conta por papel, incluindo `menu@demo.comanda` (gestora de menu); palavra-passe `comanda-demo`
 - `pnpm openapi`: regenera `apps/api/openapi.json` (a CI falha se estiver desatualizado)
 - `docker compose --profile full up`: tudo em contentores *(por fazer: faltam os Dockerfiles)*
 
@@ -55,7 +55,7 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 - **Substituições de texto em ficheiros formatados:** confirmar sempre que o texto original existe (o Prettier parte as linhas). Uma substituição que falha em silêncio deixa o código a meio.
 - **O e2e corre `pnpm seed` no `globalSetup`:** os testes do menu usam a organização `demo`.
 - **Formulários:** a dica de um campo fica fora do `<label>`, ligada com `aria-describedby`, porque dentro do label entra no nome acessível (o Playwright e o axe apanharam isto).
-- **EventBus em Redis** (`REDIS_URL`): a API e o worker publicam no mesmo bus, e um aviso do worker chega às ligações SSE abertas na API. Sem `REDIS_URL`, o bus fica em memória (testes). São precisas duas ligações ao Redis: uma em modo de subscrição não publica. O teste do `RedisEventBus` só corre com `REDIS_URL` (na CI há um serviço Redis).
+- **EventBus em Redis** (`REDIS_URL`): a API e o worker publicam no mesmo bus, e um aviso do worker chega às ligações SSE abertas na API. Sem `REDIS_URL`, o bus fica em memória (testes). São precisas duas ligações ao Redis: uma em modo de subscrição não publica. **Só se faz SUBSCRIBE com a ligação `ready`, e repetem-se todos os canais em cada `ready`** (`autoResubscribe: false`): um SUBSCRIBE durante o `connect` fazia falhar a verificação do ioredis, que religava sem repor as subscrições, e o `principals` ficava perdido em silêncio. O teste do `RedisEventBus` só corre com `REDIS_URL` (na CI há um serviço Redis).
 - **O canal do pedido vem de quem pede:** um quiosque emparelhado → `kiosk`; uma pessoa → `online`; a caixa tem a sua rota (`POST /stores/:sid/pos/orders`, `order:create` E `requireUser`, porque o quiosque também tem `order:create`). O `customer` é obrigatório só no online; `payAtCounter` só no quiosque (400 nos outros).
 - **Prazos para pagar:** `PAYMENT_WINDOW_MS` (online 15 min, quiosque e caixa 10 min). O worker expira com `expireOneDue` (`findOneAndUpdate` com o estado de origem no filtro), SEM lock: duas cópias nunca expiram o mesmo pedido, e só quem ganha publica. É uma exceção documentada ao contexto de inquilino (tarefa do sistema).
 - **Pagamento na caixa:** `POST /orders/:id/counter-payments` (rota separada da do fornecedor: outra autorização e outra resposta). Usa o MESMO `markPaid` do webhook, numa transação com o registo em `counterpayments` (índice único em `orderId`, `recordedBy`). A guarda da rota é `requireAuth` e a permissão verifica-se na loja do pedido, para um ecrã de outra loja ter 404 e não 403.
@@ -81,6 +81,12 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 - **Chaves das ligações SSE:** `user:<id>` e `session:<id>` (pessoa) ou `device:<id>` (`principalKeys`). Terminar uma sessão (gestão de sessões, logout, login por cima, aceitar um convite) fecha as ligações dessa sessão.
 - **`?next=` no login e no registo:** só caminhos internos (`safeNext`: começa por `/`, nunca `//`), contra o open redirect.
 - **E2E com contas partilhadas:** um teste que termina sessões ou muda papéis usa uma pessoa NOVA (registada no teste), senão desliga os outros testes que correm em paralelo com as contas de demonstração. Os nomes criados no teste levam um sufixo único.
+- **Fotos dos produtos:** `ObjectStorage` (`platform/storage`): `S3ObjectStorage` com o SDK do S3 se houver `S3_ENDPOINT`, senão `MemoryObjectStorage` (testes). Em desenvolvimento é o **versitygw** do Compose (o MinIO saiu do Docker Hub). `ensureReady()` cria o bucket no arranque da API.
+- **Envio da foto em bruto, e não multipart:** `PUT /orgs/:oid/products/:pid/image` com `Content-Type: image/jpeg|png|webp` (um só ficheiro, sem outros campos). O parser em bruto e o `bodyLimit` de 5 MB ficam num plugin encapsulado, tipado como `FastifyPluginAsyncTypebox` (um `async (x) => …` solto perde os tipos dos params). Sem `body` no esquema (o validador recusaria o Buffer): o `transform` do swagger acrescenta-o só à documentação.
+- **O formato decide-se pelo conteúdo** (`sharp().metadata()`), nunca pelo `Content-Type`: um "PNG" que não é PNG → 415. O `sharp` converte de forma síncrona no pedido (3 larguras WebP 4:3, `rotate()` pelo EXIF, sem metadados na saída, `limitInputPixels`). A alternativa do plano (fila no worker) fica registada.
+- **Uma foto nova tem um id novo** e as antigas não se apagam: as versões publicadas ainda as mostram, e o `GET /api/images/:id/:largura.webp` tem `Cache-Control: immutable` de um ano. A foto vive no rascunho (`imageId`), só chega às lojas ao publicar, e o `PUT` do produto mantém-na (não a aceita: 400). Pôr ou tirar → `product.image` na auditoria.
+- **No browser:** o editor corta a 4:3 e reduz para 1280×960 num `<canvas>` (`createImageBitmap` com `imageOrientation: 'from-image'`) antes de enviar. `ProductImage` usa `srcset` com as três larguras e um `sizes` pelo sítio onde aparece; `alt=""` porque o nome está ao lado. A caixa não mostra fotos (`image="none"`).
+- **Editor do catálogo** (`/admin/catalog?org=`, dono e gestor de menu): ordenar com botões "Subir/Descer" (`reorder` volta a numerar de 10 em 10 e grava só os que mudaram). Depois de "Criar produto", o MESMO diálogo passa a "Editar …" com a foto e os preços. Os botões repetidos levam o nome em `sr-only` ("Editar Clássico").
 - **Lint:** a regra `consistent-type-assertions: never` proíbe o `as` em `apps/api/src` (o `as const` continua permitido), e o `no-restricted-imports` impõe as fronteiras dos módulos.
 
 ## Mapa do repositório

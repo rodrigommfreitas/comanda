@@ -22,6 +22,7 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1175.0",
     "@comanda/contract": "workspace:*",
     "@fastify/cookie": "^11.1.5",
     "@fastify/rate-limit": "^11.3.0",
@@ -32,6 +33,7 @@
     "ioredis": "^5.11.1",
     "mongoose": "^9.12.3",
     "pino": "^10.4.0",
+    "sharp": "^0.35.5",
     "typebox": "^1.4.7"
   },
   "config": {

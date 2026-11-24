@@ -9,6 +9,7 @@ export const AuditAction = Type.Union([
   Type.Literal('price.update'), // preços de um produto
   Type.Literal('store.price_list'), // a tabela de preços de uma loja
   Type.Literal('menu.publish'),
+  Type.Literal('product.image'), // pôr, trocar ou tirar a foto de um produto
   Type.Literal('device.approve'),
   Type.Literal('device.revoke'),
   Type.Literal('payment.counter'), // pagamento registado na caixa

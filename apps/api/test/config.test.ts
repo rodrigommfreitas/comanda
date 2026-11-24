@@ -15,6 +15,9 @@ describe('loadConfig', () => {
       PAIRING_RATE_LIMIT_MAX: 10,
       LOGIN_RATE_LIMIT_MAX: 10,
       FAKE_PAYMENT_SECRET: 'dev-only-fake-payment-secret-change-me-in-production',
+      // Sem S3_ENDPOINT, as fotos ficam em memória.
+      S3_BUCKET: 'comanda-images',
+      S3_REGION: 'us-east-1',
     });
   });
 

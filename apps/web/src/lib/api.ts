@@ -4,6 +4,19 @@ import { Value } from 'typebox/value';
 import {
   ApiError,
   AuditPage,
+  Category,
+  CategoryList,
+  MenuVersionList,
+  MenuVersionSummary,
+  PriceList,
+  PriceListList,
+  Product,
+  ProductList,
+  StationType,
+  type CreateCategory,
+  type ProductInput,
+  type ProductPrices,
+  type UpdateCategory,
   BoardView,
   InviteCreated,
   InviteSummary,
@@ -71,16 +84,24 @@ export class ApiRequestError extends Error {
 async function request<S extends TSchema>(
   path: string,
   schema: S,
-  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+  init: {
+    method?: string;
+    body?: unknown;
+    /** Um ficheiro enviado em bruto (a foto), com o seu próprio `Content-Type`. */
+    blob?: Blob;
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<Static<S>> {
   const res = await fetch(path, {
     method: init.method ?? 'GET',
     credentials: 'same-origin',
     headers: {
       ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(init.blob ? { 'content-type': init.blob.type } : {}),
       ...init.headers,
     },
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    ...(init.blob ? { body: init.blob } : {}),
   });
   const data: unknown = res.status === 204 ? null : await res.json().catch(() => undefined);
   if (!res.ok) {
@@ -112,6 +133,7 @@ export const api = {
 
   createOrganization: (body: CreateOrganization) =>
     request('/api/orgs', Organization, { method: 'POST', body }),
+  organization: (orgId: string) => request(`/api/orgs/${orgId}`, Organization),
   listStores: (orgId: string) => request(`/api/orgs/${orgId}/stores`, StoreList),
   createStore: (orgId: string, body: CreateStore) =>
     request(`/api/orgs/${orgId}/stores`, Store, { method: 'POST', body }),
@@ -205,6 +227,54 @@ export const api = {
   devices: (storeId: string) => request(`/api/stores/${storeId}/devices`, DeviceList),
   revokeDevice: (storeId: string, deviceId: string) =>
     request(`/api/stores/${storeId}/devices/${deviceId}`, NoContent, { method: 'DELETE' }),
+
+  // Catálogo (backoffice): o rascunho da organização.
+  categories: (orgId: string) => request(`/api/orgs/${orgId}/categories`, CategoryList),
+  createCategory: (orgId: string, body: CreateCategory) =>
+    request(`/api/orgs/${orgId}/categories`, Category, { method: 'POST', body }),
+  updateCategory: (orgId: string, id: string, body: UpdateCategory) =>
+    request(`/api/orgs/${orgId}/categories/${id}`, Category, { method: 'PATCH', body }),
+  deleteCategory: (orgId: string, id: string) =>
+    request(`/api/orgs/${orgId}/categories/${id}`, NoContent, { method: 'DELETE' }),
+  stationTypes: (orgId: string) => request(`/api/orgs/${orgId}/station-types`, StationTypeList),
+  createStationType: (orgId: string, name: string) =>
+    request(`/api/orgs/${orgId}/station-types`, StationType, { method: 'POST', body: { name } }),
+  renameStationType: (orgId: string, id: string, name: string) =>
+    request(`/api/orgs/${orgId}/station-types/${id}`, StationType, {
+      method: 'PATCH',
+      body: { name },
+    }),
+  deleteStationType: (orgId: string, id: string) =>
+    request(`/api/orgs/${orgId}/station-types/${id}`, NoContent, { method: 'DELETE' }),
+  priceLists: (orgId: string) => request(`/api/orgs/${orgId}/price-lists`, PriceListList),
+  createPriceList: (orgId: string, name: string) =>
+    request(`/api/orgs/${orgId}/price-lists`, PriceList, { method: 'POST', body: { name } }),
+  renamePriceList: (orgId: string, id: string, name: string) =>
+    request(`/api/orgs/${orgId}/price-lists/${id}`, PriceList, {
+      method: 'PATCH',
+      body: { name },
+    }),
+  assignPriceList: (storeId: string, priceListId: string) =>
+    request(`/api/stores/${storeId}/price-list`, Store, {
+      method: 'PUT',
+      body: { priceListId },
+    }),
+  products: (orgId: string) => request(`/api/orgs/${orgId}/products`, ProductList),
+  createProduct: (orgId: string, body: ProductInput) =>
+    request(`/api/orgs/${orgId}/products`, Product, { method: 'POST', body }),
+  updateProduct: (orgId: string, id: string, body: ProductInput) =>
+    request(`/api/orgs/${orgId}/products/${id}`, Product, { method: 'PUT', body }),
+  archiveProduct: (orgId: string, id: string) =>
+    request(`/api/orgs/${orgId}/products/${id}`, NoContent, { method: 'DELETE' }),
+  setPrices: (orgId: string, id: string, body: ProductPrices) =>
+    request(`/api/orgs/${orgId}/products/${id}/prices`, Product, { method: 'PUT', body }),
+  uploadImage: (orgId: string, id: string, blob: Blob) =>
+    request(`/api/orgs/${orgId}/products/${id}/image`, Product, { method: 'PUT', blob }),
+  removeImage: (orgId: string, id: string) =>
+    request(`/api/orgs/${orgId}/products/${id}/image`, Product, { method: 'DELETE' }),
+  menuVersions: (orgId: string) => request(`/api/orgs/${orgId}/menu-versions`, MenuVersionList),
+  publishMenu: (orgId: string) =>
+    request(`/api/orgs/${orgId}/menu-versions`, MenuVersionSummary, { method: 'POST' }),
 };
 
 /** O 409 "o total mudou": devolve o novo total, ou undefined se o erro for outro. */

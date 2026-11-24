@@ -6,6 +6,7 @@ import { useCart } from '@/lib/cart';
 import { formatMoney } from '@/lib/format';
 import { allergenLabel, DICTIONARIES, type Lang } from '@/lib/i18n';
 import { cn } from '@comanda/ui/lib/utils';
+import { ProductImage } from './product-image';
 
 type MenuProduct = StoreMenu['categories'][number]['products'][number];
 
@@ -18,6 +19,8 @@ type MenuProduct = StoreMenu['categories'][number]['products'][number];
  *
  * Serve o menu online, a caixa e o quiosque: `cartKey` separa os carrinhos (a caixa e o
  * quiosque têm o seu), `lang` escolhe os textos e `touch` aumenta os alvos (≥ 64 px).
+ * `image`: a foto em miniatura à direita (online), por cima (quiosque) ou nenhuma (caixa,
+ * onde o que conta é encontrar depressa).
  */
 export function ProductCard({
   product,
@@ -26,6 +29,7 @@ export function ProductCard({
   cartKey = storeId,
   lang = 'pt',
   touch = false,
+  image = 'thumb',
 }: {
   product: MenuProduct;
   currency: string;
@@ -33,6 +37,7 @@ export function ProductCard({
   cartKey?: string;
   lang?: Lang;
   touch?: boolean;
+  image?: 'thumb' | 'top' | 'none';
 }) {
   const t = DICTIONARIES[lang];
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -102,18 +107,32 @@ export function ProductCard({
         disabled={product.soldOut}
         onClick={() => dialogRef.current?.showModal()}
         className={cn(
-          'flex w-full flex-col gap-1 rounded-lg border bg-card p-4 text-left hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-card',
+          'flex w-full gap-3 rounded-lg border bg-card p-4 text-left hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-card',
+          image === 'top' ? 'flex-col' : 'flex-row items-start',
           touch && 'min-h-24 text-lg',
         )}
       >
-        <span className="flex items-baseline justify-between gap-4">
-          <span className="font-medium">{product.name}</span>
-          <span className="whitespace-nowrap font-semibold">
-            {product.soldOut ? t.soldOut : formatMoney(product.priceCents, currency)}
+        {image === 'top' && product.imageId && (
+          <ProductImage
+            imageId={product.imageId}
+            // Duas colunas a partir de 640 px (a grelha do quiosque).
+            sizes="(min-width: 640px) 50vw, 100vw"
+            className="w-full"
+          />
+        )}
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex items-baseline justify-between gap-4">
+            <span className="font-medium">{product.name}</span>
+            <span className="whitespace-nowrap font-semibold">
+              {product.soldOut ? t.soldOut : formatMoney(product.priceCents, currency)}
+            </span>
           </span>
+          {product.description && (
+            <span className="text-sm text-muted-foreground">{product.description}</span>
+          )}
         </span>
-        {product.description && (
-          <span className="text-sm text-muted-foreground">{product.description}</span>
+        {image === 'thumb' && product.imageId && (
+          <ProductImage imageId={product.imageId} sizes="112px" className="w-28 shrink-0" />
         )}
       </button>
 
@@ -126,6 +145,13 @@ export function ProductCard({
         )}
       >
         <form method="dialog" onSubmit={onAdd} className="flex flex-col gap-4 p-6">
+          {image !== 'none' && product.imageId && (
+            <ProductImage
+              imageId={product.imageId}
+              sizes={touch ? '672px' : '512px'}
+              className="w-full"
+            />
+          )}
           <h2 id={titleId} className="text-2xl font-semibold">
             {product.name}
           </h2>

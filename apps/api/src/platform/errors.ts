@@ -38,6 +38,8 @@ export const notFound = (message = 'Recurso não encontrado') =>
   new HttpError(404, 'Not Found', message);
 export const conflict = (message: string) => new HttpError(409, 'Conflict', message);
 export const gone = (message: string) => new HttpError(410, 'Gone', message);
+export const unsupportedMediaType = (message: string) =>
+  new HttpError(415, 'Unsupported Media Type', message);
 export const badRequest = (message: string) => new HttpError(400, 'Bad Request', message);
 export const unprocessable = (message: string, details?: ErrorDetail[]) =>
   new HttpError(422, 'Unprocessable Content', message, details);

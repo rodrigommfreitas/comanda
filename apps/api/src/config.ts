@@ -31,6 +31,15 @@ const Env = Type.Object({
    */
   REDIS_URL: Type.Optional(Type.String({ minLength: 1 })),
   /**
+   * Armazenamento de objetos compatível com S3 (as fotos dos produtos). Sem `S3_ENDPOINT`,
+   * as fotos ficam em memória: serve os testes, mas perdem-se ao reiniciar.
+   */
+  S3_ENDPOINT: Type.Optional(Type.String({ minLength: 1 })),
+  S3_BUCKET: Type.String({ minLength: 3, default: 'comanda-images' }),
+  S3_REGION: Type.String({ default: 'us-east-1' }),
+  S3_ACCESS_KEY: Type.Optional(Type.String({ minLength: 1 })),
+  S3_SECRET_KEY: Type.Optional(Type.String({ minLength: 1 })),
+  /**
    * Origens de onde o browser pode fazer mutações (defesa CSRF, além do SameSite=Lax).
    * Separadas por vírgulas, sem barra final.
    */

@@ -10348,6 +10348,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "imageId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
                           "prices": {
                             "type": "array",
                             "items": {
@@ -11067,6 +11071,10 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "imageId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
                     "prices": {
                       "type": "array",
                       "items": {
@@ -11629,6 +11637,10 @@
                       ]
                     },
                     "stationTypeId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "imageId": {
                       "type": "string",
                       "format": "uuid"
                     },
@@ -12354,6 +12366,10 @@
                       ]
                     },
                     "stationTypeId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "imageId": {
                       "type": "string",
                       "format": "uuid"
                     },
@@ -13256,6 +13272,10 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "imageId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
                     "prices": {
                       "type": "array",
                       "items": {
@@ -13581,6 +13601,1439 @@
           "422": {
             "description": "Default Response",
             "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{oid}/products/{pid}/image": {
+      "put": {
+        "summary": "Põe ou troca a foto (JPEG, PNG ou WebP até 5 MB, no corpo em bruto)",
+        "tags": [
+          "catálogo"
+        ],
+        "description": "Guardada em WebP 4:3 em três larguras, sem metadados. Chega às lojas ao publicar.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "oid",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "pid",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "categoryId",
+                    "name",
+                    "sortOrder",
+                    "allergens",
+                    "productionMode",
+                    "prices",
+                    "optionGroups",
+                    "archived",
+                    "updatedAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "categoryId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "sortOrder": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100000
+                    },
+                    "allergens": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "gluten"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "crustaceans"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "eggs"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "fish"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "peanuts"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "soybeans"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "milk"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "nuts"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "celery"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "mustard"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "sesame"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "sulphites"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "lupin"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "molluscs"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "productionMode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "made_to_order"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready_stock"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no_kitchen"
+                          ]
+                        }
+                      ]
+                    },
+                    "stationTypeId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "imageId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "prices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "priceListId",
+                          "cents"
+                        ],
+                        "properties": {
+                          "priceListId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "cents": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000000
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "optionGroups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "minSelect",
+                          "maxSelect",
+                          "options"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "minSelect": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "maxSelect": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name",
+                                "prices"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "prices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "priceListId",
+                                      "cents"
+                                    ],
+                                    "properties": {
+                                      "priceListId": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "cents": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 1000000
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "archived": {
+                      "type": "boolean"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Tira a foto do rascunho (as versões publicadas mantêm a sua)",
+        "tags": [
+          "catálogo"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "oid",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "pid",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "categoryId",
+                    "name",
+                    "sortOrder",
+                    "allergens",
+                    "productionMode",
+                    "prices",
+                    "optionGroups",
+                    "archived",
+                    "updatedAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "categoryId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "sortOrder": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100000
+                    },
+                    "allergens": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "gluten"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "crustaceans"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "eggs"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "fish"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "peanuts"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "soybeans"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "milk"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "nuts"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "celery"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "mustard"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "sesame"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "sulphites"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "lupin"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "molluscs"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "productionMode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "made_to_order"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready_stock"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no_kitchen"
+                          ]
+                        }
+                      ]
+                    },
+                    "stationTypeId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "imageId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "prices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "priceListId",
+                          "cents"
+                        ],
+                        "properties": {
+                          "priceListId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "cents": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000000
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "optionGroups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "minSelect",
+                          "maxSelect",
+                          "options"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "minSelect": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "maxSelect": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name",
+                                "prices"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "prices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "priceListId",
+                                      "cents"
+                                    ],
+                                    "properties": {
+                                      "priceListId": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "cents": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 1000000
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "archived": {
+                      "type": "boolean"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/images/{imageId}/{file}": {
+      "get": {
+        "summary": "Uma largura de uma foto (WebP), com cache de um ano",
+        "tags": [
+          "menu público"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "imageId",
+            "required": true
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "320.webp"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "640.webp"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "960.webp"
+                  ]
+                }
+              ]
+            },
+            "in": "path",
+            "name": "file",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
               "application/json": {
                 "schema": {
                   "type": "object",
@@ -14463,6 +15916,10 @@
                                     ]
                                   }
                                 },
+                                "imageId": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
                                 "priceCents": {
                                   "type": "integer",
                                   "minimum": 0,
@@ -14862,6 +16319,10 @@
                                       }
                                     ]
                                   }
+                                },
+                                "imageId": {
+                                  "type": "string",
+                                  "format": "uuid"
                                 },
                                 "priceCents": {
                                   "type": "integer",
@@ -25337,6 +26798,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "product.image"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "device.approve"
                                 ]
                               },
@@ -25774,6 +27241,12 @@
                                 "type": "string",
                                 "enum": [
                                   "menu.publish"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "product.image"
                                 ]
                               },
                               {

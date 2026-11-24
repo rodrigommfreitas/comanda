@@ -2,13 +2,17 @@ import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { connectMongo, disconnectMongo, ensureIndexes, pingMongo } from './platform/db/mongo.ts';
 import { createEventBus } from './platform/eventbus/index.ts';
+import { createObjectStorage } from './platform/storage/index.ts';
 
 /** Processo da API: HTTP e SSE, sem estado, em várias instâncias (ADR 0003). */
 const config = loadConfig();
 await connectMongo(config.MONGO_URL);
 
 const bus = createEventBus(config.REDIS_URL);
-const app = await buildApp({ config, bus, probes: { mongo: pingMongo } });
+// O bucket das fotos tem de existir antes do primeiro envio.
+const storage = createObjectStorage(config);
+await storage.ensureReady();
+const app = await buildApp({ config, bus, storage, probes: { mongo: pingMongo } });
 await ensureIndexes();
 
 let closing = false;

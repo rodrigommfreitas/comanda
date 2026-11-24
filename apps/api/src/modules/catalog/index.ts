@@ -1,4 +1,5 @@
 import type { EventBus } from '../../platform/eventbus/index.ts';
+import type { ObjectStorage } from '../../platform/storage/index.ts';
 import {
   MongoCatalogRepository,
   MongoMenuVersionRepository,
@@ -14,6 +15,7 @@ import { createCatalogService, type CatalogDeps, type StoreDirectory } from './s
 export function createCatalogModule(deps: {
   stores: StoreDirectory;
   bus: EventBus;
+  storage: ObjectStorage;
   availability: CatalogDeps['availability'];
   audit: CatalogDeps['audit'];
 }) {
@@ -24,6 +26,7 @@ export function createCatalogModule(deps: {
     stores: deps.stores,
     availability: deps.availability,
     bus: deps.bus,
+    storage: deps.storage,
     audit: deps.audit,
   });
   return { service, routes: catalogRoutes };

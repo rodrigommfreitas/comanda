@@ -180,6 +180,11 @@ function OrganizationCard({ org }: { org: OrgMembership }) {
           ))}
         </ul>
       )}
+      {(org.role === 'org_owner' || org.role === 'menu_manager') && (
+        <Link href={`/admin/catalog?org=${org.id}`} className="text-sm text-primary underline">
+          Catálogo de {org.name}
+        </Link>
+      )}
       {org.role === 'org_owner' && (
         <span className="flex gap-3 text-sm">
           <Link href={`/admin/team?org=${org.id}`} className="text-primary underline">

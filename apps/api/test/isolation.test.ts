@@ -95,6 +95,15 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
     url: `/api/orgs/${v.orgId}/products/${v.catalog.productId}/prices`,
     payload: { prices: [{ priceListId: v.catalog.priceListId, cents: 1 }], options: [] },
   }),
+  // O intruso tem 404 antes de o corpo ser lido como imagem (os bytes não interessam).
+  'PUT /api/orgs/:oid/products/:pid/image': (v) => ({
+    url: `/api/orgs/${v.orgId}/products/${v.catalog.productId}/image`,
+    payload: Buffer.from('não é uma imagem'),
+    headers: { 'content-type': 'image/png' },
+  }),
+  'DELETE /api/orgs/:oid/products/:pid/image': (v) => ({
+    url: `/api/orgs/${v.orgId}/products/${v.catalog.productId}/image`,
+  }),
   'GET /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
   'POST /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
 
@@ -189,6 +198,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'POST /api/auth/logout': 'sessão da própria pessoa',
   'GET /api/auth/me': 'só os papéis de quem pede',
   'POST /api/orgs': 'cria um inquilino novo',
+  'GET /api/images/:imageId/:file':
+    'público: as fotos do menu publicado; o id é aleatório e não diz de que organização é',
   'GET /api/menus/:orgSlug/:storeSlug':
     'público: o inquilino vem do endereço, e só sai o menu publicado',
   'POST /api/stores/:sid/orders':

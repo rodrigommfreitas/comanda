@@ -33,10 +33,21 @@ jobs:
       - name: Lint, formatação e tipos
         run: pnpm check
 
+      # O S3ObjectStorage testa-se contra o mesmo serviço do Compose. Não é um `services:`
+      # porque estes não aceitam o comando de arranque (`posix /data`).
+      - name: Armazenamento S3 (versitygw)
+        run: >-
+          docker run -d -p 7070:7070
+          -e ROOT_ACCESS_KEY=comanda-ci -e ROOT_SECRET_KEY=comanda-ci-secret
+          versity/versitygw:v1.11.0 --port :7070 posix /tmp
+
       - name: Testes (unidade e API com inject)
         run: pnpm test
         env:
           REDIS_URL: redis://localhost:6379
+          S3_ENDPOINT: http://localhost:7070
+          S3_ACCESS_KEY: comanda-ci
+          S3_SECRET_KEY: comanda-ci-secret
 
       - name: openapi.json atualizado
         run: |

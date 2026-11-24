@@ -13,9 +13,11 @@ import type {
   StoreMenu,
   UpdateCategory,
 } from '@comanda/contract';
+import { IMAGE_WIDTHS, type ImageWidth } from '@comanda/contract';
+import type { ObjectStorage, StoredObject } from '../../platform/storage/index.ts';
 import type { AuditContext, AuditRecorder } from '../../platform/audit.ts';
 import { inTransaction } from '../../platform/db/mongo.ts';
-import { conflict, notFound, unprocessable } from '../../platform/errors.ts';
+import { conflict, notFound, unprocessable, unsupportedMediaType } from '../../platform/errors.ts';
 import type { EventBus } from '../../platform/eventbus/index.ts';
 import type { StoreContext, TenantContext } from '../../platform/tenancy-context.ts';
 import type {
@@ -26,6 +28,7 @@ import type {
   ProductData,
   ProductRepository,
 } from './repository.ts';
+import { imageKey, toWebpVariants, UnsupportedImageError } from './images.ts';
 
 /** O que o `catalog` precisa do `tenancy`, sem conhecer a sua coleção. */
 export interface StoreDirectory {
@@ -80,6 +83,8 @@ export interface CatalogDeps {
   /** O que está esgotado em cada loja (módulo `availability`), e a versão para o ETag. */
   availability(ctx: StoreContext): Promise<{ soldOut: ReadonlySet<string>; version: number }>;
   bus: EventBus;
+  /** Onde ficam as fotos (S3 ou memória). */
+  storage: ObjectStorage;
   /** Preços e versões do menu são ações sensíveis: ficam na auditoria (módulo `audit`). */
   audit: AuditRecorder;
   now?: () => Date;
@@ -187,6 +192,7 @@ export function createCatalogService(deps: CatalogDeps) {
     input: ProductInput,
     optionGroups: OptionGroup[],
     prices: PriceEntry[],
+    imageId: string | undefined,
   ): ProductData {
     return {
       categoryId: input.categoryId,
@@ -196,6 +202,7 @@ export function createCatalogService(deps: CatalogDeps) {
       allergens: input.allergens,
       productionMode: input.productionMode,
       stationTypeId: input.stationTypeId,
+      imageId,
       prices,
       optionGroups,
     };
@@ -267,6 +274,7 @@ export function createCatalogService(deps: CatalogDeps) {
               name: product.name,
               ...(product.description ? { description: product.description } : {}),
               allergens: product.allergens,
+              ...(product.imageId ? { imageId: product.imageId } : {}),
               priceCents,
               soldOut: soldOut.has(product.id),
               optionGroups: product.optionGroups.map((group) => ({
@@ -405,7 +413,7 @@ export function createCatalogService(deps: CatalogDeps) {
       const problems = validateProduct(input, await catalogs.get(ctx));
       const groups = mergeGroups(input.optionGroups, [], problems);
       if (problems.length > 0) throw unprocessable('Produto inválido', problems);
-      return products.create(ctx, productData(input, groups, []));
+      return products.create(ctx, productData(input, groups, [], undefined));
     },
 
     async replaceProduct(ctx: TenantContext, id: string, input: ProductInput) {
@@ -413,7 +421,11 @@ export function createCatalogService(deps: CatalogDeps) {
       const problems = validateProduct(input, await catalogs.get(ctx));
       const groups = mergeGroups(input.optionGroups, current.optionGroups, problems);
       if (problems.length > 0) throw unprocessable('Produto inválido', problems);
-      const updated = await products.replace(ctx, id, productData(input, groups, current.prices));
+      const updated = await products.replace(
+        ctx,
+        id,
+        productData(input, groups, current.prices, current.imageId),
+      );
       if (!updated) throw notFound();
       return updated;
     },
@@ -485,6 +497,49 @@ export function createCatalogService(deps: CatalogDeps) {
         return replaced;
       });
       return updated;
+    },
+
+    // ---------------------------------------------------------------- fotos
+
+    /**
+     * Põe (ou troca) a foto de um produto do rascunho. Primeiro guarda as três larguras
+     * com um id NOVO; depois aponta o produto para ele, com a auditoria, numa transação.
+     * A foto antiga NÃO se apaga: as versões já publicadas do menu ainda a mostram. Se a
+     * transação falhar, ficam objetos órfãos no armazenamento (inofensivos: ninguém os
+     * aponta), que uma limpeza periódica pode apagar.
+     */
+    async setProductImage(
+      ctx: TenantContext,
+      id: string,
+      upload: Buffer,
+      who: AuditContext,
+    ): Promise<Product> {
+      const current = await requireProduct(ctx, id);
+      let variants: Map<ImageWidth, Buffer>;
+      try {
+        variants = await toWebpVariants(upload);
+      } catch (error) {
+        if (error instanceof UnsupportedImageError) throw unsupportedMediaType(error.message);
+        throw error;
+      }
+      const imageId = randomUUID();
+      for (const [width, body] of variants) {
+        await deps.storage.put(imageKey(imageId, width), body, 'image/webp');
+      }
+      return changeImage(ctx, current, imageId, who);
+    },
+
+    /** Tira a foto do rascunho (as versões publicadas continuam com a sua). */
+    async removeProductImage(ctx: TenantContext, id: string, who: AuditContext) {
+      const current = await requireProduct(ctx, id);
+      if (!current.imageId) return current;
+      return changeImage(ctx, current, undefined, who);
+    },
+
+    /** Uma largura de uma foto, para servir. null se não existe. */
+    async image(imageId: string, width: ImageWidth): Promise<StoredObject | null> {
+      if (!IMAGE_WIDTHS.includes(width)) return null;
+      return deps.storage.get(imageKey(imageId, width));
     },
 
     // ---------------------------------------------------------------- versões do menu
@@ -623,6 +678,27 @@ export function createCatalogService(deps: CatalogDeps) {
       return menuOf(await stores.findPublicStoreById(storeId));
     },
   };
+
+  /** Aponta o produto para outra foto (ou nenhuma), com a auditoria, numa transação. */
+  async function changeImage(
+    ctx: TenantContext,
+    current: Product,
+    imageId: string | undefined,
+    who: AuditContext,
+  ): Promise<Product> {
+    const { id, archived: _a, updatedAt: _u, ...data } = current;
+    return inTransaction(async () => {
+      const updated = await products.replace(ctx, id, { ...data, imageId });
+      if (!updated) throw notFound();
+      await deps.audit(ctx, who, {
+        action: 'product.image',
+        target: { type: 'product', id, label: current.name },
+        before: { imageId: current.imageId ?? null },
+        after: { imageId: imageId ?? null },
+      });
+      return updated;
+    });
+  }
 
   /**
    * O menu público de uma loja já encontrada (pelo endereço ou pelo id): a versão ativa,

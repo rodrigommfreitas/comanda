@@ -36,6 +36,27 @@ services:
       timeout: 3s
       retries: 10
 
+  # Armazenamento de objetos compatível com S3, para as fotos dos produtos (plano, §11).
+  # O plano dizia MinIO, mas a imagem saiu do Docker Hub: o versitygw é um gateway S3
+  # sobre um diretório (cada bucket é uma pasta). A API usa o SDK do S3, por isso
+  # trocar por S3, R2 ou outro serviço é só mudar as variáveis S3_*.
+  storage:
+    image: versity/versitygw:v1.11.0
+    command: ['--port', ':7070', 'posix', '/data']
+    environment:
+      ROOT_ACCESS_KEY: comanda-dev
+      ROOT_SECRET_KEY: comanda-dev-secret-change-me
+    ports:
+      - '7070:7070'
+    volumes:
+      - storage-data:/data
+    healthcheck:
+      # Sem credenciais, o S3 responde 403: o que interessa é que responda.
+      test: ['CMD-SHELL', 'nc -z localhost 7070']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   caddy:
     image: caddy:2.11.9-alpine
     ports:
@@ -50,4 +71,5 @@ services:
 
 volumes:
   mongo-data:
+  storage-data:
   caddy-data:

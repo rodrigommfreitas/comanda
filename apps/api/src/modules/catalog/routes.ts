@@ -7,6 +7,10 @@ import {
   CategoryList,
   CategoryParams,
   CreateCategory,
+  IMAGE_UPLOAD_MAX_BYTES,
+  IMAGE_UPLOAD_TYPES,
+  IMAGE_WIDTHS,
+  ImageParams,
   MenuParams,
   MenuVersionList,
   MenuVersionSummary,
@@ -29,13 +33,17 @@ import {
   StoreParams,
   UpdateCategory,
 } from '@comanda/contract';
-import { notFound } from '../../platform/errors.ts';
+import { notFound, unsupportedMediaType } from '../../platform/errors.ts';
 import { auditContextOf } from '../../platform/audit.ts';
 import { accessOf, userIdOf, type Guards } from '../../platform/identity/index.ts';
 import type { CatalogService } from './service.ts';
 
 const security = [{ sessionCookie: [] }];
 const NoContent = Type.Null();
+/** Uma resposta que não é JSON (os bytes da imagem): o Fastify não serializa Buffers. */
+const Binary = Type.Unsafe<Buffer>({ type: 'string', format: 'binary' });
+/** Um ano: as fotos nunca mudam no mesmo endereço (uma nova tem um id novo). */
+const IMMUTABLE = 'public, max-age=31536000, immutable';
 // Respostas de erro comuns a todas as rotas protegidas de uma organização.
 const guarded = { 400: ApiError, 401: ApiError, 403: ApiError, 404: ApiError } as const;
 
@@ -366,6 +374,90 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           request.body,
           auditContextOf(request),
         ),
+    );
+
+    // ------------------------------------------------------------ fotos dos produtos
+    // O corpo é a imagem em bruto (`Content-Type: image/jpeg`…), e não multipart: só há
+    // um ficheiro e nenhum outro campo. O parser em bruto e o limite de tamanho ficam só
+    // neste âmbito encapsulado; o resto da API continua a aceitar só JSON pequeno.
+    // Tipado como plugin TypeBox: um `async (upload) => …` solto perdia os tipos dos params.
+    const uploadRoutes: FastifyPluginAsyncTypebox = async (upload) => {
+      upload.addContentTypeParser(
+        [...IMAGE_UPLOAD_TYPES],
+        { parseAs: 'buffer', bodyLimit: IMAGE_UPLOAD_MAX_BYTES },
+        (_request, body, done) => done(null, body),
+      );
+      upload.put(
+        '/orgs/:oid/products/:pid/image',
+        {
+          preHandler: guards.requirePermission('catalog:edit', org),
+          bodyLimit: IMAGE_UPLOAD_MAX_BYTES,
+          schema: {
+            tags: productTags,
+            security,
+            params: ProductParams,
+            consumes: [...IMAGE_UPLOAD_TYPES],
+            summary: 'Põe ou troca a foto (JPEG, PNG ou WebP até 5 MB, no corpo em bruto)',
+            description:
+              'Guardada em WebP 4:3 em três larguras, sem metadados. Chega às lojas ao publicar.',
+            response: { 200: Product, ...guarded, 413: ApiError, 415: ApiError },
+          },
+        },
+        async (request) => {
+          // Um corpo JSON (o parser por omissão) também chega aqui: não é uma imagem.
+          if (!Buffer.isBuffer(request.body)) throw unsupportedMediaType('Envie a imagem em bruto');
+          return service.setProductImage(
+            tenant(request),
+            request.params.pid,
+            request.body,
+            auditContextOf(request),
+          );
+        },
+      );
+    };
+    await app.register(uploadRoutes);
+
+    app.delete(
+      '/orgs/:oid/products/:pid/image',
+      {
+        preHandler: guards.requirePermission('catalog:edit', org),
+        schema: {
+          tags: productTags,
+          security,
+          params: ProductParams,
+          summary: 'Tira a foto do rascunho (as versões publicadas mantêm a sua)',
+          response: { 200: Product, ...guarded },
+        },
+      },
+      async (request) =>
+        service.removeProductImage(tenant(request), request.params.pid, auditContextOf(request)),
+    );
+
+    app.get(
+      '/images/:imageId/:file',
+      {
+        schema: {
+          tags: ['menu público'],
+          summary: 'Uma largura de uma foto (WebP), com cache de um ano',
+          produces: ['image/webp', 'application/json'],
+          params: ImageParams,
+          response: {
+            200: Binary,
+            400: ApiError,
+            404: ApiError,
+          },
+        },
+      },
+      async (request, reply) => {
+        const width = IMAGE_WIDTHS.find((w) => request.params.file === `${w}.webp`);
+        const image = width ? await service.image(request.params.imageId, width) : null;
+        if (!image) throw notFound('Imagem não encontrada');
+        return reply
+          .header('content-type', image.contentType)
+          .header('cache-control', IMMUTABLE)
+          .header('x-content-type-options', 'nosniff')
+          .send(image.body);
+      },
     );
 
     // ------------------------------------------------------------ versões do menu

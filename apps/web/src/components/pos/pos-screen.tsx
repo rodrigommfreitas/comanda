@@ -178,6 +178,7 @@ export function PosScreen({ storeId }: { storeId: string }) {
                         currency={currency}
                         storeId={storeId}
                         cartKey={`pos:${storeId}`}
+                        image="none"
                       />
                     </li>
                   ))}

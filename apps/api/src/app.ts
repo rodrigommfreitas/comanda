@@ -20,13 +20,17 @@ import type { EventBus } from './platform/eventbus/index.ts';
 import { healthRoutes, type HealthProbes } from './platform/health/routes.ts';
 import { createGuards, registerIdentity, registerOriginCheck } from './platform/identity/index.ts';
 import { loggerOptions } from './platform/logger.ts';
+import { createObjectStorage, type ObjectStorage } from './platform/storage/index.ts';
 
 /** Os módulos de domínio, ligados uns aos outros só pelas suas APIs públicas. */
 export function createModules(deps: {
   bus: EventBus;
   config: AppConfig;
+  /** Onde ficam as fotos. Por omissão, o que a config diz (S3 ou memória). */
+  storage?: ObjectStorage;
   log?: (message: string, data: object) => void;
 }) {
+  const storage = deps.storage ?? createObjectStorage(deps.config);
   const log = deps.log ?? ((message: string, data: object) => console.warn(message, data));
   // Todos os módulos publicam por aqui: cada evento de uma loja fica guardado (com o seu
   // número) antes de seguir para o bus verdadeiro, para a retoma com `Last-Event-ID`.
@@ -51,6 +55,7 @@ export function createModules(deps: {
   const catalog = createCatalogModule({
     stores: tenancy.service,
     bus,
+    storage,
     availability: (ctx) => availability.service.snapshot(ctx),
     audit: audit.service.record,
   });
@@ -81,6 +86,7 @@ export function createModules(deps: {
   return {
     /** O bus com registo (para os testes publicarem como os módulos). */
     bus,
+    storage,
     tenancy,
     identity,
     audit,
@@ -99,6 +105,7 @@ export interface AppDeps {
   config: AppConfig;
   bus: EventBus;
   probes: HealthProbes;
+  storage?: ObjectStorage;
   /** Os testes criam-nos para poderem semear dados pelo serviço (ex.: membros). */
   modules?: Modules;
 }
@@ -120,7 +127,9 @@ declare module 'fastify' {
  */
 export async function buildApp(deps: AppDeps) {
   const { config } = deps;
-  const modules = deps.modules ?? createModules({ bus: deps.bus, config });
+  const modules =
+    deps.modules ??
+    createModules({ bus: deps.bus, config, ...(deps.storage ? { storage: deps.storage } : {}) });
 
   // O type provider TEM de ser encadeado aqui. Chamado mais tarde sobre uma variável,
   // compila e não faz nada (lab 04).
@@ -174,6 +183,12 @@ export async function buildApp(deps: AppDeps) {
         },
       },
     },
+    // Uma rota com corpo em bruto (a foto) declara `consumes` mas não `body`: o validador
+    // recusaria um Buffer. O corpo binário entra só na documentação.
+    transform: ({ schema, url }) =>
+      schema?.consumes && !schema.body
+        ? { schema: { ...schema, body: { type: 'string', format: 'binary' } }, url }
+        : { schema, url },
   });
   // Em `/api/docs` para ficar atrás do mesmo prefixo que o Caddy encaminha para a API.
   await app.register(swaggerUi, { routePrefix: '/api/docs' });

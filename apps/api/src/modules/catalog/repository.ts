@@ -41,6 +41,7 @@ export interface ProductData {
   allergens: Allergen[];
   productionMode: ProductionMode;
   stationTypeId?: string | undefined;
+  imageId?: string | undefined;
   prices: PriceEntry[];
   optionGroups: OptionGroup[];
 }

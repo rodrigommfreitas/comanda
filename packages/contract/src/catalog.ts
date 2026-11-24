@@ -53,6 +53,39 @@ export const PriceListParams = Type.Object(
 );
 export const ProductParams = Type.Object({ oid: Uuid, pid: Uuid }, { additionalProperties: false });
 
+// ------------------------------------------------------------------ fotos
+
+/**
+ * As larguras em que cada foto é guardada (WebP, 4:3). O browser escolhe pelo `srcset`:
+ * um telemóvel não descarrega a de 960 px.
+ */
+export const IMAGE_WIDTHS = [320, 640, 960] as const;
+export type ImageWidth = (typeof IMAGE_WIDTHS)[number];
+
+/** O endereço de uma largura de uma foto. Imutável: uma foto nova tem um id novo. */
+export function imageUrl(imageId: string, width: ImageWidth): string {
+  return `/api/images/${imageId}/${width}.webp`;
+}
+
+export const ImageParams = Type.Object(
+  {
+    imageId: Uuid,
+    // Escrito à mão (e não com `IMAGE_WIDTHS.map`) para o TypeScript ver os literais.
+    file: Type.Union([
+      Type.Literal('320.webp'),
+      Type.Literal('640.webp'),
+      Type.Literal('960.webp'),
+    ]),
+  },
+  { additionalProperties: false },
+);
+export type ImageParams = Type.Static<typeof ImageParams>;
+
+/** Os tipos que se aceitam no envio (o servidor confirma pelo conteúdo, não pelo cabeçalho). */
+export const IMAGE_UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+/** 5 MB: uma foto de telemóvel já cortada e reduzida no browser fica muito abaixo. */
+export const IMAGE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+
 // ------------------------------------------------------------------ categorias, posições, tabelas
 
 export const Category = Type.Object({ id: Uuid, name: Type.String(), sortOrder: SortOrder });
@@ -120,6 +153,8 @@ export const Product = Type.Object({
   allergens: Type.Array(Allergen),
   productionMode: ProductionMode,
   stationTypeId: Type.Optional(Uuid),
+  /** A foto (ver `imageUrl`). Muda-se pela rota própria, e não pelo PUT do produto. */
+  imageId: Type.Optional(Uuid),
   prices: Type.Array(PriceEntry),
   optionGroups: Type.Array(OptionGroup),
   archived: Type.Boolean(),
@@ -213,6 +248,7 @@ export const StoreMenu = Type.Object({
           name: Type.String(),
           description: Type.Optional(Type.String()),
           allergens: Type.Array(Allergen),
+          imageId: Type.Optional(Uuid),
           priceCents: Cents,
           /** Esgotado nesta loja agora (muda em direto pelo canal `menu`). */
           soldOut: Type.Boolean(),

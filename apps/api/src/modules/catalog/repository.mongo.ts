@@ -117,6 +117,7 @@ function toProduct(doc: StoredProduct): Product {
     allergens: doc.allergens,
     productionMode: doc.productionMode,
     ...(doc.stationTypeId ? { stationTypeId: doc.stationTypeId } : {}),
+    ...(doc.imageId ? { imageId: doc.imageId } : {}),
     prices: doc.prices,
     optionGroups: doc.optionGroups,
     archived: doc.archived,
@@ -126,16 +127,18 @@ function toProduct(doc: StoredProduct): Product {
 
 /** `undefined` não se grava: um campo opcional que deixou de existir é removido ($unset). */
 function toWrite(data: ProductData) {
-  const { description, stationTypeId, ...rest } = data;
+  const { description, stationTypeId, imageId, ...rest } = data;
   return {
     $set: {
       ...rest,
       ...(description ? { description } : {}),
       ...(stationTypeId ? { stationTypeId } : {}),
+      ...(imageId ? { imageId } : {}),
     },
     $unset: {
       ...(description ? {} : { description: 1 }),
       ...(stationTypeId ? {} : { stationTypeId: 1 }),
+      ...(imageId ? {} : { imageId: 1 }),
     },
   };
 }

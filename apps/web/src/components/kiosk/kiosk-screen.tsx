@@ -307,6 +307,7 @@ function KioskOrdering({ storeId }: { storeId: string }) {
                         cartKey={cartKey}
                         lang={lang}
                         touch
+                        image="top"
                       />
                     </li>
                   ))}

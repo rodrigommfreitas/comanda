@@ -8,6 +8,7 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   'price.update': 'Mudou preços',
   'store.price_list': 'Mudou a tabela de preços da loja',
   'menu.publish': 'Publicou uma versão do menu',
+  'product.image': 'Mudou a foto de um produto',
   'device.approve': 'Emparelhou um ecrã',
   'device.revoke': 'Revogou um ecrã',
   'payment.counter': 'Registou um pagamento na caixa',
