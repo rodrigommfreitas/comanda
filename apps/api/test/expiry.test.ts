@@ -63,7 +63,7 @@ describe('worker: expirar os pedidos por pagar', () => {
       type: 'order.changed',
       payload: { orderId, status: 'expired' },
     });
-    expect(published).toHaveBeenCalledWith(`order:${orderId}`, {
+    expect(published).toHaveBeenCalledWith(`order:${org.storeId}:${orderId}`, {
       type: 'order.status',
       payload: { orderId, status: 'expired' },
     });
@@ -94,7 +94,9 @@ describe('worker: expirar os pedidos por pagar', () => {
     expect(first + second).toBe(5);
     // Um só aviso por pedido: só quem ganhou o findOneAndUpdate publica.
     for (const orderId of ids) {
-      const notices = published.mock.calls.filter(([channel]) => channel === `order:${orderId}`);
+      const notices = published.mock.calls.filter(
+        ([channel]) => channel === `order:${org.storeId}:${orderId}`,
+      );
       expect(notices).toHaveLength(1);
       const order = await ctx.app.inject({
         method: 'GET',

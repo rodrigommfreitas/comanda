@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import type { StreamEvent } from '@comanda/contract';
 import { useEventStream } from '@/lib/use-event-stream';
 
@@ -19,6 +19,13 @@ export function MenuLiveUpdates({ storeId }: { storeId: string }) {
     },
     [router],
   );
-  useEventStream(`/api/stores/${storeId}/stream?channels=menu`, onEvent, () => {});
+  // Na primeira abertura o HTML acabou de chegar do servidor: não há nada a reler. Depois,
+  // `onOpen` só corre com `resync` (perdeu-se mais do que o servidor guarda): relê-se.
+  const firstOpen = useRef(true);
+  const onOpen = useCallback(() => {
+    if (firstOpen.current) firstOpen.current = false;
+    else router.refresh();
+  }, [router]);
+  useEventStream(`/api/stores/${storeId}/stream?channels=menu`, onEvent, onOpen);
   return null;
 }

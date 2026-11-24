@@ -8,6 +8,21 @@ import { api, ApiRequestError, errorMessage, screenUrl } from '@/lib/api';
 import { useEventStream } from '@/lib/use-event-stream';
 import { useWorkerClock } from '@/lib/use-worker-clock';
 
+/**
+ * O pedido de código em curso, partilhado. Pedir um código NÃO é idempotente: cada
+ * pedido cria um emparelhamento e troca o cookie. Em desenvolvimento, o StrictMode do
+ * React monta o ecrã duas vezes; com dois pedidos, o cookie podia ficar com um
+ * emparelhamento e o ecrã mostrar o código do outro (o gerente aprovava um código que
+ * este ecrã nunca reclamaria). Partilhando o pedido em curso, há um só.
+ */
+let inFlight: ReturnType<typeof api.startPairing> | null = null;
+function startPairingOnce() {
+  inFlight ??= api.startPairing().finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
+
 type State =
   | { kind: 'checking' }
   | { kind: 'paired'; device: DeviceSelf }
@@ -24,7 +39,7 @@ export function PairingScreen() {
   const now = useWorkerClock();
 
   const newCode = useCallback(() => {
-    api.startPairing().then(
+    startPairingOnce().then(
       (p) =>
         setState({ kind: 'waiting', userCode: p.userCode, expiresAt: Date.parse(p.expiresAt) }),
       (e: unknown) => setState({ kind: 'error', message: errorMessage(e) }),
@@ -59,7 +74,11 @@ export function PairingScreen() {
   const waiting = state.kind === 'waiting';
   // Ao (re)ligar também se tenta: se o gerente aprovou ANTES de a ligação abrir, o
   // evento perdeu-se, mas a aprovação está lá (o padrão "estado por REST ao ligar").
-  useEventStream(waiting ? '/api/devices/pairings/stream' : null, onEvent, tryClaim);
+  // O canal do emparelhamento não se guarda no servidor (não há retoma): a cada
+  // (re)ligação tenta-se reclamar, para não perder uma aprovação feita entretanto.
+  useEventStream(waiting ? '/api/devices/pairings/stream' : null, onEvent, tryClaim, {
+    reloadOnReconnect: true,
+  });
 
   if (state.kind === 'checking') return <p role="status">A preparar…</p>;
   if (state.kind === 'error') {

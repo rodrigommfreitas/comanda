@@ -5,6 +5,12 @@
 export interface BusEvent {
   readonly type: string;
   readonly payload: unknown;
+  /**
+   * O número do evento na sua loja, posto pelo `RecordingEventBus` (módulo `realtime`)
+   * quando o guarda. Vai como `id:` no SSE, para o browser poder retomar com
+   * `Last-Event-ID`. Não vai no `data:`: não faz parte do evento do contrato.
+   */
+  readonly seq?: number;
 }
 
 export type BusHandler = (event: BusEvent) => void;

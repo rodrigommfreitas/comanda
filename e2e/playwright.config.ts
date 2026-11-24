@@ -20,7 +20,17 @@ export default defineConfig({
     baseURL: BASE_URL,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'desktop', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: /rede\.spec\.ts/ },
+    {
+      // Testes que cortam a rede (param o Caddy): correm sozinhos, depois de todos os
+      // outros, para não derrubarem as ligações dos testes em paralelo.
+      name: 'rede',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /rede\.spec\.ts/,
+      dependencies: ['desktop'],
+    },
+  ],
   webServer: {
     command: 'pnpm dev',
     cwd: '..',

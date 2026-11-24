@@ -25269,7 +25269,7 @@
         "tags": [
           "tempo real"
         ],
-        "description": "Fluxo text/event-stream: linhas `data: <StreamEvent em JSON>`",
+        "description": "Fluxo text/event-stream: `id: <seq da loja>` e `data: <StreamEvent em JSON>`. Ao religar, o browser envia `Last-Event-ID` e recebe o que faltou (ou `resync`, se já expirou).",
         "parameters": [
           {
             "schema": {
@@ -25518,7 +25518,7 @@
         "tags": [
           "tempo real"
         ],
-        "description": "Fluxo text/event-stream: linhas `data: <StreamEvent em JSON>`",
+        "description": "Fluxo text/event-stream: `id: <seq da loja>` e `data: <StreamEvent em JSON>`. Ao religar, o browser envia `Last-Event-ID` e recebe o que faltou (ou `resync`, se já expirou).",
         "parameters": [
           {
             "schema": {
@@ -25648,7 +25648,7 @@
         "tags": [
           "tempo real"
         ],
-        "description": "Fluxo text/event-stream: linhas `data: <StreamEvent em JSON>`",
+        "description": "Fluxo text/event-stream: `id: <seq da loja>` e `data: <StreamEvent em JSON>`. Ao religar, o browser envia `Last-Event-ID` e recebe o que faltou (ou `resync`, se já expirou).",
         "responses": {
           "404": {
             "description": "Default Response",

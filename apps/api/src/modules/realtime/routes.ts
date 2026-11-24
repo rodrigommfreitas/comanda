@@ -28,7 +28,15 @@ const StreamQuery = Type.Object(
 
 const tags = ['tempo real'];
 // A resposta de sucesso é um fluxo text/event-stream, escrito fora do serializador.
-const streamDescription = 'Fluxo text/event-stream: linhas `data: <StreamEvent em JSON>`';
+const streamDescription =
+  'Fluxo text/event-stream: `id: <seq da loja>` e `data: <StreamEvent em JSON>`. Ao religar, ' +
+  'o browser envia `Last-Event-ID` e recebe o que faltou (ou `resync`, se já expirou).';
+
+/** O cabeçalho que o `EventSource` envia sozinho ao religar. */
+const lastEventIdOf = (request: { headers: Record<string, string | string[] | undefined> }) => {
+  const value = request.headers['last-event-id'];
+  return typeof value === 'string' ? value : undefined;
+};
 
 export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyncTypebox {
   const { hub, access, orders } = options;
@@ -78,6 +86,7 @@ export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyn
           reply,
           specs.map((s) => s.busChannel),
           request.principal ? principalKey(request.principal) : undefined,
+          { storeId, lastEventId: lastEventIdOf(request) },
         );
       },
     );
@@ -95,11 +104,14 @@ export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyn
       },
       async (request, reply) => {
         // As mesmas regras do GET /orders/:id: lança 404 a quem não o pode ver.
-        await orders.getForViewer(request.params.id, {
+        const order = await orders.getForViewer(request.params.id, {
           token: request.cookies[ORDER_COOKIE],
           principal: request.principal,
         });
-        hub.stream(request, reply, [`order:${request.params.id}`]);
+        hub.stream(request, reply, [`order:${order.storeId}:${order.id}`], undefined, {
+          storeId: order.storeId,
+          lastEventId: lastEventIdOf(request),
+        });
       },
     );
 

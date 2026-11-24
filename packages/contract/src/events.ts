@@ -61,6 +61,16 @@ export const PairingApprovedEvent = Type.Object({
 });
 export type PairingApprovedEvent = Type.Static<typeof PairingApprovedEvent>;
 
+/**
+ * Ao religar com `Last-Event-ID`, o intervalo pedido já não está guardado (mais de 24 h,
+ * ou um id que o servidor não conhece): o ecrã tem de voltar a ler o estado por REST.
+ */
+export const ResyncEvent = Type.Object({
+  type: Type.Literal('resync'),
+  payload: Type.Object({}),
+});
+export type ResyncEvent = Type.Static<typeof ResyncEvent>;
+
 /** Tudo o que pode chegar por uma ligação SSE. O cliente valida contra esta união. */
 export const StreamEvent = Type.Union([
   MenuPublishedEvent,
@@ -70,5 +80,6 @@ export const StreamEvent = Type.Union([
   OrderStatusEvent,
   ProductAvailabilityEvent,
   PairingApprovedEvent,
+  ResyncEvent,
 ]);
 export type StreamEvent = Type.Static<typeof StreamEvent>;

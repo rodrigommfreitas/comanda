@@ -40,10 +40,13 @@ describe('esgotar produtos', () => {
     expect(after.statusCode).toBe(200); // o ETag antigo já não serve
     expect(product(after).soldOut).toBe(true);
     await vi.waitFor(() =>
-      expect(handler).toHaveBeenCalledWith({
-        type: 'product.availability',
-        payload: { productId: org.catalog.productId, soldOut: true },
-      }),
+      // O evento chega com o seu número na loja (`seq`, para a retoma).
+      expect(handler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'product.availability',
+          payload: { productId: org.catalog.productId, soldOut: true },
+        }),
+      ),
     );
   });
 

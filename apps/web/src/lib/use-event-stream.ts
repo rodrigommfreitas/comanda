@@ -7,17 +7,25 @@ import { StreamEvent } from '@comanda/contract';
 export type StreamState = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
 /**
- * Uma ligação SSE por ecrã (ADR 0001). O `EventSource` nativo volta a ligar sozinho.
+ * Uma ligação SSE por ecrã (ADR 0001). O `EventSource` nativo volta a ligar sozinho, e ao
+ * religar envia `Last-Event-ID` (o último `id:` que recebeu): o servidor reenvia o que
+ * faltou.
  *
- * Padrão "estado inicial + eventos": a cada (re)ligação, `onOpen` volta a ler o estado
- * por REST (assim não se perde nada enquanto a ligação esteve em baixo), e cada evento
- * é validado contra o contrato antes de chegar ao ecrã.
+ * Padrão "estado inicial + eventos": `onOpen` lê o estado por REST na PRIMEIRA abertura
+ * e sempre que o servidor responde `resync` (o intervalo perdido já não está guardado).
+ * Nas religações normais confia-se na retoma. Cada evento é validado contra o contrato
+ * antes de chegar ao ecrã.
+ *
+ * `reloadOnReconnect`: para canais que o servidor não guarda (o emparelhamento), relê
+ * também a cada religação.
  */
 export function useEventStream(
   url: string | null,
   onEvent: (event: StreamEvent) => void,
   onOpen: () => void,
+  options: { reloadOnReconnect?: boolean } = {},
 ): StreamState {
+  const reloadOnReconnect = options.reloadOnReconnect ?? false;
   const [state, setState] = useState<StreamState>('connecting');
   // As callbacks mudam a cada render; a ligação não deve reabrir por isso.
   const handlers = useRef({ onEvent, onOpen });
@@ -29,9 +37,11 @@ export function useEventStream(
     if (!url) return;
     // O cookie de sessão (ou o do pedido) vai sozinho: é a mesma origem.
     const source = new EventSource(url);
+    let opened = false;
     source.onopen = () => {
       setState('open');
-      handlers.current.onOpen();
+      if (!opened || reloadOnReconnect) handlers.current.onOpen();
+      opened = true;
     };
     source.onerror = () => {
       // CLOSED = o servidor recusou (401/403/404): o EventSource não volta a tentar.
@@ -44,10 +54,13 @@ export function useEventStream(
       } catch {
         return;
       }
-      if (Value.Check(StreamEvent, data)) handlers.current.onEvent(data);
+      if (!Value.Check(StreamEvent, data)) return;
+      // O que perdemos já não está guardado no servidor: relê-se tudo por REST.
+      if (data.type === 'resync') handlers.current.onOpen();
+      else handlers.current.onEvent(data);
     };
     return () => source.close();
-  }, [url]);
+  }, [url, reloadOnReconnect]);
 
   return state;
 }

@@ -13,7 +13,7 @@ import { createDevicesModule } from './modules/devices/index.ts';
 import { createIdentityModule, SESSION_COOKIE } from './modules/identity/index.ts';
 import { createOrdersModule } from './modules/orders/index.ts';
 import { createPaymentsModule } from './modules/payments/index.ts';
-import { createRealtimeModule } from './modules/realtime/index.ts';
+import { createRealtimeModule, createRecordingBus } from './modules/realtime/index.ts';
 import { createTenancyModule } from './modules/tenancy/index.ts';
 import { HttpError, registerErrorHandling } from './platform/errors.ts';
 import type { EventBus } from './platform/eventbus/index.ts';
@@ -27,6 +27,10 @@ export function createModules(deps: {
   config: AppConfig;
   log?: (message: string, data: object) => void;
 }) {
+  const log = deps.log ?? ((message: string, data: object) => console.warn(message, data));
+  // Todos os módulos publicam por aqui: cada evento de uma loja fica guardado (com o seu
+  // número) antes de seguir para o bus verdadeiro, para a retoma com `Last-Event-ID`.
+  const bus = createRecordingBus(deps.bus, (error) => log('evento não guardado', { error }));
   const tenancy = createTenancyModule();
   const identity = createIdentityModule({ memberships: tenancy.service });
   // A auditoria vem primeiro: os módulos com ações sensíveis recebem `audit.service.record`.
@@ -34,40 +38,43 @@ export function createModules(deps: {
   // `availability` e `catalog` precisam um do outro (o menu mostra o que está esgotado;
   // só se esgota o que está no menu): ligam-se por funções, chamadas só mais tarde.
   const availability = createAvailabilityModule({
-    bus: deps.bus,
+    bus,
     isOnMenu: async (storeId, productId) =>
       (await catalog.service.pricedMenu(storeId))?.products.has(productId) ?? false,
   });
   const catalog = createCatalogModule({
     stores: tenancy.service,
-    bus: deps.bus,
+    bus,
     availability: (ctx) => availability.service.snapshot(ctx),
     audit: audit.service.record,
   });
   const devices = createDevicesModule({
-    bus: deps.bus,
+    bus,
     stationIds: async (ctx) => (await catalog.service.listStationTypes(ctx)).map((s) => s.id),
     audit: audit.service.record,
   });
   const orders = createOrdersModule({
     pricedMenu: (storeId) => catalog.service.pricedMenu(storeId),
     access: tenancy.service.access,
-    bus: deps.bus,
+    bus,
   });
   const payments = createPaymentsModule({
     orders: orders.service,
     fakePaymentSecret: deps.config.FAKE_PAYMENT_SECRET,
     audit: audit.service.record,
-    log: deps.log ?? ((message, data) => console.warn(message, data)),
+    log,
   });
   const realtime = createRealtimeModule({
-    bus: deps.bus,
+    bus,
     access: tenancy.service.access,
     orders: orders.service,
     devices: devices.service,
     storeExists: async (storeId) => (await tenancy.service.findPublicStoreById(storeId)) !== null,
+    onError: (error) => log('retoma do SSE falhou', { error }),
   });
   return {
+    /** O bus com registo (para os testes publicarem como os módulos). */
+    bus,
     tenancy,
     identity,
     audit,

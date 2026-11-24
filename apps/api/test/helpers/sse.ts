@@ -7,6 +7,8 @@ import { expect } from 'vitest';
 export interface TestStream {
   status: number;
   events: { type: string; payload: Record<string, unknown> }[];
+  /** O `id:` de cada evento, pela mesma ordem (undefined quando o evento não o tem). */
+  ids: (string | undefined)[];
   /** O texto em bruto recebido, para verificar o que NÃO pode lá estar. */
   raw: () => string;
   waitFor(
@@ -22,6 +24,7 @@ export async function openStream(
   const controller = new AbortController();
   const res = await fetch(url, { headers, signal: controller.signal });
   const events: TestStream['events'] = [];
+  const ids: TestStream['ids'] = [];
   let raw = '';
   if (res.status === 200 && res.body) {
     const reader = res.body.getReader();
@@ -39,8 +42,13 @@ export async function openStream(
           while (end !== -1) {
             const block = buffer.slice(0, end);
             buffer = buffer.slice(end + 2);
+            let id: string | undefined;
             for (const line of block.split('\n')) {
-              if (line.startsWith('data: ')) events.push(JSON.parse(line.slice(6)));
+              if (line.startsWith('id: ')) id = line.slice(4);
+              if (line.startsWith('data: ')) {
+                events.push(JSON.parse(line.slice(6)));
+                ids.push(id);
+              }
             }
             end = buffer.indexOf('\n\n');
           }
@@ -55,6 +63,7 @@ export async function openStream(
   return {
     status: res.status,
     events,
+    ids,
     raw: () => raw,
     waitFor: (predicate) => expect.poll(() => events.some(predicate), { timeout: 3000 }).toBe(true),
     close: () => controller.abort(),

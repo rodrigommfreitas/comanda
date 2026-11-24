@@ -64,7 +64,7 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
     const pos = vi.fn();
     const tracking = vi.fn();
     ctx.bus.subscribe(`pos:${org.storeId}`, pos);
-    ctx.bus.subscribe(`order:${order.id}`, tracking);
+    ctx.bus.subscribe(`order:${org.storeId}:${order.id}`, tracking);
 
     const started = await start(order);
     expect(started.statusCode).toBe(200);
@@ -79,14 +79,18 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
       'paid',
     ]);
     await vi.waitFor(() => {
-      expect(pos).toHaveBeenCalledWith({
-        type: 'order.changed',
-        payload: { orderId: order.id, status: 'paid' },
-      });
-      expect(tracking).toHaveBeenCalledWith({
-        type: 'order.status',
-        payload: { orderId: order.id, status: 'paid' },
-      });
+      expect(pos).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'order.changed',
+          payload: { orderId: order.id, status: 'paid' },
+        }),
+      );
+      expect(tracking).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'order.status',
+          payload: { orderId: order.id, status: 'paid' },
+        }),
+      );
     });
     // Já pago: não se volta a pagar, nem se decide outra vez.
     expect((await start(order)).statusCode).toBe(409);

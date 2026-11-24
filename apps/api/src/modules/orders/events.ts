@@ -51,7 +51,8 @@ export function createAnnouncer(bus: EventBus) {
       type: 'order.status',
       payload: { orderId: order.id, status: order.status },
     };
-    await bus.publish(`order:${order.id}`, status);
+    // Com a loja no nome, como os outros canais: o registo de eventos sabe de que loja é.
+    await bus.publish(`order:${sid}:${order.id}`, status);
   };
 }
 

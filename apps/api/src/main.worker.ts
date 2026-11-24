@@ -1,6 +1,7 @@
 import pino from 'pino';
 import { loadConfig } from './config.ts';
 import { createOrdersJobs } from './modules/orders/index.ts';
+import { createRecordingBus } from './modules/realtime/index.ts';
 import { connectMongo, disconnectMongo } from './platform/db/mongo.ts';
 import { createEventBus } from './platform/eventbus/index.ts';
 
@@ -22,7 +23,10 @@ if (!config.REDIS_URL) {
 }
 await connectMongo(config.MONGO_URL);
 const bus = createEventBus(config.REDIS_URL);
-const orders = createOrdersJobs({ bus });
+// Como na API: os avisos do worker ficam guardados para a retoma com `Last-Event-ID`.
+const orders = createOrdersJobs({
+  bus: createRecordingBus(bus, (error) => log.error({ err: error }, 'evento não guardado')),
+});
 log.info('worker a correr');
 
 const TICK_MS = 10_000;

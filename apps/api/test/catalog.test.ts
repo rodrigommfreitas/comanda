@@ -299,10 +299,12 @@ describe('catálogo, preços e menu publicado', () => {
       const res = await call('POST', `${base}/menu-versions`, org.owner);
       expect(res.statusCode).toBe(201);
       await vi.waitFor(() =>
-        expect(handler).toHaveBeenCalledWith({
-          type: 'menu.published',
-          payload: { versionId: res.json().id },
-        }),
+        expect(handler).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'menu.published',
+            payload: { versionId: res.json().id },
+          }),
+        ),
       );
       unsubscribe();
     });
