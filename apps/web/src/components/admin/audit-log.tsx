@@ -13,6 +13,9 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   'payment.counter': 'Registou um pagamento na caixa',
   'order.cancel': 'Anulou um pedido',
   'order.refund': 'Reembolsou um pedido',
+  'member.invite': 'Convidou alguém para a equipa',
+  'member.join': 'Entrou na equipa (aceitou um convite)',
+  'member.remove': 'Removeu alguém da equipa',
 };
 
 const time = (iso: string) =>

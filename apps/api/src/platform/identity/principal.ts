@@ -31,6 +31,21 @@ export function principalKey(principal: Principal): string {
   return principal.kind === 'user' ? `user:${principal.userId}` : `device:${principal.deviceId}`;
 }
 
+/** A chave de UMA sessão de uma pessoa (para fechar só as ligações dessa sessão). */
+export function sessionKey(sessionId: string): string {
+  return `session:${sessionId}`;
+}
+
+/**
+ * Todas as chaves por que as ligações de um principal se podem fechar: a pessoa (ex.:
+ * removida de uma loja) e a sessão (ex.: terminada noutro dispositivo); ou o ecrã.
+ */
+export function principalKeys(principal: Principal): string[] {
+  return principal.kind === 'user'
+    ? [principalKey(principal), sessionKey(principal.sessionId)]
+    : [principalKey(principal)];
+}
+
 /** Uma porta: lê o pedido (um cookie) e devolve o Principal, ou null se não for a sua. */
 export type Door = (request: FastifyRequest) => Promise<Principal | null>;
 

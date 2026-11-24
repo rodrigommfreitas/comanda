@@ -78,6 +78,9 @@ export function AdminHome() {
         <p>
           Sessão de <strong>{me.user.name}</strong> ({me.user.email})
         </p>
+        <Link href="/account/sessions" className="text-sm text-primary underline">
+          As minhas sessões
+        </Link>
         <button
           type="button"
           onClick={logout}
@@ -178,9 +181,14 @@ function OrganizationCard({ org }: { org: OrgMembership }) {
         </ul>
       )}
       {org.role === 'org_owner' && (
-        <Link href={`/admin/audit?org=${org.id}`} className="text-sm text-primary underline">
-          Auditoria de {org.name}
-        </Link>
+        <span className="flex gap-3 text-sm">
+          <Link href={`/admin/team?org=${org.id}`} className="text-primary underline">
+            Equipa de {org.name}
+          </Link>
+          <Link href={`/admin/audit?org=${org.id}`} className="text-primary underline">
+            Auditoria de {org.name}
+          </Link>
+        </span>
       )}
       {org.role === 'org_owner' && <CreateStoreForm orgId={org.id} onCreated={reload} />}
     </article>
@@ -290,9 +298,14 @@ function StoreLinks({
         Pedidos de {storeName}
       </Link>
       {canAudit && (
-        <Link href={`/admin/audit?store=${storeId}`} className="text-primary underline">
-          Auditoria de {storeName}
-        </Link>
+        <>
+          <Link href={`/admin/team?store=${storeId}`} className="text-primary underline">
+            Equipa de {storeName}
+          </Link>
+          <Link href={`/admin/audit?store=${storeId}`} className="text-primary underline">
+            Auditoria de {storeName}
+          </Link>
+        </>
       )}
     </span>
   );

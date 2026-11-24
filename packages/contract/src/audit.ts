@@ -14,6 +14,9 @@ export const AuditAction = Type.Union([
   Type.Literal('payment.counter'), // pagamento registado na caixa
   Type.Literal('order.cancel'),
   Type.Literal('order.refund'),
+  Type.Literal('member.invite'),
+  Type.Literal('member.join'), // aceitou um convite
+  Type.Literal('member.remove'),
 ]);
 export type AuditAction = Type.Static<typeof AuditAction>;
 

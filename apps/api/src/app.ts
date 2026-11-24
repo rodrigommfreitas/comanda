@@ -31,8 +31,14 @@ export function createModules(deps: {
   // Todos os módulos publicam por aqui: cada evento de uma loja fica guardado (com o seu
   // número) antes de seguir para o bus verdadeiro, para a retoma com `Last-Event-ID`.
   const bus = createRecordingBus(deps.bus, (error) => log('evento não guardado', { error }));
-  const tenancy = createTenancyModule();
-  const identity = createIdentityModule({ memberships: tenancy.service });
+  // O `tenancy` precisa das pessoas (`identity`) e da auditoria, que são criados depois
+  // dele: recebe funções, chamadas só quando chega um pedido.
+  const tenancy = createTenancyModule({
+    users: (ids) => identity.service.userCards(ids),
+    audit: (ctx, who, entry) => audit.service.record(ctx, who, entry),
+    bus,
+  });
+  const identity = createIdentityModule({ memberships: tenancy.service, bus });
   // A auditoria vem primeiro: os módulos com ações sensíveis recebem `audit.service.record`.
   const audit = createAuditModule({ userNames: (ids) => identity.service.userNames(ids) });
   // `availability` e `catalog` precisam um do outro (o menu mostra o que está esgotado;
@@ -183,6 +189,15 @@ export async function buildApp(deps: AppDeps) {
     { prefix: '/api' },
   );
   await app.register(modules.tenancy.routes(modules.tenancy.service, guards), { prefix: '/api' });
+  await app.register(
+    modules.tenancy.teamRoutes({
+      team: modules.tenancy.team,
+      guards,
+      afterAccept: (request, reply, userId) =>
+        modules.identity.renewSession(request, reply, userId, secureCookies),
+    }),
+    { prefix: '/api' },
+  );
   await app.register(modules.catalog.routes(modules.catalog.service, guards), { prefix: '/api' });
   const secureCookies = config.NODE_ENV === 'production';
   await app.register(

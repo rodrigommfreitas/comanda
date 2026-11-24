@@ -45,6 +45,14 @@ export class MongoUserRepository implements UserRepository {
     return new Map(docs.map((d) => [d._id, d.name]));
   }
 
+  async cardsByIds(ids: string[]) {
+    if (ids.length === 0) return new Map<string, { name: string; email: string }>();
+    const docs = await UserModel.find({ _id: { $in: ids } }, { name: 1, email: 1 }).lean<
+      { _id: string; name: string; email: string }[]
+    >();
+    return new Map(docs.map((d) => [d._id, { name: d.name, email: d.email }]));
+  }
+
   async findCredentials(email: string) {
     const doc = await UserModel.findOne(
       { email },
@@ -77,5 +85,32 @@ export class MongoSessionRepository implements SessionRepository {
 
   async deleteByTokenHash(tokenHash: string) {
     await SessionModel.deleteOne({ tokenHash });
+  }
+
+  async listActive(userId: string, now: Date) {
+    // Servido pelo índice { userId }.
+    const docs = await SessionModel.find(
+      { userId, expiresAt: { $gt: now } },
+      { createdAt: 1, userAgent: 1 },
+    )
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean<{ _id: string; createdAt: Date; userAgent?: string }[]>();
+    return docs.map((d) => ({ id: d._id, createdAt: d.createdAt, userAgent: d.userAgent }));
+  }
+
+  async deleteForUser(userId: string, sessionId: string) {
+    const res = await SessionModel.deleteOne({ _id: sessionId, userId });
+    return res.deletedCount === 1;
+  }
+
+  async deleteOthers(userId: string, keepSessionId: string) {
+    const others = await SessionModel.find(
+      { userId, _id: { $ne: keepSessionId } },
+      { _id: 1 },
+    ).lean<{ _id: string }[]>();
+    const ids = others.map((d) => d._id);
+    if (ids.length > 0) await SessionModel.deleteMany({ _id: { $in: ids }, userId });
+    return ids;
   }
 }

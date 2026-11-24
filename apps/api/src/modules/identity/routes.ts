@@ -1,8 +1,15 @@
 import type { FastifyReply } from 'fastify';
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { Type } from 'typebox';
-import { ApiError, LoginBody, Me, RegisterBody } from '@comanda/contract';
-import { userIdOf, type Guards } from '../../platform/identity/index.ts';
+import {
+  ApiError,
+  LoginBody,
+  Me,
+  RegisterBody,
+  SessionList,
+  SessionParams,
+} from '@comanda/contract';
+import { principalOf, userIdOf, type Guards } from '../../platform/identity/index.ts';
 import type { IdentityService, IssuedSession } from './service.ts';
 
 export const SESSION_COOKIE = 'comanda_session';
@@ -16,7 +23,11 @@ export interface IdentityRouteOptions {
 
 const tags = ['contas e sessão'];
 
-function setSessionCookie(reply: FastifyReply, session: IssuedSession, secure: boolean): void {
+export function setSessionCookie(
+  reply: FastifyReply,
+  session: IssuedSession,
+  secure: boolean,
+): void {
   reply.setCookie(SESSION_COOKIE, session.token, {
     httpOnly: true, // o JavaScript da página não o lê: um XSS não rouba a sessão
     sameSite: 'lax', // não vai em POSTs vindos de outros sites (CSRF)
@@ -117,6 +128,69 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
         },
       },
       async (request) => service.me(userIdOf(request)),
+    );
+
+    // ------------------------------------------------------------ gestão de sessões
+    /** O id da sessão deste browser (as rotas só de pessoas: o principal é uma sessão). */
+    const currentSession = (request: Parameters<typeof principalOf>[0]) => {
+      const principal = principalOf(request);
+      return principal.kind === 'user' ? principal.sessionId : '';
+    };
+    const sessionTags = ['contas e sessão'];
+    const mine = { 401: ApiError, 403: ApiError } as const;
+
+    app.get(
+      '/me/sessions',
+      {
+        preHandler: guards.requireUser,
+        schema: {
+          tags: sessionTags,
+          security: [{ sessionCookie: [] }],
+          summary: 'As minhas sessões abertas (e qual é a deste browser)',
+          response: { 200: SessionList, ...mine },
+        },
+      },
+      async (request) => ({
+        items: await service.sessions(userIdOf(request), currentSession(request)),
+      }),
+    );
+
+    app.delete(
+      '/me/sessions',
+      {
+        preHandler: guards.requireUser,
+        schema: {
+          tags: sessionTags,
+          security: [{ sessionCookie: [] }],
+          summary: 'Termina todas as outras sessões (fica só a deste browser)',
+          response: { 204: Type.Null(), ...mine },
+        },
+      },
+      async (request, reply) => {
+        await service.endOtherSessions(userIdOf(request), currentSession(request));
+        return reply.code(204).send(null);
+      },
+    );
+
+    app.delete(
+      '/me/sessions/:id',
+      {
+        preHandler: guards.requireUser,
+        schema: {
+          tags: sessionTags,
+          security: [{ sessionCookie: [] }],
+          summary: 'Termina uma das minhas sessões (a deste browser também apaga o cookie)',
+          params: SessionParams,
+          response: { 204: Type.Null(), 400: ApiError, 404: ApiError, ...mine },
+        },
+      },
+      async (request, reply) => {
+        await service.endSession(userIdOf(request), request.params.id);
+        if (request.params.id === currentSession(request)) {
+          reply.clearCookie(SESSION_COOKIE, { path: '/' });
+        }
+        return reply.code(204).send(null);
+      },
     );
   };
 }

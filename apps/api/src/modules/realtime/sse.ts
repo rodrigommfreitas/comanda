@@ -1,12 +1,21 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { BusEvent, EventBus } from '../../platform/eventbus/index.ts';
-import { PRINCIPALS_CHANNEL, revokedKey } from '../../platform/identity/index.ts';
+import { PRINCIPALS_CHANNEL, revocationOf } from '../../platform/identity/index.ts';
 import type { EventLog } from './event-log.ts';
 
 /** Batimento: um comentário SSE a cada 25 s, para proxies e balanceadores não cortarem a ligação. */
 export const HEARTBEAT_MS = 25_000;
 /** Quanto tempo o browser espera antes de voltar a ligar, se a ligação cair. */
 const RETRY_MS = 3_000;
+
+/**
+ * De quem é a ligação: as chaves por que se pode fechar (a pessoa, a sessão, o ecrã) e a
+ * loja dos canais, para uma revogação limitada a certas lojas.
+ */
+export interface Owner {
+  keys: readonly string[];
+  storeId: string | undefined;
+}
 
 /** Para retomar: a loja dos canais e o `Last-Event-ID` que o browser enviou ao religar. */
 export interface Resume {
@@ -29,8 +38,8 @@ function parseLastEventId(value: string | undefined): number | null {
  */
 export class SseHub {
   private readonly open = new Set<() => void>();
-  /** As ligações de cada principal, para as fechar quando ele é revogado. */
-  private readonly byPrincipal = new Map<string, Set<() => void>>();
+  /** As ligações de cada chave (pessoa, sessão, ecrã), para as fechar ao revogar. */
+  private readonly byKey = new Map<string, Map<() => void, string | undefined>>();
   private readonly bus: EventBus;
   private readonly log: EventLog;
   private readonly onError: (error: unknown) => void;
@@ -41,14 +50,22 @@ export class SseHub {
     this.onError = onError;
     // Revogar um dispositivo noutra instância também chega aqui (pelo EventBus).
     bus.subscribe(PRINCIPALS_CHANNEL, (event) => {
-      const key = revokedKey(event);
-      if (key) this.closePrincipal(key);
+      const revocation = revocationOf(event);
+      if (revocation) this.closePrincipal(revocation.key, revocation.storeIds);
     });
   }
 
-  /** Fecha já todas as ligações abertas deste principal (ex.: dispositivo revogado). */
-  closePrincipal(key: string): void {
-    for (const close of [...(this.byPrincipal.get(key) ?? [])]) close();
+  /**
+   * Fecha já as ligações abertas desta chave (ex.: dispositivo revogado). Com `storeIds`,
+   * só as dessas lojas. O browser volta a ligar sozinho, e a abertura volta a autorizar:
+   * quem ainda tem acesso (ex.: é dono da organização) volta a entrar.
+   */
+  closePrincipal(key: string, storeIds?: readonly string[]): void {
+    for (const [close, storeId] of [...(this.byKey.get(key) ?? [])]) {
+      if (storeIds === undefined || (storeId !== undefined && storeIds.includes(storeId))) {
+        close();
+      }
+    }
   }
 
   /** Ligações abertas agora (para testes e métricas). */
@@ -61,7 +78,7 @@ export class SseHub {
     request: FastifyRequest,
     reply: FastifyReply,
     channels: string[],
-    principalKey?: string,
+    owner?: Owner,
     resume?: Resume,
   ): void {
     // A partir daqui o Fastify deixa de gerir a resposta: escrevemos diretamente no socket.
@@ -86,19 +103,21 @@ export class SseHub {
 
     // Retomar: enquanto se lê o que faltou da base de dados, os avisos ao vivo ficam em
     // espera (já subscritos, para nada se perder entre ler e ouvir). Depois enviam-se os
-    // que ainda não tinham ido, comparando o seq: nem perdidos, nem repetidos.
+    // que ainda não tinham ido: nem perdidos, nem repetidos.
+    //
+    // Compara-se com o CONJUNTO dos números reenviados, e não com o maior: dois avisos
+    // publicados ao mesmo tempo recebem os números X-1 e X por ordem, mas podem ficar
+    // gravados pela ordem inversa. A leitura pode ver o X e ainda não o X-1, que chega
+    // depois ao vivo e NÃO pode ser descartado por ser "menor do que o último".
     const after = resume ? parseLastEventId(resume.lastEventId) : null;
     let pending: BusEvent[] | null = after === null ? null : [];
-    let lastSent = after ?? 0;
+    let replayed: ReadonlySet<number> = new Set();
     const send = (event: BusEvent) => {
       if (pending) {
         pending.push(event);
         return;
       }
-      if (event.seq !== undefined) {
-        if (event.seq <= lastSent) return; // já foi na retoma
-        lastSent = event.seq;
-      }
+      if (event.seq !== undefined && replayed.has(event.seq)) return; // já foi na retoma
       write(event);
     };
     const unsubscribe = channels.map((channel) => this.bus.subscribe(channel, send));
@@ -106,24 +125,24 @@ export class SseHub {
 
     const close = () => {
       if (!this.open.delete(close)) return;
-      if (principalKey) this.byPrincipal.get(principalKey)?.delete(close);
+      for (const key of owner?.keys ?? []) this.byKey.get(key)?.delete(close);
       clearInterval(heartbeat);
       for (const off of unsubscribe) off();
       if (!res.writableEnded) res.end();
     };
     this.open.add(close);
-    if (principalKey) {
-      const mine = this.byPrincipal.get(principalKey) ?? new Set();
-      mine.add(close);
-      this.byPrincipal.set(principalKey, mine);
+    for (const key of owner?.keys ?? []) {
+      const mine = this.byKey.get(key) ?? new Map<() => void, string | undefined>();
+      mine.set(close, owner?.storeId);
+      this.byKey.set(key, mine);
     }
     // O cliente fechou o separador, ou a rede caiu.
     request.raw.on('close', close);
 
     if (resume && after !== null) {
       void this.replay(resume.storeId, channels, after, write).then(
-        (replayedUpTo) => {
-          lastSent = replayedUpTo;
+        (sent) => {
+          replayed = sent;
           const waiting = pending ?? [];
           pending = null;
           for (const event of waiting) send(event);
@@ -132,7 +151,6 @@ export class SseHub {
           // Sem retoma possível: o ecrã relê tudo por REST, e os avisos seguem ao vivo.
           this.onError(error);
           write({ type: 'resync', payload: {} });
-          lastSent = 0;
           const waiting = pending ?? [];
           pending = null;
           for (const event of waiting) send(event);
@@ -143,27 +161,21 @@ export class SseHub {
 
   /**
    * Envia os eventos guardados depois de `after`, ou `resync` se o intervalo já não
-   * está todo guardado. Devolve a partir de que seq os avisos ao vivo são novos: o último
-   * reenviado, ou 0 depois de um `resync` (o id do browser pode até ser "do futuro", e
-   * então os avisos seguintes têm números mais baixos e não podem ser descartados).
+   * está todo guardado. Devolve os números reenviados (vazio depois de um `resync`).
    */
   private async replay(
     storeId: string,
     channels: string[],
     after: number,
     write: (event: BusEvent) => void,
-  ): Promise<number> {
+  ): Promise<ReadonlySet<number>> {
     const found = await this.log.since(storeId, channels, after);
     if (found.gap) {
       write({ type: 'resync', payload: {} });
-      return 0;
+      return new Set();
     }
-    let last = after;
-    for (const { seq, event } of found.events) {
-      write(event);
-      last = seq;
-    }
-    return last;
+    for (const { event } of found.events) write(event);
+    return new Set(found.events.map((e) => e.seq));
   }
 
   /**

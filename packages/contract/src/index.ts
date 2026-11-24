@@ -10,3 +10,4 @@ export * from './payments.ts';
 export * from './devices.ts';
 export * from './availability.ts';
 export * from './audit.ts';
+export * from './team.ts';

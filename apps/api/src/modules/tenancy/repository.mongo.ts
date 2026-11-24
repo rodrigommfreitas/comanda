@@ -9,8 +9,14 @@ import type {
 } from '@comanda/contract';
 import { isDuplicateKeyError } from '../../platform/db/errors.ts';
 import type { StoreContext, TenantContext } from '../../platform/tenancy-context.ts';
-import { OrganizationModel, StoreModel } from './model.ts';
-import type { OrganizationRepository, StoreAccessRecord, StoreRepository } from './repository.ts';
+import { InviteModel, OrganizationModel, StoreModel } from './model.ts';
+import type {
+  InviteRecord,
+  InviteRepository,
+  OrganizationRepository,
+  StoreAccessRecord,
+  StoreRepository,
+} from './repository.ts';
 
 // A forma como os documentos saem do `.lean()`. Nenhum destes tipos sai do repositório.
 type StoredOrganization = {
@@ -128,6 +134,35 @@ export class MongoOrganizationRepository implements OrganizationRepository {
     return added.matchedCount > 0;
   }
 
+  async listMembers(ctx: TenantContext) {
+    const doc = await OrganizationModel.findById(ctx.organizationId, {
+      members: 1,
+    }).lean<Pick<StoredOrganization, 'members'>>();
+    return doc?.members ?? [];
+  }
+
+  async removeMember(ctx: TenantContext, userId: string) {
+    const res = await OrganizationModel.updateOne(
+      {
+        _id: ctx.organizationId,
+        $or: [
+          // ou não é dono…
+          { members: { $elemMatch: { userId, role: { $ne: 'org_owner' } } } },
+          // …ou é, mas fica outro dono.
+          {
+            'members.userId': userId,
+            members: { $elemMatch: { role: 'org_owner', userId: { $ne: userId } } },
+          },
+        ],
+      },
+      { $pull: { members: { userId } } },
+    );
+    if (res.modifiedCount === 1) return 'removed' as const;
+    return (await this.roleOf(ctx.organizationId, userId))
+      ? ('last_owner' as const)
+      : ('not_member' as const);
+  }
+
   async findByIdPublic(organizationId: string) {
     const doc = await OrganizationModel.findById(
       organizationId,
@@ -238,6 +273,22 @@ export class MongoStoreRepository implements StoreRepository {
     return added.matchedCount > 0;
   }
 
+  async listMembers(ctx: StoreContext) {
+    const doc = await StoreModel.findOne(
+      { _id: ctx.storeId, organizationId: ctx.organizationId },
+      { members: 1 },
+    ).lean<Pick<StoredStore, 'members'>>();
+    return doc?.members ?? [];
+  }
+
+  async removeMember(ctx: StoreContext, userId: string) {
+    const res = await StoreModel.updateOne(
+      { _id: ctx.storeId, organizationId: ctx.organizationId, 'members.userId': userId },
+      { $pull: { members: { userId } } },
+    );
+    return res.modifiedCount === 1;
+  }
+
   async setPriceList(ctx: StoreContext, priceListId: string) {
     const res = await StoreModel.updateOne(
       { _id: ctx.storeId, organizationId: ctx.organizationId },
@@ -264,5 +315,42 @@ export class MongoStoreRepository implements StoreRepository {
       { _id: string }[]
     >();
     return docs.map((d) => d._id);
+  }
+}
+
+type StoredInvite = Omit<InviteRecord, 'id' | 'storeId' | 'usedAt'> & {
+  _id: string;
+  storeId?: string;
+  usedAt?: Date;
+};
+
+const toInvite = ({ _id, storeId, usedAt, ...rest }: StoredInvite): InviteRecord => ({
+  id: _id,
+  ...rest,
+  storeId,
+  usedAt,
+});
+
+export class MongoInviteRepository implements InviteRepository {
+  async create(input: Omit<InviteRecord, 'id' | 'usedAt'> & { tokenHash: string }) {
+    const { storeId, ...rest } = input;
+    // Com array, para usar a sessão da transação (AsyncLocalStorage).
+    const [doc] = await InviteModel.create([{ ...rest, ...(storeId ? { storeId } : {}) }]);
+    if (!doc) throw new Error('Convite não criado');
+    return toInvite(doc.toObject<StoredInvite>());
+  }
+
+  async findByTokenHash(tokenHash: string) {
+    const doc = await InviteModel.findOne({ tokenHash }, { tokenHash: 0 }).lean<StoredInvite>();
+    return doc ? toInvite(doc) : null;
+  }
+
+  async markUsed(id: string, userId: string, now: Date) {
+    // O estado de origem no filtro: dois cliques em "Aceitar" → só um ganha.
+    const res = await InviteModel.updateOne(
+      { _id: id, usedAt: { $exists: false }, expiresAt: { $gt: now } },
+      { $set: { usedAt: now, usedBy: userId } },
+    );
+    return res.modifiedCount === 1;
   }
 }

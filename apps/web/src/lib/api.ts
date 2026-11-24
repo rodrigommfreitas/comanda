@@ -5,6 +5,12 @@ import {
   ApiError,
   AuditPage,
   BoardView,
+  InviteCreated,
+  InviteSummary,
+  MemberList,
+  SessionList,
+  type CreateOrgInvite,
+  type CreateStoreInvite,
   CounterPaymentResult,
   OrderPage,
   type CreateRefund,
@@ -128,6 +134,25 @@ export const api = {
       headers: { 'idempotency-key': idempotencyKey },
     }),
   posQueues: (storeId: string) => request(`/api/stores/${storeId}/pos`, PosView),
+
+  // Equipa: membros, convites e remoção
+  orgMembers: (orgId: string) => request(`/api/orgs/${orgId}/members`, MemberList),
+  storeMembers: (storeId: string) => request(`/api/stores/${storeId}/members`, MemberList),
+  inviteToOrg: (orgId: string, body: CreateOrgInvite) =>
+    request(`/api/orgs/${orgId}/invites`, InviteCreated, { method: 'POST', body }),
+  inviteToStore: (storeId: string, body: CreateStoreInvite) =>
+    request(`/api/stores/${storeId}/invites`, InviteCreated, { method: 'POST', body }),
+  removeOrgMember: (orgId: string, userId: string) =>
+    request(`/api/orgs/${orgId}/members/${userId}`, NoContent, { method: 'DELETE' }),
+  removeStoreMember: (storeId: string, userId: string) =>
+    request(`/api/stores/${storeId}/members/${userId}`, NoContent, { method: 'DELETE' }),
+  invite: (token: string) => request(`/api/invites/${token}`, InviteSummary),
+  acceptInvite: (token: string) => request(`/api/invites/${token}/accept`, Me, { method: 'POST' }),
+
+  // As minhas sessões
+  sessions: () => request('/api/me/sessions', SessionList),
+  endSession: (id: string) => request(`/api/me/sessions/${id}`, NoContent, { method: 'DELETE' }),
+  endOtherSessions: () => request('/api/me/sessions', NoContent, { method: 'DELETE' }),
 
   // Gerente: lista de pedidos, anular (pela transição) e reembolsos; auditoria
   storeOrders: (storeId: string, query: { status?: OrderStatus; cursor?: string }) =>

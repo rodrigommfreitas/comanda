@@ -23,6 +23,15 @@ export interface OrganizationRepository {
   listForMember(userId: string): Promise<OrgMembership[]>;
   /** Acrescenta ou substitui o papel. Por agora só usado pelo seed e pelos testes. */
   setMember(ctx: TenantContext, userId: string, role: OrgRole): Promise<boolean>;
+  listMembers(ctx: TenantContext): Promise<{ userId: string; role: OrgRole }[]>;
+  /**
+   * Remove um membro. Nunca o último dono: essa condição está no filtro do update
+   * (atómico, mesmo com dois donos a removerem-se um ao outro ao mesmo tempo).
+   */
+  removeMember(
+    ctx: TenantContext,
+    userId: string,
+  ): Promise<'removed' | 'not_member' | 'last_owner'>;
   /** Exceção (dados públicos): a organização de uma loja encontrada publicamente. */
   findByIdPublic(organizationId: string): Promise<Organization | null>;
   /** Exceção (dados públicos): o endereço `/[org]/…` dá o inquilino. */
@@ -51,10 +60,34 @@ export interface StoreRepository {
   /** Exceção: as lojas da própria pessoa, em todos os inquilinos (para o `me`). */
   listForMember(userId: string): Promise<StoreMembership[]>;
   setMember(ctx: StoreContext, userId: string, role: StoreRole): Promise<boolean>;
+  listMembers(ctx: StoreContext): Promise<{ userId: string; role: StoreRole }[]>;
+  removeMember(ctx: StoreContext, userId: string): Promise<boolean>;
   setPriceList(ctx: StoreContext, priceListId: string): Promise<boolean>;
   /** Exceção (pedido público): a loja pelo id, para descobrir o inquilino. */
   findByIdPublic(storeId: string): Promise<Store | null>;
   /** Público: a loja pelo slug, dentro de uma organização já conhecida. */
   findBySlug(ctx: TenantContext, slug: string): Promise<Store | null>;
   listIds(ctx: TenantContext): Promise<string[]>;
+}
+
+export interface InviteRecord {
+  id: string;
+  organizationId: string;
+  storeId: string | undefined;
+  email: string;
+  role: OrgRole | StoreRole;
+  invitedBy: string;
+  expiresAt: Date;
+  usedAt: Date | undefined;
+}
+
+export interface InviteRepository {
+  create(input: Omit<InviteRecord, 'id' | 'usedAt'> & { tokenHash: string }): Promise<InviteRecord>;
+  /**
+   * Exceção ao contexto: quem abre a ligação só tem o token. O inquilino vem do próprio
+   * convite, que foi criado com ele.
+   */
+  findByTokenHash(tokenHash: string): Promise<InviteRecord | null>;
+  /** Uso único e atómico: só se ainda não foi usado e não expirou. */
+  markUsed(id: string, userId: string, now: Date): Promise<boolean>;
 }

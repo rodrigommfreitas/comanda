@@ -115,6 +115,25 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
     payload: { action: 'ready' },
   }),
 
+  // equipa
+  'GET /api/orgs/:oid/members': (v) => ({ url: `/api/orgs/${v.orgId}/members` }),
+  'POST /api/orgs/:oid/invites': (v) => ({
+    url: `/api/orgs/${v.orgId}/invites`,
+    payload: { email: 'intruso@exemplo.pt', role: 'analyst' },
+  }),
+  // O próprio dono: o caso positivo dá 422 (último dono), que prova que passou a guarda.
+  'DELETE /api/orgs/:oid/members/:uid': (v) => ({
+    url: `/api/orgs/${v.orgId}/members/${v.owner.userId}`,
+  }),
+  'GET /api/stores/:sid/members': (v) => ({ url: `/api/stores/${v.storeId}/members` }),
+  'POST /api/stores/:sid/invites': (v) => ({
+    url: `/api/stores/${v.storeId}/invites`,
+    payload: { email: 'intruso@exemplo.pt', role: 'cashier' },
+  }),
+  'DELETE /api/stores/:sid/members/:uid': (v) => ({
+    url: `/api/stores/${v.storeId}/members/${v.cashier.userId}`,
+  }),
+
   // gerente: lista, reembolsos e auditoria
   'GET /api/stores/:sid/orders': (v) => ({ url: `/api/stores/${v.storeId}/orders` }),
   'POST /api/orders/:id/refunds': (v) => ({
@@ -186,6 +205,12 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'GET /api/devices/pairings/stream':
     'só com o segredo do próprio ecrã (testado em realtime.test.ts)',
   'GET /api/stores/:sid/menu': 'público: o mesmo menu publicado, pelo id da loja',
+  'GET /api/me/sessions': 'só as sessões de quem pede',
+  'DELETE /api/me/sessions': 'só as sessões de quem pede',
+  'DELETE /api/me/sessions/:id': 'só uma sessão de quem pede (a de outro → 404, em team.test.ts)',
+  'GET /api/invites/:token': 'só com o token do convite (testado em team.test.ts)',
+  'POST /api/invites/:token/accept':
+    'só com o token E a conta do email convidado (testado em team.test.ts)',
 };
 
 describe('isolamento entre inquilinos', () => {

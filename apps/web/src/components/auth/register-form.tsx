@@ -6,7 +6,8 @@ import { useState, type FormEvent } from 'react';
 import { api, errorMessage } from '@/lib/api';
 import { Field, FormError, SubmitButton } from '@/components/form';
 
-export function RegisterForm() {
+/** `next`: para onde ir depois de criar a conta (já validado por `safeNext`). */
+export function RegisterForm({ next }: { next: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -23,7 +24,7 @@ export function RegisterForm() {
         email: String(data.get('email')),
         password: String(data.get('password')),
       });
-      router.push('/admin');
+      router.push(next);
     } catch (e) {
       setError(errorMessage(e));
       setPending(false);
@@ -47,7 +48,7 @@ export function RegisterForm() {
       <SubmitButton disabled={pending}>{pending ? 'A criar…' : 'Criar conta'}</SubmitButton>
       <p className="text-sm text-muted-foreground">
         Já tem conta?{' '}
-        <Link href="/login" className="text-primary underline">
+        <Link href={`/login?next=${encodeURIComponent(next)}`} className="text-primary underline">
           Entrar
         </Link>
       </p>

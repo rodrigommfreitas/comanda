@@ -5,7 +5,7 @@ import { forbidden, HttpError, notFound, unauthorized } from '../../platform/err
 import {
   accessForStore,
   canUseStation,
-  principalKey,
+  principalKeys,
   type AccessResolver,
 } from '../../platform/identity/index.ts';
 import { PAIRING_COOKIE, type DevicesService } from '../devices/index.ts';
@@ -85,7 +85,7 @@ export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyn
           request,
           reply,
           specs.map((s) => s.busChannel),
-          request.principal ? principalKey(request.principal) : undefined,
+          request.principal ? { keys: principalKeys(request.principal), storeId } : undefined,
           { storeId, lastEventId: lastEventIdOf(request) },
         );
       },
@@ -108,7 +108,10 @@ export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyn
           token: request.cookies[ORDER_COOKIE],
           principal: request.principal,
         });
-        hub.stream(request, reply, [`order:${order.storeId}:${order.id}`], undefined, {
+        const owner = request.principal
+          ? { keys: principalKeys(request.principal), storeId: order.storeId }
+          : undefined;
+        hub.stream(request, reply, [`order:${order.storeId}:${order.id}`], owner, {
           storeId: order.storeId,
           lastEventId: lastEventIdOf(request),
         });

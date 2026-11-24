@@ -14,6 +14,8 @@ export interface TestStream {
   waitFor(
     predicate: (event: { type: string; payload: Record<string, unknown> }) => boolean,
   ): Promise<void>;
+  /** O servidor fechou o fluxo (ex.: revogado, removido, sessão terminada). */
+  ended(): boolean;
   close(): void;
 }
 
@@ -26,6 +28,7 @@ export async function openStream(
   const events: TestStream['events'] = [];
   const ids: TestStream['ids'] = [];
   let raw = '';
+  let ended = false;
   if (res.status === 200 && res.body) {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -34,7 +37,10 @@ export async function openStream(
       try {
         for (;;) {
           const { value, done } = await reader.read();
-          if (done) return;
+          if (done) {
+            ended = true;
+            return;
+          }
           const text = decoder.decode(value, { stream: true });
           raw += text;
           buffer += text;
@@ -66,6 +72,7 @@ export async function openStream(
     ids,
     raw: () => raw,
     waitFor: (predicate) => expect.poll(() => events.some(predicate), { timeout: 3000 }).toBe(true),
+    ended: () => ended,
     close: () => controller.abort(),
   };
 }
