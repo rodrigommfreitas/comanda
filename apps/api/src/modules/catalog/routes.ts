@@ -11,9 +11,15 @@ import {
   IMAGE_UPLOAD_TYPES,
   IMAGE_WIDTHS,
   ImageParams,
+  MenuDiff,
+  MenuDiffQuery,
   MenuParams,
+  MenuPreview,
+  MenuPreviewQuery,
   MenuVersionList,
+  MenuVersionParams,
   MenuVersionSummary,
+  PublishMenu,
   OrgParams,
   PriceList,
   PriceListInput,
@@ -480,19 +486,107 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
     app.post(
       '/orgs/:oid/menu-versions',
       {
+        // O corpo é opcional ("publicar já"), mas o Fastify valida-o mesmo ausente
+        // (`undefined` não é um objeto): sem corpo, conta como `{}`.
+        preValidation: async (request) => {
+          request.body ??= {};
+        },
         preHandler: guards.requirePermission('menu:publish', org),
         schema: {
           tags: versionTags,
           security,
           params: OrgParams,
-          summary: 'Publica o rascunho como versão imutável, com efeito imediato',
+          body: PublishMenu,
+          summary: 'Publica o rascunho como versão imutável: já, ou agendada (effectiveFrom)',
           response: { 201: MenuVersionSummary, ...guarded, 422: ApiError },
         },
       },
       async (request, reply) =>
         reply
           .code(201)
-          .send(await service.publish(tenant(request), userIdOf(request), auditContextOf(request))),
+          .send(
+            await service.publish(
+              tenant(request),
+              userIdOf(request),
+              auditContextOf(request),
+              request.body,
+            ),
+          ),
+    );
+
+    app.post(
+      '/orgs/:oid/menu-versions/:vid/cancel',
+      {
+        preHandler: guards.requirePermission('menu:publish', org),
+        schema: {
+          tags: versionTags,
+          security,
+          params: MenuVersionParams,
+          summary: 'Cancela uma versão agendada (antes da hora; depois, 409)',
+          response: { 200: MenuVersionSummary, ...guarded, 409: ApiError },
+        },
+      },
+      async (request) =>
+        service.cancelVersion(tenant(request), request.params.vid, auditContextOf(request)),
+    );
+
+    app.post(
+      '/orgs/:oid/menu-versions/:vid/restore',
+      {
+        preHandler: guards.requirePermission('menu:publish', org),
+        schema: {
+          tags: versionTags,
+          security,
+          params: MenuVersionParams,
+          summary: 'Repõe uma versão que já esteve em vigor (publica uma cópia, em vigor já)',
+          response: { 201: MenuVersionSummary, ...guarded, 409: ApiError },
+        },
+      },
+      async (request, reply) =>
+        reply
+          .code(201)
+          .send(
+            await service.restoreVersion(
+              tenant(request),
+              request.params.vid,
+              userIdOf(request),
+              auditContextOf(request),
+            ),
+          ),
+    );
+
+    app.get(
+      '/orgs/:oid/menu-diff',
+      {
+        preHandler: guards.requirePermission('catalog:edit', org),
+        schema: {
+          tags: versionTags,
+          security,
+          params: OrgParams,
+          querystring: MenuDiffQuery,
+          summary:
+            'O que muda entre duas fotografias (por omissão: da versão em vigor ao rascunho)',
+          response: { 200: MenuDiff, ...guarded },
+        },
+      },
+      async (request) => service.diff(tenant(request), request.query),
+    );
+
+    app.get(
+      '/orgs/:oid/menu-preview',
+      {
+        preHandler: guards.requirePermission('catalog:edit', org),
+        schema: {
+          tags: versionTags,
+          security,
+          params: OrgParams,
+          querystring: MenuPreviewQuery,
+          summary: 'O menu "como o cliente vê" numa loja, do rascunho ou de uma versão',
+          response: { 200: MenuPreview, ...guarded, 422: ApiError },
+        },
+      },
+      async (request) =>
+        service.preview(tenant(request), request.query.store, request.query.version ?? 'draft'),
     );
 
     // ------------------------------------------------------------ menu público

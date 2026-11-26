@@ -106,6 +106,19 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
   }),
   'GET /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
   'POST /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
+  // A versão do seed está em vigor: o dono recebe 409 (regra), o intruso 404 (acesso).
+  'POST /api/orgs/:oid/menu-versions/:vid/cancel': (v) => ({
+    url: `/api/orgs/${v.orgId}/menu-versions/${v.catalog.versionId}/cancel`,
+  }),
+  'POST /api/orgs/:oid/menu-versions/:vid/restore': (v) => ({
+    url: `/api/orgs/${v.orgId}/menu-versions/${v.catalog.versionId}/restore`,
+  }),
+  'GET /api/orgs/:oid/menu-diff': (v) => ({
+    url: `/api/orgs/${v.orgId}/menu-diff?from=${v.catalog.versionId}&to=draft`,
+  }),
+  'GET /api/orgs/:oid/menu-preview': (v) => ({
+    url: `/api/orgs/${v.orgId}/menu-preview?store=${v.storeId}`,
+  }),
 
   // pedidos e cozinha
   'GET /api/orders/:id': (v) => ({ url: `/api/orders/${v.order.id}` }),

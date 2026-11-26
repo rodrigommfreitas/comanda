@@ -99,6 +99,17 @@ export class MongoCatalogRepository implements CatalogRepository {
       { upsert: true },
     );
   }
+
+  async swapActiveVersion(ctx: TenantContext, expected: string | undefined, next: string) {
+    const res = await CatalogModel.updateOne(
+      {
+        _id: ctx.organizationId,
+        activeMenuVersionId: expected === undefined ? { $exists: false } : expected,
+      },
+      { $set: { activeMenuVersionId: next } },
+    );
+    return res.modifiedCount > 0;
+  }
 }
 
 type StoredProduct = ProductData & {
@@ -198,11 +209,28 @@ export class MongoProductRepository implements ProductRepository {
 
 type StoredMenuVersion = {
   _id: string;
+  organizationId: string;
   publishedBy: string;
   effectiveFrom: Date;
   productCount: number;
+  pending?: boolean;
+  activatedAt?: Date;
+  cancelledAt?: Date;
+  restoredFrom?: string;
   snapshot: MenuSnapshot;
 };
+
+/** Tudo menos a fotografia (que pode ter centenas de KB). */
+const RECORD_FIELDS = {
+  organizationId: 1,
+  publishedBy: 1,
+  effectiveFrom: 1,
+  productCount: 1,
+  pending: 1,
+  activatedAt: 1,
+  cancelledAt: 1,
+  restoredFrom: 1,
+} as const;
 
 function toRecord(doc: Omit<StoredMenuVersion, 'snapshot'>): MenuVersionRecord {
   return {
@@ -210,13 +238,24 @@ function toRecord(doc: Omit<StoredMenuVersion, 'snapshot'>): MenuVersionRecord {
     publishedBy: doc.publishedBy,
     effectiveFrom: doc.effectiveFrom.toISOString(),
     productCount: doc.productCount,
+    // As versões de antes desta fatia não têm o campo: nenhuma está pendente.
+    pending: doc.pending ?? false,
+    activatedAt: doc.activatedAt?.toISOString(),
+    cancelledAt: doc.cancelledAt?.toISOString(),
+    restoredFrom: doc.restoredFrom,
   };
 }
 
 export class MongoMenuVersionRepository implements MenuVersionRepository {
   async create(
     ctx: TenantContext,
-    input: { snapshot: MenuSnapshot; publishedBy: string; effectiveFrom: Date },
+    input: {
+      snapshot: MenuSnapshot;
+      publishedBy: string;
+      effectiveFrom: Date;
+      pending: boolean;
+      restoredFrom?: string;
+    },
   ) {
     // Model.create(array) aceita a sessão da transação via AsyncLocalStorage.
     const [doc] = await MenuVersionModel.create([
@@ -224,6 +263,7 @@ export class MongoMenuVersionRepository implements MenuVersionRepository {
         ...input,
         organizationId: ctx.organizationId,
         productCount: input.snapshot.products.length,
+        ...(input.pending ? {} : { activatedAt: input.effectiveFrom }),
       },
     ]);
     if (!doc) throw new Error('Versão do menu não criada');
@@ -238,14 +278,54 @@ export class MongoMenuVersionRepository implements MenuVersionRepository {
     return doc?.snapshot ?? null;
   }
 
+  async findRecord(ctx: TenantContext, id: string) {
+    const doc = await MenuVersionModel.findOne(
+      { _id: id, organizationId: ctx.organizationId },
+      RECORD_FIELDS,
+    ).lean<Omit<StoredMenuVersion, 'snapshot'>>();
+    return doc ? toRecord(doc) : null;
+  }
+
   async list(ctx: TenantContext, limit: number) {
-    const docs = await MenuVersionModel.find(
-      { organizationId: ctx.organizationId },
-      { publishedBy: 1, effectiveFrom: 1, productCount: 1 },
-    )
-      .sort({ effectiveFrom: -1 })
+    const docs = await MenuVersionModel.find({ organizationId: ctx.organizationId }, RECORD_FIELDS)
+      .sort({ effectiveFrom: -1, createdAt: -1 })
       .limit(limit)
       .lean<Omit<StoredMenuVersion, 'snapshot'>[]>();
     return docs.map(toRecord);
+  }
+
+  async cancel(ctx: TenantContext, id: string, at: Date) {
+    const res = await MenuVersionModel.updateOne(
+      { _id: id, organizationId: ctx.organizationId, pending: true },
+      { $set: { pending: false, cancelledAt: at } },
+    );
+    return res.modifiedCount > 0;
+  }
+
+  async duePending(ctx: TenantContext, now: Date) {
+    const docs = await MenuVersionModel.find(
+      { organizationId: ctx.organizationId, pending: true, effectiveFrom: { $lte: now } },
+      RECORD_FIELDS,
+    )
+      .sort({ effectiveFrom: -1, createdAt: -1 })
+      .lean<Omit<StoredMenuVersion, 'snapshot'>[]>();
+    return docs.map(toRecord);
+  }
+
+  async markActivated(ctx: TenantContext, ids: string[], at: Date) {
+    await MenuVersionModel.updateMany(
+      { _id: { $in: ids }, organizationId: ctx.organizationId, pending: true },
+      { $set: { pending: false, activatedAt: at } },
+    );
+  }
+
+  async nextDueOrganization(now: Date) {
+    const doc = await MenuVersionModel.findOne(
+      { pending: true, effectiveFrom: { $lte: now } },
+      { organizationId: 1 },
+    )
+      .sort({ effectiveFrom: 1 })
+      .lean<Pick<StoredMenuVersion, 'organizationId'>>();
+    return doc?.organizationId ?? null;
   }
 }

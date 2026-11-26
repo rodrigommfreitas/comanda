@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type {
   CreateCategory,
   ErrorDetail,
+  MenuDiff,
+  MenuDiffQuery,
+  MenuPreview,
   MenuPublishedEvent,
   MenuVersionSummary,
   OptionGroup,
@@ -9,13 +12,14 @@ import type {
   Product,
   ProductInput,
   ProductPrices,
+  PublishMenu,
   Store,
   StoreMenu,
   UpdateCategory,
 } from '@comanda/contract';
 import { IMAGE_WIDTHS, type ImageWidth } from '@comanda/contract';
 import type { ObjectStorage, StoredObject } from '../../platform/storage/index.ts';
-import type { AuditContext, AuditRecorder } from '../../platform/audit.ts';
+import { systemAuditContext, type AuditContext, type AuditRecorder } from '../../platform/audit.ts';
 import { inTransaction } from '../../platform/db/mongo.ts';
 import { conflict, notFound, unprocessable, unsupportedMediaType } from '../../platform/errors.ts';
 import type { EventBus } from '../../platform/eventbus/index.ts';
@@ -24,11 +28,39 @@ import type {
   CatalogData,
   CatalogRepository,
   MenuSnapshot,
+  MenuVersionRecord,
   MenuVersionRepository,
   ProductData,
   ProductRepository,
 } from './repository.ts';
+import { diffSnapshots, EMPTY_SNAPSHOT, type LabeledSnapshot } from './diff.ts';
 import { imageKey, toWebpVariants, UnsupportedImageError } from './images.ts';
+
+/** Agendar até um ano à frente (mais do que isso é quase de certeza um engano na data). */
+const MAX_SCHEDULE_MS = 366 * 24 * 60 * 60 * 1000;
+/** Quantas organizações o worker trata numa passagem (a seguinte continua). */
+const MAX_ACTIVATIONS_PER_RUN = 100;
+
+/** O estado de uma versão, visto da versão em vigor da organização. */
+function summaryOf(record: MenuVersionRecord, activeId: string | undefined): MenuVersionSummary {
+  const status = record.cancelledAt
+    ? 'cancelled'
+    : record.id === activeId
+      ? 'active'
+      : record.pending
+        ? 'scheduled'
+        : 'past';
+  return {
+    id: record.id,
+    effectiveFrom: record.effectiveFrom,
+    publishedBy: record.publishedBy,
+    productCount: record.productCount,
+    active: status === 'active',
+    status,
+    ...(record.restoredFrom ? { restoredFrom: record.restoredFrom } : {}),
+    ...(record.cancelledAt ? { cancelledAt: record.cancelledAt } : {}),
+  };
+}
 
 /** O que o `catalog` precisa do `tenancy`, sem conhecer a sua coleção. */
 export interface StoreDirectory {
@@ -546,61 +578,216 @@ export function createCatalogService(deps: CatalogDeps) {
 
     async listVersions(ctx: TenantContext): Promise<MenuVersionSummary[]> {
       const [records, catalog] = await Promise.all([versions.list(ctx, 50), catalogs.get(ctx)]);
-      return records.map((r) => ({ ...r, active: r.id === catalog.activeMenuVersionId }));
+      return records.map((r) => summaryOf(r, catalog.activeMenuVersionId));
     },
 
     /**
-     * Publica o rascunho como uma versão imutável, com efeito imediato.
-     * Criar a versão e ativá-la acontecem numa TRANSAÇÃO: nunca fica uma versão ativa
-     * que não existe, nem uma versão criada que devia estar ativa e não está.
+     * Publica o rascunho como uma versão imutável. Sem data (ou com uma que já passou),
+     * entra em vigor já: criar a versão e ativá-la acontecem numa TRANSAÇÃO (nunca fica
+     * uma versão ativa que não existe, nem uma criada que devia estar ativa e não está).
+     * Com uma data futura, fica AGENDADA: as lojas continuam com a atual, e o worker
+     * ativa-a a essa hora (`activateDue`).
      */
     async publish(
       ctx: TenantContext,
       userId: string,
       who: AuditContext,
+      input: PublishMenu = {},
     ): Promise<MenuVersionSummary> {
-      const [catalog, active] = await Promise.all([
-        catalogs.get(ctx),
-        products.list(ctx, { includeArchived: false }),
-      ]);
-      if (catalog.priceLists.length === 0) {
-        throw unprocessable('Crie pelo menos uma tabela de preços antes de publicar');
+      const at = now();
+      const requested = input.effectiveFrom ? new Date(input.effectiveFrom) : at;
+      if (requested.getTime() - at.getTime() > MAX_SCHEDULE_MS) {
+        throw unprocessable('Só se agenda até um ano à frente', [
+          rule('body/effectiveFrom', 'range', 'Até um ano a partir de agora'),
+        ]);
       }
-      if (active.length === 0) throw unprocessable('O catálogo não tem produtos');
-      const problems = missingPrices(catalog, active);
-      if (problems.length > 0) throw unprocessable('Há produtos sem preço', problems);
+      const scheduled = requested > at;
+      const effectiveFrom = scheduled ? requested : at;
+      const { catalog, snapshot } = await publishableSnapshot(ctx);
 
-      const snapshot: MenuSnapshot = {
-        categories: catalog.categories,
-        stationTypes: catalog.stationTypes,
-        priceLists: catalog.priceLists,
-        products: active.map(({ id, archived: _a, updatedAt: _u, ...data }) => ({ id, ...data })),
-      };
       const record = await inTransaction(async () => {
         const created = await versions.create(ctx, {
           snapshot,
           publishedBy: userId,
-          effectiveFrom: now(),
+          effectiveFrom,
+          pending: scheduled,
         });
-        await catalogs.setActiveVersion(ctx, created.id);
+        if (!scheduled) await catalogs.setActiveVersion(ctx, created.id);
         await deps.audit(ctx, who, {
           action: 'menu.publish',
           target: { type: 'menuVersion', id: created.id },
           before: { activeMenuVersionId: catalog.activeMenuVersionId ?? null },
-          after: { activeMenuVersionId: created.id, productCount: created.productCount },
+          after: {
+            effectiveFrom: effectiveFrom.toISOString(),
+            scheduled,
+            productCount: created.productCount,
+          },
         });
         return created;
       });
 
-      // Depois do commit: avisar todas as lojas da organização (quiosques e menus online).
-      const event: MenuPublishedEvent = {
-        type: 'menu.published',
-        payload: { versionId: record.id },
-      };
-      for (const storeId of await stores.storeIdsOf(ctx)) {
-        await bus.publish(`menu:${storeId}`, event);
+      // Depois do commit: avisar todas as lojas (quiosques e menus online recarregam).
+      if (!scheduled) await announceVersion(ctx, record.id);
+      return summaryOf(record, scheduled ? catalog.activeMenuVersionId : record.id);
+    },
+
+    /** Cancela uma versão agendada, antes da hora. Depois de entrar em vigor: 409. */
+    async cancelVersion(ctx: TenantContext, versionId: string, who: AuditContext) {
+      const record = await versions.findRecord(ctx, versionId);
+      if (!record) throw notFound();
+      if (!record.pending) {
+        throw conflict(
+          record.cancelledAt ? 'Esta versão já foi cancelada' : 'Esta versão já entrou em vigor',
+        );
       }
-      return { ...record, active: true };
+      await inTransaction(async () => {
+        // Atómico: o worker pode estar a ativá-la neste instante; só um dos dois ganha.
+        if (!(await versions.cancel(ctx, versionId, now()))) {
+          throw conflict('Esta versão acabou de entrar em vigor');
+        }
+        await deps.audit(ctx, who, {
+          action: 'menu.cancel',
+          target: { type: 'menuVersion', id: versionId },
+          before: { effectiveFrom: record.effectiveFrom },
+        });
+      });
+      const catalog = await catalogs.get(ctx);
+      const updated = await versions.findRecord(ctx, versionId);
+      if (!updated) throw notFound();
+      return summaryOf(updated, catalog.activeMenuVersionId);
+    },
+
+    /**
+     * Repõe uma versão que já esteve em vigor: publica uma CÓPIA dela, em vigor já, com
+     * `restoredFrom`. O histórico fica linear ("Z, reposta a partir de X") e a regra
+     * "em vigor = a mais recente cuja hora chegou" não tem exceções (ADR 0005, nota).
+     */
+    async restoreVersion(
+      ctx: TenantContext,
+      versionId: string,
+      userId: string,
+      who: AuditContext,
+    ): Promise<MenuVersionSummary> {
+      const [record, snapshot, catalog] = [
+        await versions.findRecord(ctx, versionId),
+        await versions.findSnapshot(ctx, versionId),
+        await catalogs.get(ctx),
+      ];
+      if (!record || !snapshot) throw notFound();
+      if (!record.activatedAt) throw conflict('Só se repõe uma versão que já esteve em vigor');
+      if (catalog.activeMenuVersionId === versionId) throw conflict('Esta versão já está em vigor');
+      const created = await inTransaction(async () => {
+        const copy = await versions.create(ctx, {
+          snapshot,
+          publishedBy: userId,
+          effectiveFrom: now(),
+          pending: false,
+          restoredFrom: versionId,
+        });
+        await catalogs.setActiveVersion(ctx, copy.id);
+        await deps.audit(ctx, who, {
+          action: 'menu.restore',
+          target: { type: 'menuVersion', id: copy.id },
+          before: { activeMenuVersionId: catalog.activeMenuVersionId ?? null },
+          after: { activeMenuVersionId: copy.id, restoredFrom: versionId },
+        });
+        return copy;
+      });
+      await announceVersion(ctx, created.id);
+      return summaryOf(created, created.id);
+    },
+
+    /**
+     * TAREFA DO WORKER: põe em vigor as versões agendadas cuja hora chegou. Uma
+     * organização de cada vez: a pendente mais recente ganha; as mais antigas (que nunca
+     * chegaram a estar em vigor, ex.: duas agendadas para antes desta passagem) ficam
+     * "ultrapassadas". Sem lock: a troca é um compare-and-swap, e só quem ganha avisa.
+     * Devolve quantas versões pôs em vigor.
+     */
+    async activateDue(): Promise<number> {
+      let activated = 0;
+      for (let i = 0; i < MAX_ACTIVATIONS_PER_RUN; i++) {
+        const at = now();
+        const organizationId = await versions.nextDueOrganization(at);
+        if (!organizationId) break;
+        const ctx: TenantContext = { organizationId };
+        const due = await versions.duePending(ctx, at);
+        const newest = due[0];
+        if (!newest) continue;
+        const catalog = await catalogs.get(ctx);
+        const current = catalog.activeMenuVersionId
+          ? await versions.findRecord(ctx, catalog.activeMenuVersionId)
+          : null;
+        // Uma publicação imediata MAIS RECENTE já está em vigor: a agendada ficou para trás.
+        const superseded = current !== null && current.effectiveFrom > newest.effectiveFrom;
+        const won = await inTransaction(async () => {
+          const swapped =
+            !superseded &&
+            (await catalogs.swapActiveVersion(ctx, catalog.activeMenuVersionId, newest.id));
+          await versions.markActivated(
+            ctx,
+            due.map((v) => v.id),
+            at,
+          );
+          if (swapped) {
+            await deps.audit(ctx, systemAuditContext('worker', randomUUID()), {
+              action: 'menu.activate',
+              target: { type: 'menuVersion', id: newest.id },
+              before: { activeMenuVersionId: catalog.activeMenuVersionId ?? null },
+              after: { activeMenuVersionId: newest.id, effectiveFrom: newest.effectiveFrom },
+            });
+          }
+          return swapped;
+        });
+        if (won) {
+          await announceVersion(ctx, newest.id);
+          activated += 1;
+        }
+      }
+      return activated;
+    },
+
+    /**
+     * O menu "como o cliente vê" numa loja, de um rascunho ou de uma versão que ainda
+     * não está em vigor (ex.: uma agendada). Com o que está esgotado agora na loja.
+     */
+    async preview(
+      ctx: TenantContext,
+      storeId: string,
+      version: 'draft' | string,
+    ): Promise<MenuPreview> {
+      // A loja tem de ser desta organização (senão 404, como qualquer recurso de outro inquilino).
+      const store = await stores.getStore({ ...ctx, storeId });
+      const found = await stores.findPublicStoreById(storeId);
+      if (!found || found.organization.id !== ctx.organizationId) throw notFound();
+      if (!store.priceListId) {
+        throw unprocessable('Esta loja ainda não tem tabela de preços');
+      }
+      const snapshot =
+        version === 'draft'
+          ? (await draftSnapshot(ctx)).snapshot
+          : await versions.findSnapshot(ctx, version);
+      if (!snapshot) throw notFound();
+      const { soldOut } = await deps.availability({ ...ctx, storeId });
+      const { versionId: _v, ...menu } = menuForStore(
+        snapshot,
+        version === 'draft' ? '' : version,
+        found.organization,
+        store,
+        store.priceListId,
+        soldOut,
+      );
+      return { version, menu };
+    },
+
+    /**
+     * O que muda entre duas fotografias do menu: por omissão, da versão em vigor para o
+     * rascunho ("o que muda se publicar"). A comparação é a função pura `diffSnapshots`.
+     */
+    async diff(ctx: TenantContext, query: MenuDiffQuery): Promise<MenuDiff> {
+      const from = await resolveSnapshot(ctx, query.from ?? 'active');
+      const to = await resolveSnapshot(ctx, query.to ?? 'draft');
+      return diffSnapshots(from, to);
     },
 
     // ---------------------------------------------------------------- para os pedidos
@@ -678,6 +865,50 @@ export function createCatalogService(deps: CatalogDeps) {
       return menuOf(await stores.findPublicStoreById(storeId));
     },
   };
+
+  /** O rascunho como fotografia (produtos ativos), sem validar se está completo. */
+  async function draftSnapshot(ctx: TenantContext) {
+    const catalog = await catalogs.get(ctx);
+    const active = await products.list(ctx, { includeArchived: false });
+    const snapshot: MenuSnapshot = {
+      categories: catalog.categories,
+      stationTypes: catalog.stationTypes,
+      priceLists: catalog.priceLists,
+      products: active.map(({ id, archived: _a, updatedAt: _u, ...data }) => ({ id, ...data })),
+    };
+    return { catalog, active, snapshot };
+  }
+
+  /** O rascunho, se puder ser publicado: com tabelas, com produtos e com todos os preços. */
+  async function publishableSnapshot(ctx: TenantContext) {
+    const { catalog, active, snapshot } = await draftSnapshot(ctx);
+    if (catalog.priceLists.length === 0) {
+      throw unprocessable('Crie pelo menos uma tabela de preços antes de publicar');
+    }
+    if (active.length === 0) throw unprocessable('O catálogo não tem produtos');
+    const problems = missingPrices(catalog, active);
+    if (problems.length > 0) throw unprocessable('Há produtos sem preço', problems);
+    return { catalog, snapshot };
+  }
+
+  /** A versão em vigor, o rascunho ou uma versão pelo id, para comparar. */
+  async function resolveSnapshot(ctx: TenantContext, ref: string): Promise<LabeledSnapshot> {
+    if (ref === 'draft') return { label: 'draft', snapshot: (await draftSnapshot(ctx)).snapshot };
+    const id = ref === 'active' ? (await catalogs.get(ctx)).activeMenuVersionId : ref;
+    // Nada publicado ainda: compara-se com um menu vazio (tudo aparece como novo).
+    if (id === undefined) return { label: 'empty', snapshot: EMPTY_SNAPSHOT };
+    const snapshot = await versions.findSnapshot(ctx, id);
+    if (!snapshot) throw notFound('Versão do menu não encontrada');
+    return { label: id, snapshot };
+  }
+
+  /** Depois do commit: todas as lojas da organização recarregam o menu. */
+  async function announceVersion(ctx: TenantContext, versionId: string) {
+    const event: MenuPublishedEvent = { type: 'menu.published', payload: { versionId } };
+    for (const storeId of await stores.storeIdsOf(ctx)) {
+      await bus.publish(`menu:${storeId}`, event);
+    }
+  }
 
   /** Aponta o produto para outra foto (ou nenhuma), com a auditoria, numa transação. */
   async function changeImage(

@@ -85,6 +85,15 @@ const menuVersionSchema = new Schema(
     organizationId: { type: String, required: true },
     publishedBy: { type: String, required: true },
     effectiveFrom: { type: Date, required: true },
+    /**
+     * À espera da sua hora (agendada e ainda não ativada nem cancelada). O worker só lê
+     * estas: o índice parcial tem só as pendentes, por isso fica minúsculo.
+     */
+    pending: { type: Boolean, required: true, default: false },
+    activatedAt: { type: Date },
+    cancelledAt: { type: Date },
+    /** Uma versão reposta é uma cópia de outra (o histórico fica linear). */
+    restoredFrom: { type: String },
     productCount: { type: Number, required: true },
     snapshot: { type: Schema.Types.Mixed, required: true },
   },
@@ -92,6 +101,11 @@ const menuVersionSchema = new Schema(
 );
 // A versão em vigor e o histórico, da mais recente para a mais antiga.
 menuVersionSchema.index({ organizationId: 1, effectiveFrom: -1 });
+// O worker: as versões pendentes cuja hora chegou, de todas as organizações.
+menuVersionSchema.index(
+  { effectiveFrom: 1 },
+  { name: 'pending_by_time', partialFilterExpression: { pending: true } },
+);
 
 export const CatalogModel = mongoose.model('Catalog', catalogSchema);
 export const ProductModel = mongoose.model('Product', productSchema);

@@ -30,6 +30,15 @@ export interface CatalogRepository {
   addPriceList(ctx: TenantContext, priceList: PriceList): Promise<void>;
   renamePriceList(ctx: TenantContext, id: string, name: string): Promise<PriceList | null>;
   setActiveVersion(ctx: TenantContext, versionId: string): Promise<void>;
+  /**
+   * Troca a versão em vigor só se ainda for `expected` (compare-and-swap). Duas cópias
+   * do worker: só uma ganha, e só essa avisa as lojas.
+   */
+  swapActiveVersion(
+    ctx: TenantContext,
+    expected: string | undefined,
+    next: string,
+  ): Promise<boolean>;
 }
 
 /** Um produto tal como se grava (sem id, datas nem estado de arquivo). */
@@ -71,13 +80,36 @@ export interface MenuVersionRecord {
   effectiveFrom: string;
   publishedBy: string;
   productCount: number;
+  pending: boolean;
+  activatedAt: string | undefined;
+  cancelledAt: string | undefined;
+  restoredFrom: string | undefined;
 }
 
 export interface MenuVersionRepository {
   create(
     ctx: TenantContext,
-    input: { snapshot: MenuSnapshot; publishedBy: string; effectiveFrom: Date },
+    input: {
+      snapshot: MenuSnapshot;
+      publishedBy: string;
+      effectiveFrom: Date;
+      /** true: agendada (o worker ativa-a); false: já em vigor (`activatedAt` = agora). */
+      pending: boolean;
+      restoredFrom?: string;
+    },
   ): Promise<MenuVersionRecord>;
   findSnapshot(ctx: TenantContext, id: string): Promise<MenuSnapshot | null>;
+  findRecord(ctx: TenantContext, id: string): Promise<MenuVersionRecord | null>;
   list(ctx: TenantContext, limit: number): Promise<MenuVersionRecord[]>;
+  /** Cancela uma versão AINDA pendente (atómico: false se já foi ativada ou cancelada). */
+  cancel(ctx: TenantContext, id: string, at: Date): Promise<boolean>;
+  /** As pendentes desta organização cuja hora chegou, da mais recente para a mais antiga. */
+  duePending(ctx: TenantContext, now: Date): Promise<MenuVersionRecord[]>;
+  /** Deixam de estar pendentes (a mais recente entrou em vigor; as outras foram ultrapassadas). */
+  markActivated(ctx: TenantContext, ids: string[], at: Date): Promise<void>;
+  /**
+   * TAREFA DO SISTEMA (sem inquilino, como o `expireOneDue`): a organização da pendente
+   * mais antiga cuja hora chegou, ou null. O worker trata uma organização de cada vez.
+   */
+  nextDueOrganization(now: Date): Promise<string | null>;
 }

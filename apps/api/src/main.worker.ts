@@ -1,4 +1,5 @@
 import pino from 'pino';
+import { createModules } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createOrdersJobs } from './modules/orders/index.ts';
 import { createRecordingBus } from './modules/realtime/index.ts';
@@ -6,8 +7,8 @@ import { connectMongo, disconnectMongo } from './platform/db/mongo.ts';
 import { createEventBus } from './platform/eventbus/index.ts';
 
 /**
- * Processo do worker: trabalho que não deve correr dentro de um pedido HTTP
- * (expirar pedidos; mais tarde, ativar versões do menu, imagens, resumos). Não recebe HTTP.
+ * Processo do worker: trabalho que não deve correr dentro de um pedido HTTP: expirar
+ * pedidos por pagar e pôr em vigor as versões do menu agendadas. Não recebe HTTP.
  *
  * Publica no MESMO EventBus da API (Redis): é assim que um pedido expirado aqui sai da
  * fila da caixa que está aberta numa instância da API.
@@ -27,6 +28,13 @@ const bus = createEventBus(config.REDIS_URL);
 const orders = createOrdersJobs({
   bus: createRecordingBus(bus, (error) => log.error({ err: error }, 'evento não guardado')),
 });
+// Os módulos ligados como na API (o catálogo precisa das lojas, da auditoria e do bus).
+// Nenhum serve HTTP aqui: só se chamam as tarefas.
+const modules = createModules({
+  bus,
+  config,
+  log: (message, data) => log.error(data, message),
+});
 log.info('worker a correr');
 
 const TICK_MS = 10_000;
@@ -41,6 +49,12 @@ function tick(): void {
       if (expired > 0) log.info({ expired }, 'pedidos por pagar expirados');
     } catch (error) {
       log.error({ err: error }, 'falha ao expirar pedidos');
+    }
+    try {
+      const activated = await modules.catalog.service.activateDue();
+      if (activated > 0) log.info({ activated }, 'versões do menu em vigor');
+    } catch (error) {
+      log.error({ err: error }, 'falha ao ativar versões do menu');
     } finally {
       running = null;
     }

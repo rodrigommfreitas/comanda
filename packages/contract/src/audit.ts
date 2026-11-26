@@ -8,7 +8,10 @@ import { Uuid } from './common.ts';
 export const AuditAction = Type.Union([
   Type.Literal('price.update'), // preços de um produto
   Type.Literal('store.price_list'), // a tabela de preços de uma loja
-  Type.Literal('menu.publish'),
+  Type.Literal('menu.publish'), // com `effectiveFrom`: agora ou agendada
+  Type.Literal('menu.cancel'), // cancelou uma versão agendada
+  Type.Literal('menu.restore'), // repôs uma versão antiga (uma cópia, em vigor já)
+  Type.Literal('menu.activate'), // o worker pôs em vigor uma versão agendada
   Type.Literal('product.image'), // pôr, trocar ou tirar a foto de um produto
   Type.Literal('device.approve'),
   Type.Literal('device.revoke'),

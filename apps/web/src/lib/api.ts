@@ -6,8 +6,11 @@ import {
   AuditPage,
   Category,
   CategoryList,
+  MenuDiff,
+  MenuPreview,
   MenuVersionList,
   MenuVersionSummary,
+  type PublishMenu,
   PriceList,
   PriceListList,
   Product,
@@ -273,8 +276,21 @@ export const api = {
   removeImage: (orgId: string, id: string) =>
     request(`/api/orgs/${orgId}/products/${id}/image`, Product, { method: 'DELETE' }),
   menuVersions: (orgId: string) => request(`/api/orgs/${orgId}/menu-versions`, MenuVersionList),
-  publishMenu: (orgId: string) =>
-    request(`/api/orgs/${orgId}/menu-versions`, MenuVersionSummary, { method: 'POST' }),
+  publishMenu: (orgId: string, body: PublishMenu = {}) =>
+    request(`/api/orgs/${orgId}/menu-versions`, MenuVersionSummary, { method: 'POST', body }),
+  cancelVersion: (orgId: string, versionId: string) =>
+    request(`/api/orgs/${orgId}/menu-versions/${versionId}/cancel`, MenuVersionSummary, {
+      method: 'POST',
+    }),
+  restoreVersion: (orgId: string, versionId: string) =>
+    request(`/api/orgs/${orgId}/menu-versions/${versionId}/restore`, MenuVersionSummary, {
+      method: 'POST',
+    }),
+  /** `from`/`to`: 'active', 'draft' ou o id de uma versão. */
+  menuDiff: (orgId: string, from: string, to: string) =>
+    request(`/api/orgs/${orgId}/menu-diff?${toQuery({ from, to })}`, MenuDiff),
+  menuPreview: (orgId: string, storeId: string, version: string) =>
+    request(`/api/orgs/${orgId}/menu-preview?${toQuery({ store: storeId, version })}`, MenuPreview),
 };
 
 /** O 409 "o total mudou": devolve o novo total, ou undefined se o erro for outro. */

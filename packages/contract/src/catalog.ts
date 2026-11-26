@@ -214,15 +214,127 @@ export type ProductPrices = Type.Static<typeof ProductPrices>;
 
 // ------------------------------------------------------------------ versões do menu
 
+/**
+ * O estado de uma versão: `active` (em vigor), `scheduled` (à espera da sua hora),
+ * `past` (esteve em vigor, ou foi ultrapassada por uma mais recente) e `cancelled`.
+ */
+export const MenuVersionStatus = Type.Union([
+  Type.Literal('active'),
+  Type.Literal('scheduled'),
+  Type.Literal('past'),
+  Type.Literal('cancelled'),
+]);
+export type MenuVersionStatus = Type.Static<typeof MenuVersionStatus>;
+
 export const MenuVersionSummary = Type.Object({
   id: Uuid,
   effectiveFrom: Type.String({ format: 'date-time' }),
   publishedBy: Uuid,
   productCount: Type.Integer({ minimum: 0 }),
+  /** O mesmo que `status === 'active'` (mantido para quem já o lia). */
   active: Type.Boolean(),
+  status: MenuVersionStatus,
+  /** Uma versão reposta: a cópia de qual. */
+  restoredFrom: Type.Optional(Uuid),
+  cancelledAt: Type.Optional(Type.String({ format: 'date-time' })),
 });
 export type MenuVersionSummary = Type.Static<typeof MenuVersionSummary>;
 export const MenuVersionList = Type.Object({ items: Type.Array(MenuVersionSummary) });
+
+export const MenuVersionParams = Type.Object(
+  { oid: Uuid, vid: Uuid },
+  { additionalProperties: false },
+);
+export type MenuVersionParams = Type.Static<typeof MenuVersionParams>;
+
+/**
+ * Publicar: sem `effectiveFrom` (ou com uma data que já passou), entra em vigor já. Com
+ * uma data futura, fica agendada e o worker ativa-a a essa hora. Até um ano à frente.
+ */
+export const PublishMenu = Type.Object(
+  { effectiveFrom: Type.Optional(Type.String({ format: 'date-time' })) },
+  { additionalProperties: false },
+);
+export type PublishMenu = Type.Static<typeof PublishMenu>;
+
+// ------------------------------------------------------------------ comparar e pré-visualizar
+
+/** O que se compara: `active` (a versão em vigor), `draft` (o rascunho) ou o id de uma versão. */
+const MenuRef = Type.Union([
+  Type.Literal('active'),
+  Type.Literal('draft'),
+  Type.String({ format: 'uuid' }),
+]);
+
+export const MenuDiffQuery = Type.Object(
+  { from: Type.Optional(MenuRef), to: Type.Optional(MenuRef) },
+  { additionalProperties: false },
+);
+export type MenuDiffQuery = Type.Static<typeof MenuDiffQuery>;
+
+/** Um preço que muda numa tabela. Sem `before`: passa a ter preço; sem `after`: deixa de ter. */
+export const PriceChange = Type.Object({
+  /** O produto, ou "Grupo: Opção". */
+  item: Type.String(),
+  priceList: Type.String(),
+  before: Type.Optional(Cents),
+  after: Type.Optional(Cents),
+});
+export type PriceChange = Type.Static<typeof PriceChange>;
+
+/** Um campo que muda, já em texto para mostrar ("Hambúrgueres" → "Menus"). */
+export const FieldChange = Type.Object({
+  field: Type.Union([
+    Type.Literal('name'),
+    Type.Literal('description'),
+    Type.Literal('category'),
+    Type.Literal('allergens'),
+    Type.Literal('productionMode'),
+    Type.Literal('station'),
+    Type.Literal('image'),
+    Type.Literal('options'),
+  ]),
+  before: Type.Optional(Type.String()),
+  after: Type.Optional(Type.String()),
+});
+export type FieldChange = Type.Static<typeof FieldChange>;
+
+const NamedRef = Type.Object({ id: Uuid, name: Type.String() });
+
+export const MenuDiff = Type.Object({
+  from: Type.Union([Type.Literal('draft'), Type.Literal('empty'), Uuid]),
+  to: Type.Union([Type.Literal('draft'), Type.Literal('empty'), Uuid]),
+  products: Type.Object({
+    added: Type.Array(NamedRef),
+    removed: Type.Array(NamedRef),
+    changed: Type.Array(
+      Type.Object({
+        id: Uuid,
+        name: Type.String(),
+        fields: Type.Array(FieldChange),
+        prices: Type.Array(PriceChange),
+      }),
+    ),
+  }),
+  categories: Type.Object({
+    added: Type.Array(Type.String()),
+    removed: Type.Array(Type.String()),
+    renamed: Type.Array(Type.Object({ from: Type.String(), to: Type.String() })),
+  }),
+  /** Nada muda (ex.: publicar o rascunho seria igual à versão em vigor). */
+  empty: Type.Boolean(),
+});
+export type MenuDiff = Type.Static<typeof MenuDiff>;
+
+export const MenuPreviewQuery = Type.Object(
+  {
+    store: Uuid,
+    /** `draft` (por omissão) ou o id de uma versão (ex.: uma agendada). */
+    version: Type.Optional(Type.Union([Type.Literal('draft'), Type.String({ format: 'uuid' })])),
+  },
+  { additionalProperties: false },
+);
+export type MenuPreviewQuery = Type.Static<typeof MenuPreviewQuery>;
 
 // ------------------------------------------------------------------ menu público de uma loja
 
@@ -269,3 +381,13 @@ export const StoreMenu = Type.Object({
   ),
 });
 export type StoreMenu = Type.Static<typeof StoreMenu>;
+
+/**
+ * O menu "como o cliente vê", de um rascunho ou de uma versão que ainda não está em vigor.
+ * A mesma forma do menu público, mas `version` diz o que se está a ver.
+ */
+export const MenuPreview = Type.Object({
+  version: Type.Union([Type.Literal('draft'), Uuid]),
+  menu: Type.Omit(StoreMenu, ['versionId']),
+});
+export type MenuPreview = Type.Static<typeof MenuPreview>;

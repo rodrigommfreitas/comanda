@@ -13,6 +13,7 @@ import type {
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { Field, FormError, SubmitButton } from '@/components/form';
 import { ProductsSection } from './products-section';
+import { VersionsSection } from './versions-section';
 import { reorder } from './reorder';
 
 /** Tudo o que o editor mostra, lido de uma vez (e relido depois de cada mudança). */
@@ -104,8 +105,14 @@ export function CatalogEditor({ orgId }: { orgId: string }) {
       <Section title={`Produtos (${data.products.length})`} open>
         <ProductsSection orgId={orgId} data={data} onChange={reload} />
       </Section>
-      <Section title="Publicar" open>
-        <PublishSection orgId={orgId} versions={data.versions} onChange={reload} />
+      <Section title="Publicar e versões" open>
+        <VersionsSection
+          orgId={orgId}
+          versions={data.versions}
+          stores={data.stores}
+          currency={data.organization.currency}
+          onChange={reload}
+        />
       </Section>
     </div>
   );
@@ -416,84 +423,6 @@ function PriceListsSection({
         })}
       </ul>
       <FormError message={error} />
-    </>
-  );
-}
-
-// ------------------------------------------------------------------ publicar
-
-function PublishSection({
-  orgId,
-  versions,
-  onChange,
-}: {
-  orgId: string;
-  versions: MenuVersionSummary[];
-  onChange: () => void;
-}) {
-  const [problem, setProblem] = useState<{ message: string; details: string[] } | null>(null);
-  const [published, setPublished] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
-  async function publish() {
-    setPending(true);
-    setProblem(null);
-    setPublished(null);
-    try {
-      const version = await api.publishMenu(orgId);
-      setPublished(`Publicado: ${version.productCount} produtos já estão nas lojas.`);
-      onChange();
-    } catch (e) {
-      // O 422 diz exatamente o que falta (ex.: um produto sem preço numa tabela).
-      setProblem({
-        message: errorMessage(e).split(':')[0] ?? errorMessage(e),
-        details: e instanceof ApiRequestError ? (e.body?.details ?? []).map((d) => d.message) : [],
-      });
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <>
-      <p className="text-sm text-muted-foreground">
-        Publicar cria uma versão imutável do catálogo e dos preços, com efeito imediato em todas as
-        lojas. As versões antigas ficam no histórico.
-      </p>
-      <button
-        type="button"
-        onClick={() => void publish()}
-        disabled={pending}
-        className="self-start rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-      >
-        Publicar o menu
-      </button>
-      <div role="status">{published && <p className="text-success">{published}</p>}</div>
-      {problem && (
-        <div role="alert" className="flex flex-col gap-1 text-danger">
-          <p>{problem.message}</p>
-          {problem.details.length > 0 && (
-            <ul className="list-disc pl-6 text-sm">
-              {problem.details.map((d) => (
-                <li key={d}>{d}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      <h3 className="font-medium">Versões</h3>
-      {versions.length === 0 ? (
-        <p className="text-muted-foreground">Nada publicado ainda.</p>
-      ) : (
-        <ol aria-label="Versões publicadas" className="flex flex-col gap-1 text-sm">
-          {versions.map((v) => (
-            <li key={v.id}>
-              {new Date(v.effectiveFrom).toLocaleString('pt-PT')} · {v.productCount} produtos
-              {v.active && <strong className="ml-2">(em vigor)</strong>}
-            </li>
-          ))}
-        </ol>
-      )}
     </>
   );
 }
