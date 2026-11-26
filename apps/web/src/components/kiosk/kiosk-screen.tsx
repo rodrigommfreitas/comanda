@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CreateOrder, Fulfillment, Order, StoreMenu } from '@comanda/contract';
 import { ProductCard } from '@/components/menu/product-card';
-import { api, changedTotal, errorMessage } from '@/lib/api';
+import { api, ApiRequestError, changedTotal, errorMessage } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { formatMoney } from '@/lib/format';
 import { DICTIONARIES, type Lang } from '@/lib/i18n';
 import { useEventStream } from '@/lib/use-event-stream';
 import { useInactivity } from '@/lib/use-inactivity';
+import { useOnline } from '@/lib/use-online';
 import { enterFullscreen, useWakeLock } from '@/lib/use-wake-lock';
 
 /** Depois de mostrar o número, o quiosque volta ao início sozinho. */
@@ -23,7 +24,10 @@ type Phase =
   | { kind: 'done'; order: Order; paid: boolean };
 
 type Device =
-  { kind: 'loading' } | { kind: 'not-paired' } | { kind: 'ready'; storeId: string; name: string };
+  | { kind: 'loading' }
+  | { kind: 'not-paired' }
+  | { kind: 'offline' }
+  | { kind: 'ready'; storeId: string; name: string };
 
 /** Um botão de toque: pelo menos 64 px de altura (plano, §4.2). */
 const big =
@@ -37,8 +41,13 @@ const secondary = `${big} border-2 bg-card hover:bg-accent`;
  */
 export function KioskScreen() {
   const [device, setDevice] = useState<Device>({ kind: 'loading' });
+  const online = useOnline();
 
+  // Quem é este ecrã? Sem rede (o quiosque reabriu a página a partir da cópia do Service
+  // Worker) não se sabe: "indisponível", e tenta-se outra vez quando a rede voltar. Só uma
+  // resposta do servidor (401) quer dizer "não emparelhado".
   useEffect(() => {
+    if (!online) return;
     api.deviceMe().then(
       (d) =>
         setDevice(
@@ -46,11 +55,25 @@ export function KioskScreen() {
             ? { kind: 'ready', storeId: d.storeId, name: d.name }
             : { kind: 'not-paired' },
         ),
-      () => setDevice({ kind: 'not-paired' }),
+      (e: unknown) =>
+        setDevice(e instanceof ApiRequestError ? { kind: 'not-paired' } : { kind: 'offline' }),
     );
-  }, []);
+  }, [online]);
 
-  if (device.kind === 'loading') return <p role="status">A carregar…</p>;
+  if (device.kind === 'loading' && online) return <p role="status">A carregar…</p>;
+  if (device.kind === 'offline' || device.kind === 'loading') {
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-6 p-8 text-center">
+        <h1 className="text-5xl font-bold">{DICTIONARIES.pt.unavailableTitle}</h1>
+        <p role="alert" className="text-2xl">
+          {DICTIONARIES.pt.unavailable}
+          <span className="mt-2 block text-muted-foreground" lang="en">
+            {DICTIONARIES.en.unavailable}
+          </span>
+        </p>
+      </main>
+    );
+  }
   if (device.kind === 'not-paired') {
     return (
       <main className="mx-auto flex max-w-xl flex-col gap-4 p-8">
@@ -84,8 +107,11 @@ function KioskOrdering({ storeId }: { storeId: string }) {
   const stillThereRef = useRef<HTMLDialogElement>(null);
   const t = DICTIONARIES[lang];
   useWakeLock();
+  const online = useOnline();
 
+  // Relê-se também quando a rede volta (um menu que falhou, ou a cópia antiga).
   useEffect(() => {
+    // Sem rede, o Service Worker responde com a última cópia do menu.
     api.storeMenu(storeId).then(
       (m) => {
         setMenu(m);
@@ -93,7 +119,7 @@ function KioskOrdering({ storeId }: { storeId: string }) {
       },
       () => setMenuFailed(true),
     );
-  }, [storeId, menuVersion]);
+  }, [storeId, menuVersion, online]);
 
   const stream = useEventStream(
     `/api/stores/${storeId}/stream?channels=menu`,
@@ -101,8 +127,10 @@ function KioskOrdering({ storeId }: { storeId: string }) {
     () => setMenuVersion((v) => v + 1),
     () => setMenuVersion((v) => v + 1),
   );
-  // Sem ligação ao servidor, não se aceitam pedidos que não se podem pagar.
-  const unavailable = menuFailed || stream === 'reconnecting';
+  // Sem ligação ao servidor, não se aceitam pedidos que não se podem pagar. O menu continua
+  // à vista (em memória, ou a cópia do Service Worker), mas os botões de pagar desligam-se.
+  // `navigator.onLine` avisa logo que a rede cai; o SSE apanha o servidor parado com rede.
+  const unavailable = !online || menuFailed || stream === 'reconnecting';
 
   const { clear } = cart;
   const reset = useCallback(() => {

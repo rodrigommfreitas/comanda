@@ -88,6 +88,21 @@ e importar `caddy-root.crt` como autoridade de confiança (no macOS, no Keychain
 | `pnpm infra:up` / `pnpm infra:down` | Sobe / desce a infraestrutura de desenvolvimento em Docker |
 | `pnpm full:up` / `pnpm full:down` | Sobe / desce tudo em contentores (duas APIs, worker, web) |
 
+## Sem rede e avisos (Service Worker)
+
+O menu online e o quiosque registam `apps/web/public/sw.js`, escrito à mão:
+
+| Pedido | Estratégia | Porquê |
+| --- | --- | --- |
+| Menu público (`/api/menus/…`, `/api/stores/:sid/menu`) e as páginas do menu e do quiosque | Rede primeiro; a cópia guardada só sem rede | O menu muda (esgotados, versões novas) |
+| Fotos (`/api/images/…`) | Cache primeiro, até 200 | Uma foto nova tem um id novo: nunca mudam |
+| `/_next/static/…` (só em produção) | Cache primeiro | Os nomes têm um hash do conteúdo |
+| Tudo o resto (pedidos, pagamentos, sessão, SSE, backoffice) | O Service Worker não se mete | Dados privados, que mudam, ou que nunca acabam |
+
+Sem rede, o quiosque mostra "Temporariamente indisponível" e desliga os botões de pagar; o menu online avisa que pode estar desatualizado e não deixa ir ao checkout. Para ver: abrir `/demo/centro`, e nas DevTools (Network) escolher "Offline" e recarregar.
+
+Na página do pedido (`/o/<id>`), "Avisar-me quando estiver pronto" pede autorização para avisos; quando o pedido fica pronto com a página escondida (outro separador), aparece um aviso, e tocar nele volta ao pedido. Funciona com a página aberta; com o separador fechado seria preciso Web Push (não está feito: ver `docs/plano.md`).
+
 ## Estrutura
 
 ```

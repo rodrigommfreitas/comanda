@@ -165,3 +165,36 @@ test('o quiosque pergunta "Ainda está aí?" aos 60 s e apaga o pedido aos 75 s'
   await expect(kiosk.getByText('Toque num produto para o adicionar.')).toBeVisible();
   await kiosk.context().close();
 });
+
+test('sem rede, o quiosque fica "temporariamente indisponível" e não aceita pedidos', async ({
+  browser,
+}) => {
+  const kiosk = await openKiosk(browser);
+  await kiosk.goto('/kiosk');
+  await kiosk.getByRole('button', { name: 'Português' }).click();
+  await kiosk.getByRole('button', { name: 'Levar' }).click();
+  await kiosk.getByRole('button', { name: /^Clássico/ }).click();
+  await kiosk
+    .getByRole('dialog', { name: 'Clássico' })
+    .getByRole('button', { name: /^Adicionar/ })
+    .click();
+  const payHere = kiosk.getByRole('button', { name: 'Pagar aqui com cartão' });
+  await expect(payHere).toBeEnabled();
+
+  await kiosk.context().setOffline(true);
+  // (O Next tem um `alert` seu, vazio, que anuncia as mudanças de página: filtra-se.)
+  const unavailable = kiosk
+    .getByRole('alert')
+    .filter({ hasText: 'Temporariamente indisponível. Peça na caixa, por favor.' });
+  await expect(unavailable).toBeVisible();
+  await expect(payHere).toBeDisabled();
+  await expect(kiosk.getByRole('button', { name: 'Pagar na caixa' })).toBeDisabled();
+  // O menu e o carrinho continuam à vista.
+  await expect(kiosk.getByRole('button', { name: /^Clássico/ })).toBeVisible();
+  await expectNoSeriousA11yViolations(kiosk);
+
+  await kiosk.context().setOffline(false);
+  await expect(unavailable).toHaveCount(0);
+  await expect(payHere).toBeEnabled();
+  await kiosk.context().close();
+});

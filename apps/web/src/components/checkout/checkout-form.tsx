@@ -8,6 +8,7 @@ import { Field, FormError, SubmitButton } from '@/components/form';
 import { api, changedTotal, errorMessage } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { formatMoney } from '@/lib/format';
+import { useOnline } from '@/lib/use-online';
 
 /**
  * Checkout do pedido online (convidado). O browser envia só ids, opções e quantidades;
@@ -28,6 +29,7 @@ export function CheckoutForm({
   const [error, setError] = useState<string | null>(null);
   const [newTotal, setNewTotal] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
+  const online = useOnline();
   // A mesma tentativa (o mesmo corpo) reutiliza a chave: repetir após uma falha de rede
   // devolve o mesmo pedido em vez de criar dois.
   const attempt = useRef<{ body: string; key: string } | null>(null);
@@ -175,7 +177,12 @@ export function CheckoutForm({
         </div>
       )}
       <FormError message={error} />
-      <SubmitButton disabled={pending}>
+      {!online && (
+        <p role="status" className="rounded-lg border-2 border-warning px-4 py-3 font-medium">
+          Sem ligação: só pode pagar quando a rede voltar.
+        </p>
+      )}
+      <SubmitButton disabled={pending || !online}>
         {pending ? 'A preparar o pagamento…' : `Pagar ${formatMoney(cart.totalCents, currency)}`}
       </SubmitButton>
     </form>

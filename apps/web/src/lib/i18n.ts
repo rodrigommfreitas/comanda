@@ -46,6 +46,7 @@ const pt = {
   done: 'Concluir',
   menuChanged: (total: string) => `O menu mudou: o total é agora ${total}.`,
   confirm: 'Confirmar',
+  unavailableTitle: 'Temporariamente indisponível',
   unavailable: 'Temporariamente indisponível. Peça na caixa, por favor.',
 } as const;
 
@@ -91,6 +92,7 @@ const en: Dictionary = {
   done: 'Done',
   menuChanged: (total) => `The menu changed: the total is now ${total}.`,
   confirm: 'Confirm',
+  unavailableTitle: 'Temporarily unavailable',
   unavailable: 'Temporarily unavailable. Please order at the counter.',
 };
 

@@ -70,6 +70,8 @@ test('o gerente vê os relatórios da sua loja, e não os da cadeia', async ({ b
   const orgId: string = orgs.stores[0].organizationId;
   expect(menu.store.id).toBeTruthy();
   await manager.goto(`/admin/reports?org=${orgId}`);
-  await expect(manager.getByRole('alert')).toBeVisible();
+  await expect(
+    manager.getByRole('alert').filter({ hasText: 'Sem permissão para esta ação' }),
+  ).toBeVisible();
   await manager.context().close();
 });

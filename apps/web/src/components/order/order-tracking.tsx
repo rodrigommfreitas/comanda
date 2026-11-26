@@ -1,11 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Order } from '@comanda/contract';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import { showReadyNotification } from '@/lib/notifications';
 import { ORDER_STATUS_LABEL } from '@/lib/order-status';
 import { useEventStream } from '@/lib/use-event-stream';
+import { ReadyNotification } from './ready-notification';
+
+/** Os estados em que ainda faz sentido pedir o aviso "pronto". */
+const WAITING = new Set<Order['status']>(['awaiting_payment', 'paid', 'preparing']);
 
 type State =
   | { kind: 'loading' }
@@ -44,6 +49,22 @@ export function OrderTracking({ orderId }: { orderId: string }) {
     refresh,
   );
 
+  // O aviso "pronto": só na MUDANÇA para pronto (abrir um pedido que já estava pronto não
+  // avisa), e só com a página escondida (à vista, o estado já muda no ecrã).
+  const status = state.kind === 'ready' ? state.order.status : null;
+  const number = state.kind === 'ready' ? state.order.number : null;
+  const previous = useRef<string | null>(null);
+  useEffect(() => {
+    if (!status) return;
+    const before = previous.current;
+    previous.current = status;
+    if (before !== null && before !== 'ready' && status === 'ready' && number) {
+      if (document.visibilityState === 'hidden') {
+        void showReadyNotification(number, `/o/${orderId}`);
+      }
+    }
+  }, [status, number, orderId]);
+
   if (state.kind === 'loading') return <p role="status">A carregar o pedido…</p>;
   if (state.kind === 'error') return <p role="alert">{state.message}</p>;
   if (state.kind === 'not-found') {
@@ -65,6 +86,7 @@ export function OrderTracking({ orderId }: { orderId: string }) {
           {ORDER_STATUS_LABEL[order.status]}
         </p>
         <p className="text-sm text-muted-foreground">Atualiza-se sozinho.</p>
+        {WAITING.has(order.status) && <ReadyNotification />}
       </section>
 
       <section aria-labelledby="items-title" className="flex flex-col gap-2">
