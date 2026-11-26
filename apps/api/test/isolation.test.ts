@@ -215,6 +215,9 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'POST /api/auth/register': 'cria uma pessoa, sem inquilino',
   'POST /api/auth/login': 'sessão da própria pessoa',
   'POST /api/auth/logout': 'sessão da própria pessoa',
+  'POST /api/auth/password-reset': 'só envia um link para o email indicado (sempre 202)',
+  'POST /api/auth/password-reset/confirm':
+    'só com o token do email (testado em password-reset.test.ts)',
   'GET /api/auth/me': 'só os papéis de quem pede',
   'POST /api/orgs': 'cria um inquilino novo',
   'GET /api/images/:imageId/:file':

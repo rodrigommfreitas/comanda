@@ -28,10 +28,15 @@ x-backend: &backend
     S3_SECRET_KEY: comanda-dev-secret-change-me
     # Valor de DEMONSTRAÇÃO (o mesmo do .env.example). Em produção vem de um segredo.
     FAKE_PAYMENT_SECRET: dev-only-fake-payment-secret-change-me-in-production
+    # Os emails saem para o Mailpit (vêem-se em http://localhost:8025), e os links levam
+    # o endereço público do site (nunca o `Host` do pedido).
+    SMTP_URL: smtp://mailpit:1025
+    PUBLIC_URL: http://localhost:8080
   depends_on:
     mongo: { condition: service_healthy }
     redis: { condition: service_healthy }
     storage: { condition: service_healthy }
+    mailpit: { condition: service_healthy }
   restart: unless-stopped
 
 services:
@@ -88,6 +93,20 @@ services:
       timeout: 3s
       retries: 10
 
+  # Um servidor SMTP de testes: recebe os emails (recuperar a palavra-passe) e mostra-os
+  # numa página web, sem os entregar a ninguém. Para enviar a sério, basta apontar
+  # SMTP_URL a um serviço de email (muitos têm um plano gratuito).
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    ports:
+      - '1025:1025' # SMTP
+      - '8025:8025' # a página com os emails recebidos (e a API que o e2e lê)
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # --------------------------------------------------------------- desenvolvimento
   caddy:
     image: caddy:2.11.9-alpine
@@ -111,6 +130,7 @@ services:
       mongo: { condition: service_healthy }
       redis: { condition: service_healthy }
       storage: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
       # Os dados de demonstração existem antes de a primeira instância servir.
       seed: { condition: service_completed_successfully }
     environment:

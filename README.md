@@ -63,6 +63,7 @@ Abrir:
 | http://localhost:8080 | O mesmo, em HTTP simples |
 | http://localhost:3000 | Next.js direto (encaminha `/api` para a API) |
 | http://localhost:3001/api/docs | Swagger UI |
+| http://localhost:8025 | Mailpit: os emails enviados pela API (recuperar a palavra-passe) |
 
 O Caddy usa um certificado da sua própria CA local. Para o browser confiar nele:
 
@@ -102,6 +103,12 @@ O menu online e o quiosque registam `apps/web/public/sw.js`, escrito à mão:
 Sem rede, o quiosque mostra "Temporariamente indisponível" e desliga os botões de pagar; o menu online avisa que pode estar desatualizado e não deixa ir ao checkout. Para ver: abrir `/demo/centro`, e nas DevTools (Network) escolher "Offline" e recarregar.
 
 Na página do pedido (`/o/<id>`), "Avisar-me quando estiver pronto" pede autorização para avisos; quando o pedido fica pronto com a página escondida (outro separador), aparece um aviso, e tocar nele volta ao pedido. Funciona com a página aberta; com o separador fechado seria preciso Web Push (não está feito: ver `docs/plano.md`).
+
+## Emails (recuperar a palavra-passe)
+
+A API envia os emails por SMTP (`SMTP_URL`). No Compose é o **Mailpit**: o email é enviado a sério, mas fica preso no Mailpit, e vê-se em http://localhost:8025. Para experimentar: em "Entrar", "Esqueci-me da palavra-passe", com uma conta de demonstração, e abrir o link do email no Mailpit.
+
+Para enviar para caixas de correio reais, basta apontar `SMTP_URL` a um serviço de email (vários têm um plano gratuito) e pôr em `PUBLIC_URL` o endereço público do site: os links dos emails usam-no, e nunca o cabeçalho `Host` do pedido.
 
 ## Estrutura
 

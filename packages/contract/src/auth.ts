@@ -24,6 +24,20 @@ export const LoginBody = Type.Object(
 );
 export type LoginBody = Type.Static<typeof LoginBody>;
 
+/** "Esqueci-me da palavra-passe": a resposta é sempre 202, exista a conta ou não. */
+export const PasswordResetRequest = Type.Object({ email: Email }, { additionalProperties: false });
+export type PasswordResetRequest = Type.Static<typeof PasswordResetRequest>;
+
+/** A nova palavra-passe, com o token do link (32 bytes em base64url). */
+export const PasswordResetConfirm = Type.Object(
+  {
+    token: Type.String({ pattern: '^[A-Za-z0-9_-]{43}$' }),
+    password: RegisterBody.properties.password,
+  },
+  { additionalProperties: false },
+);
+export type PasswordResetConfirm = Type.Static<typeof PasswordResetConfirm>;
+
 /** O utilizador como sai da API. O `passwordHash` existe só no Mongoose. */
 export const PublicUser = Type.Object({
   id: Uuid,

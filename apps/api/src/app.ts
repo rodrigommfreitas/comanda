@@ -23,6 +23,7 @@ import { healthRoutes, type HealthProbes } from './platform/health/routes.ts';
 import { createGuards, registerIdentity, registerOriginCheck } from './platform/identity/index.ts';
 import { loggerOptions } from './platform/logger.ts';
 import { MemoryHitCounter, RedisHitCounter } from './platform/rate-limit.ts';
+import { createMailer, type Mailer } from './platform/mail/index.ts';
 import { createObjectStorage, type ObjectStorage } from './platform/storage/index.ts';
 
 /** Os módulos de domínio, ligados uns aos outros só pelas suas APIs públicas. */
@@ -31,9 +32,12 @@ export function createModules(deps: {
   config: AppConfig;
   /** Onde ficam as fotos. Por omissão, o que a config diz (S3 ou memória). */
   storage?: ObjectStorage;
+  /** Por onde saem os emails. Por omissão, o que a config diz (SMTP ou memória). */
+  mailer?: Mailer;
   log?: (message: string, data: object) => void;
 }) {
   const storage = deps.storage ?? createObjectStorage(deps.config);
+  const mailer = deps.mailer ?? createMailer(deps.config);
   const log = deps.log ?? ((message: string, data: object) => console.warn(message, data));
   // Todos os módulos publicam por aqui: cada evento de uma loja fica guardado (com o seu
   // número) antes de seguir para o bus verdadeiro, para a retoma com `Last-Event-ID`.
@@ -45,7 +49,13 @@ export function createModules(deps: {
     audit: (ctx, who, entry) => audit.service.record(ctx, who, entry),
     bus,
   });
-  const identity = createIdentityModule({ memberships: tenancy.service, bus });
+  const identity = createIdentityModule({
+    memberships: tenancy.service,
+    bus,
+    mailer,
+    publicUrl: deps.config.PUBLIC_URL,
+    log,
+  });
   // A auditoria vem primeiro: os módulos com ações sensíveis recebem `audit.service.record`.
   const audit = createAuditModule({ userNames: (ids) => identity.service.userNames(ids) });
   // `availability` e `catalog` precisam um do outro (o menu mostra o que está esgotado;
@@ -95,6 +105,7 @@ export function createModules(deps: {
     /** O bus com registo (para os testes publicarem como os módulos). */
     bus,
     storage,
+    mailer,
     tenancy,
     identity,
     audit,
@@ -225,9 +236,11 @@ export async function buildApp(deps: AppDeps) {
   await app.register(
     modules.identity.routes({
       service: modules.identity.service,
+      passwordReset: modules.identity.passwordReset,
       guards,
       secureCookies: config.NODE_ENV === 'production',
       loginRateLimitMax: config.LOGIN_RATE_LIMIT_MAX,
+      passwordResetRateLimitMax: config.PASSWORD_RESET_RATE_LIMIT_MAX,
     }),
     { prefix: '/api' },
   );

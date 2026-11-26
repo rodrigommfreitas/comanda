@@ -41,6 +41,19 @@ const Env = Type.Object({
   S3_ACCESS_KEY: Type.Optional(Type.String({ minLength: 1 })),
   S3_SECRET_KEY: Type.Optional(Type.String({ minLength: 1 })),
   /**
+   * Servidor SMTP (ex.: `smtp://localhost:1025`, o Mailpit do Compose). Sem ele, os emails
+   * ficam em memória (os testes) e ninguém os recebe.
+   */
+  SMTP_URL: Type.Optional(Type.String({ minLength: 1 })),
+  MAIL_FROM: Type.String({ minLength: 3, default: 'Comanda <nao-responder@comanda.local>' }),
+  /**
+   * O endereço público do site, para os links nos emails. NUNCA o cabeçalho `Host` do
+   * pedido: um atacante podia pôr lá o seu domínio e receber o token de recuperação.
+   */
+  PUBLIC_URL: Type.String({ pattern: '^https?://[^/]+$', default: 'http://localhost:8080' }),
+  /** Pedidos de recuperação da palavra-passe por IP e email, por hora. */
+  PASSWORD_RESET_RATE_LIMIT_MAX: Type.Integer({ minimum: 1, default: 5 }),
+  /**
    * Origens de onde o browser pode fazer mutações (defesa CSRF, além do SameSite=Lax).
    * Separadas por vírgulas, sem barra final.
    */

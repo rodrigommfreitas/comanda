@@ -194,7 +194,9 @@ test('sem rede, o quiosque fica "temporariamente indisponível" e não aceita pe
   await expectNoSeriousA11yViolations(kiosk);
 
   await kiosk.context().setOffline(false);
-  await expect(unavailable).toHaveCount(0);
+  // Se a ligação SSE também caiu, o browser só volta a ligar ao fim de uns segundos (o
+  // `retry` do EventSource), e o quiosque espera por ela: daí o prazo maior.
+  await expect(unavailable).toHaveCount(0, { timeout: 15_000 });
   await expect(payHere).toBeEnabled();
   await kiosk.context().close();
 });

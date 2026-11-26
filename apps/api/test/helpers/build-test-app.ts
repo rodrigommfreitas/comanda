@@ -27,6 +27,7 @@ export async function buildTestApp(
     PAIRING_RATE_LIMIT_MAX: '10000',
     ORDER_RATE_LIMIT_MAX: '10000',
     ORG_ORDER_RATE_LIMIT_MAX: '10000',
+    PASSWORD_RESET_RATE_LIMIT_MAX: '10000',
     ...overrides.env,
   });
   await connectMongo(config.MONGO_URL);

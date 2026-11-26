@@ -10,6 +10,9 @@ export interface UserRepository {
   cardsByIds(ids: string[]): Promise<Map<string, { name: string; email: string }>>;
   /** O único método que devolve o hash, e só para o login o verificar. */
   findCredentials(email: string): Promise<{ user: PublicUser; passwordHash: string } | null>;
+  /** A pessoa com este email (sem o hash): para a recuperação da palavra-passe. */
+  findByEmail(email: string): Promise<PublicUser | null>;
+  setPasswordHash(userId: string, passwordHash: string): Promise<void>;
 }
 
 export interface ActiveSession {
@@ -35,4 +38,16 @@ export interface SessionRepository {
   deleteForUser(userId: string, sessionId: string): Promise<boolean>;
   /** Termina todas as outras sessões; devolve os ids, para fechar as suas ligações. */
   deleteOthers(userId: string, keepSessionId: string): Promise<string[]>;
+  /** Termina TODAS as sessões (nova palavra-passe); devolve os ids. */
+  deleteAllForUser(userId: string): Promise<string[]>;
+}
+
+export interface PasswordResetRepository {
+  /** Apaga os pedidos por usar desta pessoa e cria um novo: só o último link vale. */
+  replace(input: { tokenHash: string; userId: string; expiresAt: Date }): Promise<void>;
+  /**
+   * Gasta o token: só se existir, estiver por usar e dentro do prazo (tudo no filtro do
+   * `findOneAndUpdate`, atómico: dois cliques → só um ganha). Devolve a pessoa, ou null.
+   */
+  consume(tokenHash: string, now: Date): Promise<string | null>;
 }

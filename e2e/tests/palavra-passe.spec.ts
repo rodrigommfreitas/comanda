@@ -1,0 +1,97 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expectNoSeriousA11yViolations } from './helpers.ts';
+
+/** O Mailpit do Compose: recebe os emails da API e mostra-os (e tem uma API para os ler). */
+const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
+
+/** O texto do email mais recente para `to` com este assunto (espera que chegue). */
+async function latestEmail(request: APIRequestContext, to: string, subject: string) {
+  let text = '';
+  await expect
+    .poll(
+      async () => {
+        const search = await request.get(`${MAILPIT}/api/v1/search`, {
+          params: { query: `to:"${to}" subject:"${subject}"` },
+        });
+        const { messages } = (await search.json()) as { messages: { ID: string }[] };
+        const id = messages[0]?.ID;
+        if (!id) return false;
+        text = (
+          (await (await request.get(`${MAILPIT}/api/v1/message/${id}`)).json()) as {
+            Text: string;
+          }
+        ).Text;
+        return true;
+      },
+      { message: `email "${subject}" para ${to}`, timeout: 15_000 },
+    )
+    .toBe(true);
+  return text;
+}
+
+test('esqueci-me da palavra-passe: email, link de uso único, sessões terminadas', async ({
+  browser,
+  request,
+}) => {
+  // Uma pessoa NOVA: o teste termina as sessões dela (CLAUDE.md, contas partilhadas).
+  const email = `recupera-${randomUUID().slice(0, 8)}@exemplo.pt`;
+  const elsewhere = await browser.newContext(); // outro aparelho, com sessão aberta
+  const registered = await elsewhere.request.post('/api/auth/register', {
+    data: { email, password: 'palavra-passe-antiga', name: 'Joana' },
+  });
+  expect(registered.status()).toBe(201);
+
+  const page = await (
+    await browser.newContext({ viewport: { width: 390, height: 844 } })
+  ).newPage();
+  await page.goto('/login');
+  await page.getByRole('link', { name: 'Esqueci-me da palavra-passe' }).click();
+  await expect(page.getByRole('heading', { name: 'Recuperar a palavra-passe' })).toBeVisible();
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Enviar o link' }).click();
+  await expect(page.getByRole('status')).toContainText(`Se existir uma conta com ${email}`);
+  await expectNoSeriousA11yViolations(page);
+
+  // O email chegou ao Mailpit, com o link no endereço público e o token no fragmento.
+  const text = await latestEmail(request, email, 'Recuperar a palavra-passe do Comanda');
+  const link = /^(https?:\/\/\S+\/reset-password#token=[A-Za-z0-9_-]{43})$/m.exec(text)?.[1];
+  expect(link, text).toBeDefined();
+
+  await page.goto(link ?? '');
+  // O token sai do endereço logo que a página o lê (histórico, links copiados).
+  await expect(page).toHaveURL(/\/reset-password$/);
+  await page.getByLabel('Nova palavra-passe', { exact: true }).fill('palavra-passe-nova');
+  await page.getByLabel('Repetir a nova palavra-passe').fill('outra-coisa');
+  await page.getByRole('button', { name: 'Guardar a nova palavra-passe' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'não são iguais' })).toBeVisible();
+  await page.getByLabel('Repetir a nova palavra-passe').fill('palavra-passe-nova');
+  await page.getByRole('button', { name: 'Guardar a nova palavra-passe' }).click();
+  await expect(page.getByRole('status')).toContainText('Palavra-passe alterada');
+  await expectNoSeriousA11yViolations(page);
+
+  // A sessão do outro aparelho terminou, e chegou o aviso.
+  expect((await elsewhere.request.get('/api/auth/me')).status()).toBe(401);
+  await latestEmail(request, email, 'A sua palavra-passe do Comanda foi alterada');
+
+  // O mesmo link outra vez (como se viesse do email, num separador novo): já não vale.
+  const again = await page.context().newPage();
+  await again.goto(link ?? '');
+  await again.getByLabel('Nova palavra-passe', { exact: true }).fill('mais-uma-nova');
+  await again.getByLabel('Repetir a nova palavra-passe').fill('mais-uma-nova');
+  await again.getByRole('button', { name: 'Guardar a nova palavra-passe' }).click();
+  await expect(
+    again.getByRole('alert').filter({ hasText: 'Este link já não é válido' }),
+  ).toBeVisible();
+  await expect(again.getByRole('link', { name: 'Pedir um novo link' })).toBeVisible();
+  await again.close();
+
+  // Entra com a nova.
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Palavra-passe').fill('palavra-passe-nova');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await elsewhere.close();
+  await page.context().close();
+});

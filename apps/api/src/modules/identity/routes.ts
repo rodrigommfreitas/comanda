@@ -1,24 +1,43 @@
-import type { FastifyReply } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { Type } from 'typebox';
 import {
   ApiError,
   LoginBody,
   Me,
+  PasswordResetConfirm,
+  PasswordResetRequest,
   RegisterBody,
   SessionList,
   SessionParams,
 } from '@comanda/contract';
 import { principalOf, userIdOf, type Guards } from '../../platform/identity/index.ts';
+import type { PasswordReset } from './password-reset.ts';
 import type { IdentityService, IssuedSession } from './service.ts';
 
 export const SESSION_COOKIE = 'comanda_session';
 
 export interface IdentityRouteOptions {
   service: IdentityService;
+  passwordReset: PasswordReset;
   guards: Guards;
   secureCookies: boolean;
   loginRateLimitMax: number;
+  passwordResetRateLimitMax: number;
+}
+
+/**
+ * A chave dos limites por IP E email (login e recuperação): trava a força bruta (ou o
+ * spam) sobre uma conta sem bloquear um escritório inteiro atrás do mesmo IP. Corre no
+ * `preHandler`, depois de o corpo ser lido e validado.
+ */
+function ipAndEmail(request: FastifyRequest): string {
+  const body: unknown = request.body;
+  const email =
+    typeof body === 'object' && body !== null && 'email' in body && typeof body.email === 'string'
+      ? body.email.trim().toLowerCase()
+      : '';
+  return `${request.ip}:${email}`;
 }
 
 const tags = ['contas e sessão'];
@@ -67,19 +86,7 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
             timeWindow: '1 minute',
             // Depois de o corpo ser lido e validado: o email faz parte da chave.
             hook: 'preHandler',
-            // Por IP E email: trava a força bruta sobre uma conta sem bloquear um escritório
-            // inteiro (vários clientes atrás do mesmo IP).
-            keyGenerator: (request) => {
-              const body: unknown = request.body;
-              const email =
-                typeof body === 'object' &&
-                body !== null &&
-                'email' in body &&
-                typeof body.email === 'string'
-                  ? body.email.trim().toLowerCase()
-                  : '';
-              return `${request.ip}:${email}`;
-            },
+            keyGenerator: ipAndEmail,
           },
         },
         schema: {
@@ -111,6 +118,62 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
       },
       async (request, reply) => {
         await service.logout(request.cookies[SESSION_COOKIE]);
+        reply.clearCookie(SESSION_COOKIE, { path: '/' });
+        return reply.code(204).send(null);
+      },
+    );
+
+    // ------------------------------------------------------------ recuperar a palavra-passe
+    app.post(
+      '/auth/password-reset',
+      {
+        config: {
+          rateLimit: {
+            max: options.passwordResetRateLimitMax,
+            timeWindow: '1 hour',
+            hook: 'preHandler',
+            // Contra usar o formulário para encher a caixa de correio de alguém.
+            keyGenerator: ipAndEmail,
+          },
+        },
+        schema: {
+          tags,
+          summary: 'Envia um link para escolher uma nova palavra-passe (sempre 202)',
+          description:
+            'A resposta é a mesma exista a conta ou não, e chega antes do envio: nem ela nem o tempo dela revelam que emails estão registados.',
+          body: PasswordResetRequest,
+          response: { 202: Type.Null(), 400: ApiError, 403: ApiError, 429: ApiError },
+        },
+      },
+      async (request, reply) => {
+        // Sem `await`: o envio (e a procura da conta) continua depois da resposta.
+        void options.passwordReset
+          .request(request.body.email)
+          .catch((error: unknown) => request.log.error({ error }, 'recuperação não enviada'));
+        return reply.code(202).send(null);
+      },
+    );
+
+    app.post(
+      '/auth/password-reset/confirm',
+      {
+        config: { rateLimit: { max: options.loginRateLimitMax, timeWindow: '1 minute' } },
+        schema: {
+          tags,
+          summary: 'Muda a palavra-passe com o token do email e termina todas as sessões',
+          body: PasswordResetConfirm,
+          response: {
+            204: Type.Null(),
+            400: ApiError,
+            403: ApiError,
+            410: ApiError,
+            429: ApiError,
+          },
+        },
+      },
+      async (request, reply) => {
+        await options.passwordReset.confirm(request.body.token, request.body.password);
+        // A sessão deste browser (se havia) também terminou: o cookie deixa de servir.
         reply.clearCookie(SESSION_COOKIE, { path: '/' });
         return reply.code(204).send(null);
       },

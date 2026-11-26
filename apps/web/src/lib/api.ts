@@ -61,6 +61,8 @@ import {
   type CreateOrganization,
   type CreateStore,
   type LoginBody,
+  type PasswordResetConfirm,
+  type PasswordResetRequest,
   type RegisterBody,
   type UpdateStore,
 } from '@comanda/contract';
@@ -135,6 +137,11 @@ export const api = {
   register: (body: RegisterBody) => request('/api/auth/register', Me, { method: 'POST', body }),
   login: (body: LoginBody) => request('/api/auth/login', Me, { method: 'POST', body }),
   logout: () => request('/api/auth/logout', NoContent, { method: 'POST' }),
+  /** Sempre 202 (exista a conta ou não): a página diz o mesmo nos dois casos. */
+  requestPasswordReset: (body: PasswordResetRequest) =>
+    request('/api/auth/password-reset', NoContent, { method: 'POST', body }),
+  confirmPasswordReset: (body: PasswordResetConfirm) =>
+    request('/api/auth/password-reset/confirm', NoContent, { method: 'POST', body }),
   me: () => request('/api/auth/me', Me),
 
   createOrganization: (body: CreateOrganization) =>

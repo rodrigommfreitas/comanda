@@ -43,11 +43,15 @@ export function KioskScreen() {
   const [device, setDevice] = useState<Device>({ kind: 'loading' });
   const online = useOnline();
 
-  // Quem é este ecrã? Sem rede (o quiosque reabriu a página a partir da cópia do Service
-  // Worker) não se sabe: "indisponível", e tenta-se outra vez quando a rede voltar. Só uma
-  // resposta do servidor (401) quer dizer "não emparelhado".
+  // Quem é este ecrã? Pergunta-se só enquanto não se sabe: um quiosque já a funcionar
+  // NÃO volta a perguntar quando a rede pisca (uma falha aí trocava o quiosque inteiro pelo
+  // ecrã "indisponível" e perdia o carrinho; com rede em baixo basta a faixa e os botões
+  // desligados). Sem rede no arranque (a página reabriu da cópia do Service Worker) fica
+  // "indisponível", e tenta-se outra vez quando a rede voltar. Só uma resposta do servidor
+  // (401) quer dizer "não emparelhado".
+  const known = device.kind === 'ready' || device.kind === 'not-paired';
   useEffect(() => {
-    if (!online) return;
+    if (!online || known) return;
     api.deviceMe().then(
       (d) =>
         setDevice(
@@ -58,7 +62,7 @@ export function KioskScreen() {
       (e: unknown) =>
         setDevice(e instanceof ApiRequestError ? { kind: 'not-paired' } : { kind: 'offline' }),
     );
-  }, [online]);
+  }, [online, known]);
 
   if (device.kind === 'loading' && online) return <p role="status">A carregar…</p>;
   if (device.kind === 'offline' || device.kind === 'loading') {

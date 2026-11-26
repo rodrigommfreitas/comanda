@@ -38,6 +38,9 @@ export function LoginForm({ next }: { next: string }) {
       />
       <FormError message={error} />
       <SubmitButton disabled={pending}>{pending ? 'A entrar…' : 'Entrar'}</SubmitButton>
+      <Link href="/forgot-password" className="self-start text-sm text-primary underline">
+        Esqueci-me da palavra-passe
+      </Link>
       <p className="text-sm text-muted-foreground">
         Sem conta?{' '}
         <Link

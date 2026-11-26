@@ -1,7 +1,12 @@
 import type { PublicUser } from '@comanda/contract';
 import { isDuplicateKeyError } from '../../platform/db/errors.ts';
-import { SessionModel, UserModel } from './model.ts';
-import type { ActiveSession, SessionRepository, UserRepository } from './repository.ts';
+import { PasswordResetModel, SessionModel, UserModel } from './model.ts';
+import type {
+  ActiveSession,
+  PasswordResetRepository,
+  SessionRepository,
+  UserRepository,
+} from './repository.ts';
 
 type StoredUser = {
   _id: string;
@@ -60,6 +65,17 @@ export class MongoUserRepository implements UserRepository {
     ).lean<StoredUser>();
     return doc ? { user: toUser(doc), passwordHash: doc.passwordHash } : null;
   }
+
+  async findByEmail(email: string) {
+    const doc = await UserModel.findOne({ email }, PUBLIC_FIELDS).lean<
+      Omit<StoredUser, 'passwordHash'>
+    >();
+    return doc ? toUser(doc) : null;
+  }
+
+  async setPasswordHash(userId: string, passwordHash: string) {
+    await UserModel.updateOne({ _id: userId }, { $set: { passwordHash } });
+  }
 }
 
 type StoredSession = { _id: string; userId: string };
@@ -112,5 +128,30 @@ export class MongoSessionRepository implements SessionRepository {
     const ids = others.map((d) => d._id);
     if (ids.length > 0) await SessionModel.deleteMany({ _id: { $in: ids }, userId });
     return ids;
+  }
+
+  async deleteAllForUser(userId: string) {
+    const ids = (await SessionModel.find({ userId }, { _id: 1 }).lean<{ _id: string }[]>()).map(
+      (d) => d._id,
+    );
+    if (ids.length > 0) await SessionModel.deleteMany({ _id: { $in: ids }, userId });
+    return ids;
+  }
+}
+
+export class MongoPasswordResetRepository implements PasswordResetRepository {
+  async replace(input: { tokenHash: string; userId: string; expiresAt: Date }) {
+    // Uma operação de cada vez: pode correr dentro de uma transação (ver CLAUDE.md).
+    await PasswordResetModel.deleteMany({ userId: input.userId, usedAt: { $exists: false } });
+    await PasswordResetModel.create([input]);
+  }
+
+  async consume(tokenHash: string, now: Date) {
+    const doc = await PasswordResetModel.findOneAndUpdate(
+      { tokenHash, usedAt: { $exists: false }, expiresAt: { $gt: now } },
+      { $set: { usedAt: now } },
+      { projection: { userId: 1 } },
+    ).lean<{ userId: string }>();
+    return doc?.userId ?? null;
   }
 }
