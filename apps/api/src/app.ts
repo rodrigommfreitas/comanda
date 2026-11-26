@@ -5,6 +5,7 @@ import rateLimit from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
+import type { Redis } from 'ioredis';
 import { allowedOrigins, type AppConfig } from './config.ts';
 import { createAuditModule } from './modules/audit/index.ts';
 import { createAvailabilityModule } from './modules/availability/index.ts';
@@ -20,6 +21,7 @@ import type { EventBus } from './platform/eventbus/index.ts';
 import { healthRoutes, type HealthProbes } from './platform/health/routes.ts';
 import { createGuards, registerIdentity, registerOriginCheck } from './platform/identity/index.ts';
 import { loggerOptions } from './platform/logger.ts';
+import { MemoryHitCounter, RedisHitCounter } from './platform/rate-limit.ts';
 import { createObjectStorage, type ObjectStorage } from './platform/storage/index.ts';
 
 /** Os módulos de domínio, ligados uns aos outros só pelas suas APIs públicas. */
@@ -106,6 +108,11 @@ export interface AppDeps {
   bus: EventBus;
   probes: HealthProbes;
   storage?: ObjectStorage;
+  /**
+   * Os contadores do rate limit, partilhados por todas as instâncias. Sem ele ficam na
+   * memória de cada uma: com duas instâncias, cada cliente teria o dobro do limite.
+   */
+  rateLimitRedis?: Redis;
   /** Os testes criam-nos para poderem semear dados pelo serviço (ex.: membros). */
   modules?: Modules;
 }
@@ -156,9 +163,23 @@ export async function buildApp(deps: AppDeps) {
 
   registerErrorHandling(app);
 
+  // Qual das instâncias respondeu (também nas ligações SSE, que copiam os cabeçalhos).
+  app.addHook('onRequest', async (_request, reply) => {
+    reply.header('x-comanda-instance', config.INSTANCE_ID);
+  });
+
   await app.register(cookie);
   await app.register(rateLimit, {
-    global: false, // só nas rotas que o pedem (login); em memória até haver Redis
+    global: false, // só nas rotas que o pedem (login, emparelhar, criar pedidos)
+    ...(deps.rateLimitRedis
+      ? {
+          redis: deps.rateLimitRedis,
+          nameSpace: 'comanda-rl:',
+          // Se o Redis falhar, deixa passar (e não recusa tudo): o limite protege, mas não
+          // pode ser ele a derrubar o serviço.
+          skipOnError: true,
+        }
+      : {}),
     errorResponseBuilder: () =>
       new HttpError(429, 'Too Many Requests', 'Demasiadas tentativas. Tenta daqui a um minuto.'),
   });
@@ -222,6 +243,15 @@ export async function buildApp(deps: AppDeps) {
       secureCookies,
       cancel: (orderId, principal, who, reason) =>
         modules.payments.service.cancel(orderId, principal, who, reason),
+      orderRateLimit: {
+        perClient: config.ORDER_RATE_LIMIT_MAX,
+        perOrganization: config.ORG_ORDER_RATE_LIMIT_MAX,
+        organizationOf: async (storeId) =>
+          (await modules.tenancy.service.findPublicStoreById(storeId))?.organization.id,
+        counter: deps.rateLimitRedis
+          ? new RedisHitCounter(deps.rateLimitRedis)
+          : new MemoryHitCounter(),
+      },
     }),
     {
       prefix: '/api',

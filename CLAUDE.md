@@ -10,14 +10,14 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 > Mantém esta lista atualizada. Os que ainda não existem estão marcados com *(por fazer)*.
 
 - `corepack enable && pnpm install`: instala o monorepo (pnpm fixado em `packageManager`)
-- `pnpm infra:up` / `pnpm infra:down`: sobe/desce MongoDB (replica set), Redis, o armazenamento S3 (versitygw) e Caddy em Docker
+- `pnpm infra:up` / `pnpm infra:down` (perfil `dev`): sobe/desce MongoDB (replica set), Redis, o armazenamento S3 (versitygw) e Caddy em Docker
 - `pnpm dev`: API (:3001), worker e web (:3000) com recarregamento automático (o worker sozinho: `pnpm --filter @comanda/api dev:worker`)
 - `pnpm check`: ESLint + Prettier + `tsc` em todos os pacotes (tem de passar antes de cada commit)
 - `pnpm test`: Vitest; a API usa inject contra MongoDB 9 em memória (replica set)
 - `pnpm test:e2e`: Playwright contra o Caddy (`pnpm infra:up` antes); depois, contra o Compose completo
 - `pnpm seed`: organização de demonstração com uma conta por papel, incluindo `menu@demo.comanda` (gestora de menu); palavra-passe `comanda-demo`
 - `pnpm openapi`: regenera `apps/api/openapi.json` (a CI falha se estiver desatualizado)
-- `docker compose --profile full up`: tudo em contentores *(por fazer: faltam os Dockerfiles)*
+- `pnpm full:up` / `pnpm full:down` (= `docker compose -f infra/docker-compose.yml --profile full up -d --build --wait`): tudo em contentores, com `api-1` e `api-2` atrás do `caddy-full`, o worker, o web e o seed. Usa as mesmas portas que o modo de desenvolvimento: um de cada vez
 
 ## Convenções do bootstrap (nov 2026)
 
@@ -87,6 +87,11 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 - **Uma foto nova tem um id novo** e as antigas não se apagam: as versões publicadas ainda as mostram, e o `GET /api/images/:id/:largura.webp` tem `Cache-Control: immutable` de um ano. A foto vive no rascunho (`imageId`), só chega às lojas ao publicar, e o `PUT` do produto mantém-na (não a aceita: 400). Pôr ou tirar → `product.image` na auditoria.
 - **No browser:** o editor corta a 4:3 e reduz para 1280×960 num `<canvas>` (`createImageBitmap` com `imageOrientation: 'from-image'`) antes de enviar. `ProductImage` usa `srcset` com as três larguras e um `sizes` pelo sítio onde aparece; `alt=""` porque o nome está ao lado. A caixa não mostra fotos (`image="none"`).
 - **Editor do catálogo** (`/admin/catalog?org=`, dono e gestor de menu): ordenar com botões "Subir/Descer" (`reorder` volta a numerar de 10 em 10 e grava só os que mudaram). Depois de "Criar produto", o MESMO diálogo passa a "Editar …" com a foto e os preços. Os botões repetidos levam o nome em `sr-only` ("Editar Clássico").
+- **Imagens Docker** (build a partir da raiz: `docker build -f apps/api/Dockerfile .`): a da API serve também o worker e o seed (só muda o comando). `pnpm deploy --prod --legacy` junta a API com as dependências de produção; o `tsx` é dependência de PRODUÇÃO (corre o TypeScript, sem passo de build; o Node sozinho recusa `.ts` dentro de `node_modules`, onde o `contract` fica). O web usa `output: 'standalone'` com `outputFileTracingRoot` na raiz, e precisa do `tsconfig.base.json` no build. As duas correm como `node`, nunca root.
+- **Compose com perfis:** `caddy` (perfil `dev`, encaminha para o PC) e `caddy-full` (perfil `full`, `API_UPSTREAM: api-1:3001 api-2:3001`, round robin com `health_uri /api/ready`). O site da porta 8080 é `:8080` (qualquer nome), para o web chegar à API por `caddy-full:8080`. O `seed` é um contentor que sai com 0: a `api-1` espera por ele (`service_completed_successfully`), senão o `up --wait` falha. O worker tem o healthcheck desligado (não tem HTTP).
+- **`X-Comanda-Instance`** (`INSTANCE_ID`) em todas as respostas, também no SSE (o `SseHub` copia os cabeçalhos dos hooks antes do `writeHead`, que o hijack deixaria para trás). O e2e `instancias.spec.ts` abre ligações até ter uma em cada instância e exige o aviso nas duas; com uma só instância salta.
+- **Rate limit:** o `@fastify/rate-limit` guarda os contadores no Redis (`rateLimitRedis`, `nameSpace: 'comanda-rl:'`, `skipOnError`: se o Redis falhar, deixa passar). O plugin aplica UM limite por pedido (marca o pedido): o segundo limite de criar pedidos, por organização, é um contador próprio (`platform/rate-limit.ts`, janela fixa, `INCR` + `PEXPIRE NX`). Por cliente: ecrã, pessoa ou IP (`ORDER_RATE_LIMIT_MAX`); por organização: `ORG_ORDER_RATE_LIMIT_MAX`. Nos testes, os limites sobem para 10000 no `buildTestApp`.
+- **Testes com o Redis partilhado:** os contadores duram entre execuções. Semear numa app com contadores em memória e usar chaves únicas (um IP aleatório) no teste.
 - **Lint:** a regra `consistent-type-assertions: never` proíbe o `as` em `apps/api/src` (o `as const` continua permitido), e o `no-restricted-imports` impõe as fronteiras dos módulos.
 
 ## Mapa do repositório

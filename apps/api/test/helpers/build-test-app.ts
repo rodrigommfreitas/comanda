@@ -25,6 +25,8 @@ export async function buildTestApp(
     // Os testes fazem muitos logins seguidos; o teste do limite baixa-o explicitamente.
     LOGIN_RATE_LIMIT_MAX: '10000',
     PAIRING_RATE_LIMIT_MAX: '10000',
+    ORDER_RATE_LIMIT_MAX: '10000',
+    ORG_ORDER_RATE_LIMIT_MAX: '10000',
     ...overrides.env,
   });
   await connectMongo(config.MONGO_URL);
@@ -36,6 +38,7 @@ export async function buildTestApp(
     bus,
     probes: overrides.probes ?? { mongo: pingMongo },
     modules,
+    ...(overrides.rateLimitRedis ? { rateLimitRedis: overrides.rateLimitRedis } : {}),
   });
   await ensureIndexes();
 
@@ -43,6 +46,7 @@ export async function buildTestApp(
     app,
     modules,
     bus,
+    config,
     async close() {
       await app.close();
       await disconnectMongo();

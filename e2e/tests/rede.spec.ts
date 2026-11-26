@@ -8,9 +8,37 @@ const COMPOSE_FILE = fileURLToPath(new URL('../../infra/docker-compose.yml', imp
 /** A API diretamente, sem o Caddy (que vai estar parado). */
 const API_DIRECT = process.env.E2E_API_URL ?? 'http://localhost:3001';
 
+/**
+ * O Caddy que está a correr: `caddy` (desenvolvimento) ou `caddy-full` (tudo em Docker).
+ * Lido uma vez, ANTES de o parar.
+ */
+const CADDY_SERVICE = execFileSync(
+  'docker',
+  [
+    'compose',
+    '-f',
+    COMPOSE_FILE,
+    '--profile',
+    'dev',
+    '--profile',
+    'full',
+    'ps',
+    '--services',
+    '--status',
+    'running',
+  ],
+  { encoding: 'utf8' },
+)
+  .split('\n')
+  .includes('caddy-full')
+  ? 'caddy-full'
+  : 'caddy';
+
 /** Para ou arranca o Caddy: corta (de verdade) as ligações SSE abertas por ele. */
 function caddy(action: 'stop' | 'start') {
-  execFileSync('docker', ['compose', '-f', COMPOSE_FILE, action, 'caddy'], { stdio: 'ignore' });
+  execFileSync('docker', ['compose', '-f', COMPOSE_FILE, action, CADDY_SERVICE], {
+    stdio: 'ignore',
+  });
 }
 
 /**

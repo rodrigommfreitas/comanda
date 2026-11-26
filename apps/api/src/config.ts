@@ -1,3 +1,4 @@
+import { hostname } from 'node:os';
 import { Type } from 'typebox';
 import { Value } from 'typebox/value';
 
@@ -63,6 +64,18 @@ const Env = Type.Object({
   PAIRING_RATE_LIMIT_MAX: Type.Integer({ minimum: 1, default: 10 }),
   /** Tentativas de login por IP e email, por minuto. */
   LOGIN_RATE_LIMIT_MAX: Type.Integer({ minimum: 1, default: 10 }),
+  /** Pedidos criados por minuto e por cliente (ecrã, pessoa ou IP de um cliente anónimo). */
+  ORDER_RATE_LIMIT_MAX: Type.Integer({ minimum: 1, default: 30 }),
+  /**
+   * Pedidos criados por minuto em TODAS as lojas de uma organização ("vizinho barulhento"):
+   * o pico de uma cadeia não abranda as outras.
+   */
+  ORG_ORDER_RATE_LIMIT_MAX: Type.Integer({ minimum: 1, default: 600 }),
+  /**
+   * O nome desta instância, no cabeçalho `X-Comanda-Instance` de cada resposta: mostra
+   * qual das instâncias atrás do Caddy respondeu. Por omissão, o nome da máquina.
+   */
+  INSTANCE_ID: Type.String({ minLength: 1, maxLength: 64, default: hostname() }),
 });
 
 export type AppConfig = Type.Static<typeof Env>;

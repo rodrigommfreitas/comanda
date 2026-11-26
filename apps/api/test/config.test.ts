@@ -1,3 +1,4 @@
+import { hostname } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig } from '../src/config.ts';
 
@@ -14,6 +15,9 @@ describe('loadConfig', () => {
       TRUST_PROXY: 'loopback,linklocal,uniquelocal',
       PAIRING_RATE_LIMIT_MAX: 10,
       LOGIN_RATE_LIMIT_MAX: 10,
+      ORDER_RATE_LIMIT_MAX: 30,
+      ORG_ORDER_RATE_LIMIT_MAX: 600,
+      INSTANCE_ID: hostname(),
       FAKE_PAYMENT_SECRET: 'dev-only-fake-payment-secret-change-me-in-production',
       // Sem S3_ENDPOINT, as fotos ficam em memória.
       S3_BUCKET: 'comanda-images',

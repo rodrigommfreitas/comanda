@@ -5,8 +5,16 @@
 	# A API: qualquer instância serve qualquer pedido (sem estado).
 	handle /api/* {
 		# flush_interval -1: os eventos SSE seguem logo, sem buffer.
+		# Com várias instâncias (perfil `full`): cada pedido vai para a seguinte, e o Caddy
+		# pergunta a cada uma pelo /api/ready. Uma que falhe deixa de receber pedidos, e
+		# um pedido que não consiga ligar-se tenta outra durante até 5 s.
 		reverse_proxy {$API_UPSTREAM:host.docker.internal:3001} {
 			flush_interval -1
+			lb_policy round_robin
+			lb_try_duration 5s
+			health_uri /api/ready
+			health_interval 5s
+			health_timeout 2s
 		}
 	}
 
@@ -22,6 +30,8 @@ localhost:8443 {
 	import comanda
 }
 
-http://localhost:8080 {
+# Qualquer nome na porta 8080 (e não só `localhost`): o web, dentro do Docker, chega
+# aqui por `caddy-full:8080`.
+:8080 {
 	import comanda
 }

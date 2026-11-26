@@ -61,7 +61,8 @@ jobs:
         run: pnpm --filter @comanda/web build
 
   e2e:
-    # Playwright contra o Caddy, com a API e o web em modo dev (até haver o perfil `full`).
+    # Playwright contra o sistema TODO em contentores (perfil `full`): as imagens de
+    # produção, duas instâncias da API atrás do Caddy, o worker e o web.
     runs-on: ubuntu-latest
     needs: check-and-test
     steps:
@@ -71,12 +72,17 @@ jobs:
           node-version-file: .nvmrc
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      # O `.env` serve o `pnpm seed` que o Playwright corre do PC (globalSetup).
       - run: cp .env.example .env
-      - run: pnpm infra:up
+      - name: Imagens e perfil full
+        run: pnpm full:up
       - run: pnpm --filter @comanda/e2e exec playwright install --with-deps chromium
       - run: pnpm test:e2e
         env:
           CI: 'true'
+      - name: Logs dos contentores
+        if: failure()
+        run: docker compose -f infra/docker-compose.yml --profile full logs --no-color --tail 300
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

@@ -84,6 +84,11 @@ export class SseHub {
     // A partir daqui o Fastify deixa de gerir a resposta: escrevemos diretamente no socket.
     reply.hijack();
     const res = reply.raw;
+    // Os cabeçalhos já postos pelos hooks (ex.: `X-Comanda-Instance`), que o hijack
+    // deixaria para trás.
+    for (const [name, value] of Object.entries(reply.getHeaders())) {
+      if (value !== undefined) res.setHeader(name, value);
+    }
     res.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-cache, no-transform',

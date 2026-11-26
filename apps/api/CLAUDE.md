@@ -3,7 +3,7 @@
 Monólito modular em Fastify 5 + TypeBox + Mongoose 9. Do mesmo código saem dois processos:
 
 - `src/main.api.ts`: HTTP e SSE, sem estado, em várias instâncias;
-- `src/main.worker.ts`: tarefas periódicas (expirar pedidos, ativar versões do menu, resumos diários, novas tentativas de webhooks; as imagens convertem-se no próprio pedido de envio). Cada tarefa usa um _lock_ no Redis.
+- `src/main.worker.ts`: tarefas periódicas (expirar pedidos, ativar versões do menu, resumos diários, novas tentativas de webhooks; as imagens convertem-se no próprio pedido de envio). Sem _locks_: cada tarefa é segura com várias cópias por construção (ex.: `expireOneDue` é um `findOneAndUpdate` com o estado de origem no filtro, e só quem ganha publica). Um _lock_ no Redis fica para a primeira tarefa que não seja idempotente (ex.: resumos diários).
 
 Ver `docs/adr/0003-monolito-modular.md`.
 

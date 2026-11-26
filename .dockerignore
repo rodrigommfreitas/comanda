@@ -1,0 +1,16 @@
+# O contexto do build é a raiz do monorepo. Nada de segredos, dependências do PC
+# (binários do macOS) nem resultados de testes dentro das imagens.
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.git
+.github
+e2e/playwright-report
+e2e/test-results
+docs
+**/.DS_Store

@@ -1,7 +1,38 @@
-# Infraestrutura de desenvolvimento: `pnpm infra:up`.
-# A API, o worker e o web correm no PC com recarregamento automático (`pnpm dev`).
-# O perfil `full` (tudo em contentores) acrescenta-se quando houver Dockerfiles.
+# Dois modos, que não correm ao mesmo tempo (usam as mesmas portas):
+#
+#   desenvolvimento  `pnpm infra:up` (perfil `dev`): só os serviços de dados e o Caddy;
+#                    a API, o worker e o web correm no PC com `pnpm dev`.
+#   tudo em Docker   `docker compose -f infra/docker-compose.yml --profile full up -d --build`
+#                    (ou `pnpm full:up`): duas instâncias da API, o worker e o web em
+#                    contentores, atrás do Caddy. É o modo da demo e da CI.
+#
+# Os serviços sem perfil (mongo, redis, storage) entram nos dois.
 name: comanda
+
+# A configuração comum às duas instâncias da API e ao worker (âncora YAML).
+x-backend: &backend
+  image: comanda-api
+  build:
+    context: ..
+    dockerfile: apps/api/Dockerfile
+  profiles: [full]
+  environment: &backend-env
+    NODE_ENV: production
+    LOG_LEVEL: info
+    # Dentro da rede do Docker, o membro do replica set `mongo:27017` resolve-se.
+    MONGO_URL: mongodb://mongo:27017/comanda?replicaSet=rs0
+    REDIS_URL: redis://redis:6379
+    S3_ENDPOINT: http://storage:7070
+    S3_BUCKET: comanda-images
+    S3_ACCESS_KEY: comanda-dev
+    S3_SECRET_KEY: comanda-dev-secret-change-me
+    # Valor de DEMONSTRAÇÃO (o mesmo do .env.example). Em produção vem de um segredo.
+    FAKE_PAYMENT_SECRET: dev-only-fake-payment-secret-change-me-in-production
+  depends_on:
+    mongo: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    storage: { condition: service_healthy }
+  restart: unless-stopped
 
 services:
   mongo:
@@ -57,8 +88,10 @@ services:
       timeout: 3s
       retries: 10
 
+  # --------------------------------------------------------------- desenvolvimento
   caddy:
     image: caddy:2.11.9-alpine
+    profiles: [dev]
     ports:
       - '8080:8080' # HTTP
       - '8443:8443' # HTTPS + HTTP/2 (limite de 6 ligações SSE por origem em HTTP/1.1)
@@ -68,6 +101,78 @@ services:
     # Em desenvolvimento a API (3001) e o web (3000) correm no PC, fora do Docker.
     extra_hosts:
       - 'host.docker.internal:host-gateway'
+
+  # --------------------------------------------------------------- tudo em Docker
+  # Duas instâncias com nome (e não `replicas: 2`): o Caddyfile nomeia-as, e na demo
+  # pode parar-se uma (`docker compose stop api-2`) para mostrar que a outra continua.
+  api-1:
+    <<: *backend
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      storage: { condition: service_healthy }
+      # Os dados de demonstração existem antes de a primeira instância servir.
+      seed: { condition: service_completed_successfully }
+    environment:
+      <<: *backend-env
+      INSTANCE_ID: api-1
+    # Só esta fica exposta no PC: o e2e da rede fala com a API diretamente com o Caddy parado.
+    ports:
+      - '3001:3001'
+
+  api-2:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      INSTANCE_ID: api-2
+
+  worker:
+    <<: *backend
+    command: ['node_modules/.bin/tsx', 'src/main.worker.ts']
+    environment:
+      <<: *backend-env
+      INSTANCE_ID: worker
+    # O worker não tem HTTP: o HEALTHCHECK da imagem (que pergunta à API) não se aplica.
+    healthcheck:
+      disable: true
+
+  # Corre uma vez e sai: os dados de demonstração num clone limpo (idempotente).
+  seed:
+    <<: *backend
+    command: ['node_modules/.bin/tsx', 'scripts/seed.ts']
+    restart: 'no'
+    healthcheck:
+      disable: true
+
+  web:
+    image: comanda-web
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    profiles: [full]
+    environment:
+      # Os server components (o menu online) vão à API pela rede interna, pelo Caddy,
+      # para também serem repartidos pelas duas instâncias.
+      API_INTERNAL_URL: http://caddy-full:8080
+    restart: unless-stopped
+
+  caddy-full:
+    image: caddy:2.11.9-alpine
+    profiles: [full]
+    ports:
+      - '8080:8080'
+      - '8443:8443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    environment:
+      # Os dois endereços numa variável: o Caddy reparte os pedidos entre eles.
+      API_UPSTREAM: api-1:3001 api-2:3001
+      WEB_UPSTREAM: web:3000
+    depends_on:
+      api-1: { condition: service_healthy }
+      api-2: { condition: service_healthy }
+      web: { condition: service_healthy }
 
 volumes:
   mongo-data:

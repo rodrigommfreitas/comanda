@@ -27,6 +27,7 @@ import {
   type Guards,
   type Principal,
 } from '../../platform/identity/index.ts';
+import { limitBy, type HitCounter } from '../../platform/rate-limit.ts';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
 import type { OrdersService } from './service.ts';
 
@@ -67,6 +68,15 @@ export interface OrderRouteOptions {
    * `payments` (que já depende dele).
    */
   cancel(orderId: string, principal: Principal, who: AuditContext, reason: string): Promise<Order>;
+  /** Limites para criar pedidos (por minuto): por cliente e por organização. */
+  orderRateLimit: {
+    perClient: number;
+    perOrganization: number;
+    /** A organização de uma loja (do `tenancy`), para a chave do limite por organização. */
+    organizationOf(storeId: string): Promise<string | undefined>;
+    /** Onde se conta o limite por organização (Redis com várias instâncias). */
+    counter: HitCounter;
+  };
 }
 
 /** As rotas `/stores/:sid/...` com guarda de loja têm sempre `storeId` no contexto. */
@@ -74,6 +84,16 @@ function storeContext(request: Parameters<typeof accessOf>[0]): StoreContext {
   const { tenant } = accessOf(request);
   if (tenant.storeId === undefined) throw new Error('Guarda de loja sem storeId');
   return { organizationId: tenant.organizationId, storeId: tenant.storeId };
+}
+
+/** O `sid` dos parâmetros, sem `as` (o gerador da chave do limite corre antes da validação tipada). */
+function storeIdParam(params: unknown): string | undefined {
+  return typeof params === 'object' &&
+    params !== null &&
+    'sid' in params &&
+    typeof params.sid === 'string'
+    ? params.sid
+    : undefined;
 }
 
 const security = [{ sessionCookie: [] }];
@@ -84,11 +104,46 @@ export function orderRoutes({
   guards,
   secureCookies,
   cancel,
+  orderRateLimit,
 }: OrderRouteOptions): FastifyPluginAsyncTypebox {
   const tags = ['pedidos'];
   const kitchenTags = ['cozinha e balcão'];
   const store = { store: 'sid' } as const;
   return async (app) => {
+    // ------------------------------------------------------------ limites para criar pedidos
+    // Dois limites na mesma rota, com os contadores no Redis (todas as instâncias contam
+    // juntas). O plugin só aplica UM limite por pedido, por isso o da organização é um
+    // contador próprio (`limitBy`). As chaves não dependem da rota: um pedido online e um
+    // da caixa gastam o mesmo limite da organização.
+    const createLimits = [
+      // Por cliente: o ecrã emparelhado, a pessoa com sessão ou, para um cliente anónimo,
+      // o IP (o real, pelo X-Forwarded-For do Caddy).
+      app.rateLimit({
+        max: orderRateLimit.perClient,
+        timeWindow: '1 minute',
+        keyGenerator: (request) => {
+          const p = request.principal;
+          return p?.kind === 'device'
+            ? `order:device:${p.deviceId}`
+            : p?.kind === 'user'
+              ? `order:user:${p.userId}`
+              : `order:ip:${request.ip}`;
+        },
+      }),
+      // Por organização ("vizinho barulhento"): o pico de uma cadeia não abranda as outras.
+      limitBy({
+        counter: orderRateLimit.counter,
+        max: orderRateLimit.perOrganization,
+        windowMs: 60_000,
+        key: async (request) => {
+          const sid = storeIdParam(request.params);
+          const organizationId = sid ? await orderRateLimit.organizationOf(sid) : undefined;
+          // Loja desconhecida: a rota responde 404 a seguir; a chave só não pode ser partilhada.
+          return organizationId ? `order:org:${organizationId}` : `order:store:${sid ?? '?'}`;
+        },
+      }),
+    ];
+
     // ------------------------------------------------------------ filas dos ecrãs
     app.get(
       '/stores/:sid/kitchen',
@@ -212,6 +267,7 @@ export function orderRoutes({
     app.post(
       '/stores/:sid/orders',
       {
+        preHandler: createLimits,
         schema: {
           tags,
           summary:
@@ -227,6 +283,7 @@ export function orderRoutes({
             404: ApiError,
             409: TotalChanged,
             422: ApiError,
+            429: ApiError,
           },
         },
       },
@@ -248,7 +305,11 @@ export function orderRoutes({
       '/stores/:sid/pos/orders',
       {
         // `order:create` também é do quiosque: a caixa exige, além disso, uma PESSOA.
-        preHandler: [guards.requirePermission('order:create', store), guards.requireUser],
+        preHandler: [
+          guards.requirePermission('order:create', store),
+          guards.requireUser,
+          ...createLimits,
+        ],
         schema: {
           tags: posTags,
           security,
@@ -262,6 +323,7 @@ export function orderRoutes({
             ...staffErrors,
             409: TotalChanged,
             422: ApiError,
+            429: ApiError,
           },
         },
       },

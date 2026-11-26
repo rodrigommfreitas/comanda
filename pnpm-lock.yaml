@@ -238,6 +238,9 @@ importers:
       sharp:
         specifier: ^0.35.5
         version: 0.35.5(@types/node@24.19.2)
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
       typebox:
         specifier: ^1.4.7
         version: 1.4.7
@@ -251,9 +254,6 @@ importers:
       pino-pretty:
         specifier: ^13.2.0
         version: 13.2.0
-      tsx:
-        specifier: ^4.23.15
-        version: 4.23.15
       typescript:
         specifier: ~6.0.3
         version: 6.0.3

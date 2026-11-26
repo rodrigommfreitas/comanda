@@ -14,8 +14,10 @@
     "format:check": "prettier --check .",
     "test": "pnpm -r --if-present test",
     "openapi": "pnpm --filter @comanda/api openapi",
-    "infra:up": "docker compose -f infra/docker-compose.yml up -d --wait",
-    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "infra:up": "docker compose -f infra/docker-compose.yml --profile dev up -d --wait",
+    "infra:down": "docker compose -f infra/docker-compose.yml --profile dev --profile full down",
+    "full:up": "docker compose -f infra/docker-compose.yml --profile full up -d --build --wait",
+    "full:down": "docker compose -f infra/docker-compose.yml --profile dev --profile full down",
     "seed": "pnpm --filter @comanda/api seed",
     "test:e2e": "pnpm --filter @comanda/e2e test:e2e"
   },
