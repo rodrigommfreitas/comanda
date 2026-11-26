@@ -112,6 +112,9 @@ orderSchema.index({ storeId: 1, status: 1, paidAt: 1 });
 orderSchema.index({ storeId: 1, businessDate: 1, number: 1 }, { unique: true });
 // Um pedido repetido (mesmo Idempotency-Key) não é criado duas vezes.
 orderSchema.index({ storeId: 1, idempotencyKey: 1 }, { unique: true });
+// Relatórios da cadeia: todos os pedidos da organização num intervalo de dias (o da
+// loja usa o índice único do número do dia, que já começa por storeId e businessDate).
+orderSchema.index({ organizationId: 1, businessDate: 1 });
 // Lista da loja com paginação por cursor.
 orderSchema.index({ storeId: 1, createdAt: -1, _id: -1 });
 // Varrimento dos não pagos que expiraram (worker): só esses entram no índice.

@@ -113,6 +113,12 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
   'POST /api/orgs/:oid/menu-versions/:vid/restore': (v) => ({
     url: `/api/orgs/${v.orgId}/menu-versions/${v.catalog.versionId}/restore`,
   }),
+  'GET /api/stores/:sid/reports/summary': (v) => ({
+    url: `/api/stores/${v.storeId}/reports/summary?from=2026-01-01&to=2026-01-31`,
+  }),
+  'GET /api/orgs/:oid/reports/summary': (v) => ({
+    url: `/api/orgs/${v.orgId}/reports/summary?from=2026-01-01&to=2026-01-31`,
+  }),
   'GET /api/orgs/:oid/menu-diff': (v) => ({
     url: `/api/orgs/${v.orgId}/menu-diff?from=${v.catalog.versionId}&to=draft`,
   }),

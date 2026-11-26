@@ -146,6 +146,11 @@ export function createTenancyService(orgs: OrganizationRepository, stores: Store
       return organization ? { organization, store } : null;
     },
 
+    /** Todas as lojas da organização (relatórios da cadeia: nome e fuso de cada uma). */
+    async storesOf(ctx: TenantContext) {
+      return stores.list(ctx, {});
+    },
+
     /** Para avisar todas as lojas (ex.: `menu.published`). */
     async storeIdsOf(ctx: TenantContext) {
       return stores.listIds(ctx);

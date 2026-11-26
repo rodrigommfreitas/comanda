@@ -19,6 +19,8 @@
     "full:up": "docker compose -f infra/docker-compose.yml --profile full up -d --build --wait",
     "full:down": "docker compose -f infra/docker-compose.yml --profile dev --profile full down",
     "seed": "pnpm --filter @comanda/api seed",
+    "seed:history": "pnpm --filter @comanda/api seed:history",
+    "explain": "pnpm --filter @comanda/api explain",
     "test:e2e": "pnpm --filter @comanda/e2e test:e2e"
   },
   "devDependencies": {

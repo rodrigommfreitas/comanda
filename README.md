@@ -50,6 +50,7 @@ Contas de demonstração criadas pelo `pnpm seed` (palavra-passe de teste `coman
 | --- | --- |
 | `dono@demo.comanda` | Dona da organização "Comanda Burgers" (lojas Centro e Aeroporto) |
 | `menu@demo.comanda` | Gestora de menu (catálogo, preços e publicar) |
+| `analista@demo.comanda` | Analista (relatórios de todas as lojas, sem alterar nada) |
 | `gerente@demo.comanda` | Gerente da loja Centro |
 | `caixa@demo.comanda` | Operador de caixa na loja Centro |
 | `cozinha@demo.comanda` | Cozinha na loja Centro |
@@ -81,6 +82,8 @@ e importar `caddy-root.crt` como autoridade de confiança (no macOS, no Keychain
 | `pnpm test` | Testes (Vitest; a API usa `inject` contra um MongoDB 9 em memória, em replica set) |
 | `pnpm test:e2e` | Playwright contra o Caddy (com `pnpm infra:up` arranca o `pnpm dev` se não estiver a correr; com `pnpm full:up` usa os contentores) |
 | `pnpm seed` | Dados de demonstração |
+| `pnpm seed:history` | 30 dias de pedidos para os relatórios (depois do `pnpm seed`) |
+| `pnpm explain` | Mede os índices com `explain` e reescreve `docs/indexes.md` |
 | `pnpm openapi` | Regenera `apps/api/openapi.json` (a CI falha se estiver desatualizado) |
 | `pnpm infra:up` / `pnpm infra:down` | Sobe / desce a infraestrutura de desenvolvimento em Docker |
 | `pnpm full:up` / `pnpm full:down` | Sobe / desce tudo em contentores (duas APIs, worker, web) |

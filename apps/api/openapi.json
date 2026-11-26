@@ -29757,6 +29757,1183 @@
         }
       }
     },
+    "/api/stores/{sid}/reports/summary": {
+      "get": {
+        "summary": "Vendas, canais, horas, dias, produtos e tempos de uma loja",
+        "tags": [
+          "relatórios"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "sid",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "from",
+                    "to",
+                    "currency",
+                    "totals",
+                    "byStore",
+                    "byChannel",
+                    "byHour",
+                    "byDay",
+                    "topProducts",
+                    "times"
+                  ],
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "to": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "totals": {
+                      "type": "object",
+                      "required": [
+                        "orders",
+                        "grossCents",
+                        "refundedCents",
+                        "netCents",
+                        "averageTicketCents"
+                      ],
+                      "properties": {
+                        "orders": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "grossCents": {
+                          "type": "integer"
+                        },
+                        "refundedCents": {
+                          "type": "integer"
+                        },
+                        "netCents": {
+                          "type": "integer"
+                        },
+                        "averageTicketCents": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "byStore": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "storeId",
+                          "storeName",
+                          "orders",
+                          "grossCents",
+                          "refundedCents",
+                          "netCents"
+                        ],
+                        "properties": {
+                          "storeId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "orders": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "grossCents": {
+                            "type": "integer"
+                          },
+                          "refundedCents": {
+                            "type": "integer"
+                          },
+                          "netCents": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "byChannel": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "channel",
+                          "orders",
+                          "grossCents",
+                          "refundedCents",
+                          "netCents"
+                        ],
+                        "properties": {
+                          "channel": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "online"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "kiosk"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pos"
+                                ]
+                              }
+                            ]
+                          },
+                          "orders": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "grossCents": {
+                            "type": "integer"
+                          },
+                          "refundedCents": {
+                            "type": "integer"
+                          },
+                          "netCents": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "byHour": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "hour",
+                          "orders",
+                          "grossCents"
+                        ],
+                        "properties": {
+                          "hour": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 23
+                          },
+                          "orders": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "grossCents": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "byDay": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "date",
+                          "orders",
+                          "grossCents",
+                          "netCents"
+                        ],
+                        "properties": {
+                          "date": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "orders": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "grossCents": {
+                            "type": "integer"
+                          },
+                          "netCents": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "topProducts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "productId",
+                          "name",
+                          "quantity",
+                          "revenueCents"
+                        ],
+                        "properties": {
+                          "productId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "revenueCents": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "times": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "storeId",
+                          "storeName",
+                          "measured"
+                        ],
+                        "properties": {
+                          "storeId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "measured": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "prepMedianSeconds": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "prepP90Seconds": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "collectMedianSeconds": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "collectP90Seconds": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{oid}/reports/summary": {
+      "get": {
+        "summary": "O mesmo para a cadeia (todas as lojas, ou uma com ?store=)",
+        "tags": [
+          "relatórios"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "store",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "oid",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "from",
+                    "to",
+                    "currency",
+                    "totals",
+                    "byStore",
+                    "byChannel",
+                    "byHour",
+                    "byDay",
+                    "topProducts",
+                    "times"
+                  ],
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "to": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "totals": {
+                      "type": "object",
+                      "required": [
+                        "orders",
+                        "grossCents",
+                        "refundedCents",
+                        "netCents",
+                        "averageTicketCents"
+                      ],
+                      "properties": {
+                        "orders": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "grossCents": {
+                          "type": "integer"
+                        },
+                        "refundedCents": {
+                          "type": "integer"
+                        },
+                        "netCents": {
+                          "type": "integer"
+                        },
+                        "averageTicketCents": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "byStore": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "storeId",
+                          "storeName",
+                          "orders",
+                          "grossCents",
+                          "refundedCents",
+                          "netCents"
+                        ],
+                        "properties": {
+                          "storeId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "orders": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "grossCents": {
+                            "type": "integer"
+                          },
+                          "refundedCents": {
+                            "type": "integer"
+                          },
+                          "netCents": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "byChannel": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "channel",
+                          "orders",
+                          "grossCents",
+                          "refundedCents",
+                          "netCents"
+                        ],
+                        "properties": {
+                          "channel": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "online"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "kiosk"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pos"
+                                ]
+                              }
+                            ]
+                          },
+                          "orders": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "grossCents": {
+                            "type": "integer"
+                          },
+                          "refundedCents": {
+                            "type": "integer"
+                          },
+                          "netCents": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "byHour": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "hour",
+                          "orders",
+                          "grossCents"
+                        ],
+                        "properties": {
+                          "hour": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 23
+                          },
+                          "orders": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "grossCents": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "byDay": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "date",
+                          "orders",
+                          "grossCents",
+                          "netCents"
+                        ],
+                        "properties": {
+                          "date": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "orders": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "grossCents": {
+                            "type": "integer"
+                          },
+                          "netCents": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "topProducts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "productId",
+                          "name",
+                          "quantity",
+                          "revenueCents"
+                        ],
+                        "properties": {
+                          "productId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "revenueCents": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "times": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "storeId",
+                          "storeName",
+                          "measured"
+                        ],
+                        "properties": {
+                          "storeId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "storeName": {
+                            "type": "string"
+                          },
+                          "measured": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "prepMedianSeconds": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "prepP90Seconds": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "collectMedianSeconds": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "collectP90Seconds": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "rule",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/stores/{sid}/availability": {
       "get": {
         "tags": [

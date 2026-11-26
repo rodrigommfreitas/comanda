@@ -15,7 +15,9 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 - `pnpm check`: ESLint + Prettier + `tsc` em todos os pacotes (tem de passar antes de cada commit)
 - `pnpm test`: Vitest; a API usa inject contra MongoDB 9 em memória (replica set)
 - `pnpm test:e2e`: Playwright contra o Caddy (`pnpm infra:up` antes); depois, contra o Compose completo
-- `pnpm seed`: organização de demonstração com uma conta por papel, incluindo `menu@demo.comanda` (gestora de menu); palavra-passe `comanda-demo`
+- `pnpm seed`: organização de demonstração com uma conta por papel, incluindo `menu@demo.comanda` (gestora de menu) e `analista@demo.comanda` (analista); palavra-passe `comanda-demo`
+- `pnpm seed:history`: 30 dias de pedidos levantados nas duas lojas de demonstração, para os relatórios (determinístico e idempotente; depois do `pnpm seed`)
+- `pnpm explain`: mede as consultas principais com e sem índice e reescreve `docs/indexes.md` (numa base de dados à parte, que apaga no fim)
 - `pnpm openapi`: regenera `apps/api/openapi.json` (a CI falha se estiver desatualizado)
 - `pnpm full:up` / `pnpm full:down` (= `docker compose -f infra/docker-compose.yml --profile full up -d --build --wait`): tudo em contentores, com `api-1` e `api-2` atrás do `caddy-full`, o worker, o web e o seed. Usa as mesmas portas que o modo de desenvolvimento: um de cada vez
 
@@ -97,6 +99,10 @@ O plano completo está em `docs/plano.md`. As decisões de arquitetura estão em
 - **Comparar e pré-visualizar:** `GET /orgs/:oid/menu-diff?from=active&to=draft` usa a função pura `diffSnapshots` (`catalog/diff.ts`; produtos por id, preços por tabela, do produto e de cada opção). `GET /orgs/:oid/menu-preview?store=&version=draft|<id>` devolve o `StoreMenu` sem `versionId`; uma loja de outra organização dá 404.
 - **Datas agendadas no browser:** o `<input type="datetime-local">` é hora LOCAL; o `new Date(valor).toISOString()` converte-a para UTC antes de enviar, e a página mostra o fuso usado. O fuso e o `min` só se calculam depois de escolher "Agendar" (já no browser), para não haver diferença entre o servidor e o cliente.
 - **Testes com relógio:** `vi.useFakeTimers({ toFake: ['Date'] })` + `vi.setSystemTime`: só o `Date` muda, os temporizadores do driver do MongoDB continuam reais.
+- **Relatórios** (módulo `reporting`, sem coleções): os factos vêm do `orders` (`sales.mongo.ts`, um `$match` e um `$facet`; é dono da coleção) e as lojas do `tenancy` (`storesOf`). O dia é o `businessDate` (dia LOCAL de cada loja); a hora local é `$hour` com o fuso de cada loja (`$switch`); tempos com `$percentile` (MongoDB 7+). Só pedidos com `paidAt`; anulados fora dos produtos. Intervalo até 92 dias (422), zeros preenchidos no serviço.
+- **`hint` nos relatórios:** o planeador escolhe pelos primeiros ~100 resultados, e escolhia `{ storeId, createdAt }` (lia todos os pedidos da loja). O código indica `STORE_REPORT_INDEX` / `ORG_REPORT_INDEX`, e o `pnpm explain` mede com o mesmo `hint`. Ao mudar uma consulta importante, correr o `pnpm explain` e ver o `docs/indexes.md`.
+- **Gráficos:** barras estáticas (`aria-hidden`) com a MESMA informação numa tabela num `<details>` ("Ver os números"). CSV no browser (`lib/csv.ts`: `;`, vírgula decimal e BOM para o Excel em português); o BOM escreve-se `\uFEFF` (o carácter em si dá erro no lint).
+- **E2E com vários campos parecidos:** `getByLabel('De')` apanha também outros rótulos com "De": usar `{ exact: true }` ou `getByRole('combobox', { name })`.
 - **Lint:** a regra `consistent-type-assertions: never` proíbe o `as` em `apps/api/src` (o `as const` continua permitido), e o `no-restricted-imports` impõe as fronteiras dos módulos.
 
 ## Mapa do repositório

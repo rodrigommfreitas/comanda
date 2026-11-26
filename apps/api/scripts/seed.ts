@@ -19,6 +19,7 @@ export const DEMO_PASSWORD = 'comanda-demo';
 const DEMO_USERS = {
   owner: { email: 'dono@demo.comanda', name: 'Dona da Cadeia' },
   menu: { email: 'menu@demo.comanda', name: 'Gestora de Menu' },
+  analyst: { email: 'analista@demo.comanda', name: 'Analista da Cadeia' },
   manager: { email: 'gerente@demo.comanda', name: 'Gerente do Centro' },
   cashier: { email: 'caixa@demo.comanda', name: 'Operador de Caixa' },
   kitchen: { email: 'cozinha@demo.comanda', name: 'Cozinha do Centro' },
@@ -49,6 +50,7 @@ async function ensureUser(email: string, name: string): Promise<string> {
 const ids = {
   owner: await ensureUser(DEMO_USERS.owner.email, DEMO_USERS.owner.name),
   menu: await ensureUser(DEMO_USERS.menu.email, DEMO_USERS.menu.name),
+  analyst: await ensureUser(DEMO_USERS.analyst.email, DEMO_USERS.analyst.name),
   manager: await ensureUser(DEMO_USERS.manager.email, DEMO_USERS.manager.name),
   cashier: await ensureUser(DEMO_USERS.cashier.email, DEMO_USERS.cashier.name),
   kitchen: await ensureUser(DEMO_USERS.kitchen.email, DEMO_USERS.kitchen.name),
@@ -63,6 +65,7 @@ const orgId =
     .id;
 const orgCtx = { organizationId: orgId };
 await tenancy.service.setOrganizationMember(orgCtx, ids.menu, 'menu_manager');
+await tenancy.service.setOrganizationMember(orgCtx, ids.analyst, 'analyst');
 
 async function ensureStore(slug: string, name: string): Promise<string> {
   const stores = await tenancy.service.listStores(

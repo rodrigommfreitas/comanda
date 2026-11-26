@@ -180,6 +180,11 @@ function OrganizationCard({ org }: { org: OrgMembership }) {
           ))}
         </ul>
       )}
+      {(org.role === 'org_owner' || org.role === 'analyst') && (
+        <Link href={`/admin/reports?org=${org.id}`} className="text-sm text-primary underline">
+          Relatórios de {org.name}
+        </Link>
+      )}
       {(org.role === 'org_owner' || org.role === 'menu_manager') && (
         <Link href={`/admin/catalog?org=${org.id}`} className="text-sm text-primary underline">
           Catálogo de {org.name}
@@ -306,6 +311,9 @@ function StoreLinks({
         <>
           <Link href={`/admin/team?store=${storeId}`} className="text-primary underline">
             Equipa de {storeName}
+          </Link>
+          <Link href={`/admin/reports?store=${storeId}`} className="text-primary underline">
+            Relatórios de {storeName}
           </Link>
           <Link href={`/admin/audit?store=${storeId}`} className="text-primary underline">
             Auditoria de {storeName}

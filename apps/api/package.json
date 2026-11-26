@@ -11,7 +11,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "openapi": "tsx scripts/openapi.ts",
-    "seed": "tsx --env-file-if-exists=../../.env scripts/seed.ts"
+    "seed": "tsx --env-file-if-exists=../../.env scripts/seed.ts",
+    "seed:history": "tsx --env-file-if-exists=../../.env scripts/seed-history.ts",
+    "explain": "tsx --env-file-if-exists=../../.env scripts/explain.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

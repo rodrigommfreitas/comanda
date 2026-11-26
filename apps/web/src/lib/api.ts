@@ -10,6 +10,9 @@ import {
   MenuPreview,
   MenuVersionList,
   MenuVersionSummary,
+  ReportSummary,
+  type OrgReportQuery,
+  type StoreReportQuery,
   type PublishMenu,
   PriceList,
   PriceListList,
@@ -289,6 +292,10 @@ export const api = {
   /** `from`/`to`: 'active', 'draft' ou o id de uma versão. */
   menuDiff: (orgId: string, from: string, to: string) =>
     request(`/api/orgs/${orgId}/menu-diff?${toQuery({ from, to })}`, MenuDiff),
+  storeReport: (storeId: string, query: StoreReportQuery) =>
+    request(`/api/stores/${storeId}/reports/summary?${toQuery(query)}`, ReportSummary),
+  orgReport: (orgId: string, query: OrgReportQuery) =>
+    request(`/api/orgs/${orgId}/reports/summary?${toQuery(query)}`, ReportSummary),
   menuPreview: (orgId: string, storeId: string, version: string) =>
     request(`/api/orgs/${orgId}/menu-preview?${toQuery({ store: storeId, version })}`, MenuPreview),
 };

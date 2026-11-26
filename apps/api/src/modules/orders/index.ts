@@ -4,6 +4,7 @@ import type { PricedMenu } from '../catalog/index.ts';
 import { createOrderJobs } from './jobs.ts';
 import { MongoOrderRepository } from './repository.mongo.ts';
 import { ORDER_COOKIE, orderRoutes } from './routes.ts';
+import { MongoSalesRepository } from './sales.mongo.ts';
 import { createOrdersService } from './service.ts';
 
 /** API pública do módulo `orders`: criação, preços, numeração e estados do pedido. */
@@ -13,7 +14,9 @@ export function createOrdersModule(deps: {
   bus: EventBus;
 }) {
   const service = createOrdersService({ orders: new MongoOrderRepository(), ...deps });
-  return { service, routes: orderRoutes };
+  // Os factos dos relatórios (a coleção é deste módulo; o `reporting` só os formata).
+  const sales = new MongoSalesRepository();
+  return { service, routes: orderRoutes, sales };
 }
 
 export type OrdersModule = ReturnType<typeof createOrdersModule>;
@@ -24,4 +27,5 @@ export function createOrdersJobs(deps: { bus: EventBus; now?: () => Date }) {
 }
 export type { OrderJobs } from './jobs.ts';
 export { PAYMENT_WINDOW_MS, type OrdersService } from './service.ts';
+export type { SalesFacts, SalesFilter, SalesRepository } from './sales.ts';
 export { ORDER_COOKIE };

@@ -15,6 +15,7 @@ import { createIdentityModule, SESSION_COOKIE } from './modules/identity/index.t
 import { createOrdersModule } from './modules/orders/index.ts';
 import { createPaymentsModule } from './modules/payments/index.ts';
 import { createRealtimeModule, createRecordingBus } from './modules/realtime/index.ts';
+import { createReportingModule } from './modules/reporting/index.ts';
 import { createTenancyModule } from './modules/tenancy/index.ts';
 import { HttpError, registerErrorHandling } from './platform/errors.ts';
 import type { EventBus } from './platform/eventbus/index.ts';
@@ -77,6 +78,11 @@ export function createModules(deps: {
     audit: audit.service.record,
     log,
   });
+  const reporting = createReportingModule({
+    sales: orders.sales,
+    storesOf: (ctx) => tenancy.service.storesOf(ctx),
+    currencyOf: async (ctx) => (await tenancy.service.getOrganization(ctx)).currency,
+  });
   const realtime = createRealtimeModule({
     bus,
     access: tenancy.service.access,
@@ -97,6 +103,7 @@ export function createModules(deps: {
     devices,
     orders,
     payments,
+    reporting,
     realtime,
   };
 }
@@ -259,6 +266,9 @@ export async function buildApp(deps: AppDeps) {
   );
   await app.register(modules.payments.routes(modules.payments.service, guards), { prefix: '/api' });
   await app.register(modules.audit.routes(modules.audit.service, guards), { prefix: '/api' });
+  await app.register(modules.reporting.routes(modules.reporting.service, guards), {
+    prefix: '/api',
+  });
   await app.register(modules.availability.routes(modules.availability.service, guards), {
     prefix: '/api',
   });
