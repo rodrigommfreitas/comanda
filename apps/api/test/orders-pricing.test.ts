@@ -35,6 +35,7 @@ const menu: PricedMenu = {
         productionMode: 'made_to_order',
         stationTypeId: 'grill',
         soldOut: false,
+        enabled: true,
         groups: [
           {
             id: SIZE,

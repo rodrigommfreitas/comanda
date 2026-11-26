@@ -35,4 +35,22 @@ describe('loadConfig', () => {
   it('falha com um NODE_ENV desconhecido', () => {
     expect(() => loadConfig({ MONGO_URL: 'mongodb://x', NODE_ENV: 'staging' })).toThrow(/NODE_ENV/);
   });
+
+  it('Stripe: só chaves de teste, e a chave com o segredo do webhook', () => {
+    const base = { MONGO_URL: 'mongodb://x' };
+    const secret = { STRIPE_WEBHOOK_SECRET: 'whsec_abc123' };
+    expect(
+      loadConfig({ ...base, ...secret, STRIPE_SECRET_KEY: 'sk_test_abc123' }).STRIPE_SECRET_KEY,
+    ).toBe('sk_test_abc123');
+    // Uma chave real (dinheiro a sério) não arranca.
+    expect(() => loadConfig({ ...base, ...secret, STRIPE_SECRET_KEY: 'sk_live_abc123' })).toThrow(
+      /STRIPE_SECRET_KEY/,
+    );
+    expect(() => loadConfig({ ...base, STRIPE_SECRET_KEY: 'sk_test_abc123' })).toThrow(
+      /vão juntas/,
+    );
+    // Vazias no .env (`STRIPE_SECRET_KEY=`) contam como ausentes.
+    const empty = loadConfig({ ...base, STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '' });
+    expect(empty.STRIPE_SECRET_KEY).toBeUndefined();
+  });
 });

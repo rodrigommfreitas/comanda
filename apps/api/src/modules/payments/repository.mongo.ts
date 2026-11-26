@@ -19,7 +19,10 @@ type StoredCounterPayment = Omit<CounterPaymentRecord, 'id' | 'tenderedCents'> &
   tenderedCents?: number;
 };
 
-type StoredIntent = Omit<PaymentIntentRecord, 'id'> & { _id: string };
+type StoredIntent = Omit<PaymentIntentRecord, 'id' | 'providerRef'> & {
+  _id: string;
+  providerRef?: string;
+};
 
 function toIntent({ _id, ...rest }: StoredIntent): PaymentIntentRecord {
   return {
@@ -32,13 +35,15 @@ function toIntent({ _id, ...rest }: StoredIntent): PaymentIntentRecord {
     amountCents: rest.amountCents,
     currency: rest.currency,
     status: rest.status,
+    providerRef: rest.providerRef ?? null,
+    createdAt: rest.createdAt,
   };
 }
 
 export class MongoPaymentRepository implements PaymentRepository {
   async createIntent(
     ctx: StoreContext,
-    intent: Omit<PaymentIntentRecord, 'organizationId' | 'storeId'>,
+    intent: Omit<PaymentIntentRecord, 'organizationId' | 'storeId' | 'providerRef' | 'createdAt'>,
   ) {
     const { id, ...rest } = intent;
     const doc = await PaymentIntentModel.create({
@@ -65,10 +70,15 @@ export class MongoPaymentRepository implements PaymentRepository {
     return doc ? toIntent(doc) : null;
   }
 
-  async setIntentStatus(ctx: StoreContext, intentId: string, status: IntentStatus) {
+  async setIntentStatus(
+    ctx: StoreContext,
+    intentId: string,
+    status: IntentStatus,
+    providerRef?: string,
+  ) {
     await PaymentIntentModel.updateOne(
       { _id: intentId, storeId: ctx.storeId, organizationId: ctx.organizationId },
-      { $set: { status } },
+      { $set: { status, ...(providerRef ? { providerRef } : {}) } },
     );
   }
 

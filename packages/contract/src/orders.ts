@@ -88,7 +88,10 @@ export const OrderItem = Type.Object({
   lineTotalCents: Cents,
   notes: Type.Optional(Type.String()),
   productionMode: ProductionMode,
-  /** A posição que o prepara (só nos itens "por pedido"). */
+  /**
+   * A posição: a que o prepara (por pedido, com ticket), ou a que repõe o stock (stock
+   * pronto, sem ticket: conta para a vista de volume).
+   */
   stationTypeId: Type.Optional(Uuid),
 });
 export type OrderItem = Type.Static<typeof OrderItem>;
@@ -189,6 +192,31 @@ export const OrderTransition = Type.Union([
 export type OrderTransition = Type.Static<typeof OrderTransition>;
 
 export const StationQuery = Type.Object({ station: Uuid }, { additionalProperties: false });
+
+/**
+ * A vista de volume de uma posição de stock pronto (as batatas): quantas unidades de cada
+ * produto se pediram há pouco, para orientar os lotes (plano, §4.4). Só pedidos pagos, e
+ * sem os anulados.
+ */
+export const StationVolume = Type.Object({
+  stationTypeId: Uuid,
+  /** A janela curta, em minutos (10): o que guia o próximo lote. */
+  recentMinutes: Type.Integer({ minimum: 1 }),
+  /** A janela longa, em minutos (60): para comparar com o ritmo da última hora. */
+  windowMinutes: Type.Integer({ minimum: 1 }),
+  items: Type.Array(
+    Type.Object({
+      productId: Uuid,
+      name: Type.String(),
+      /** Unidades na janela curta. */
+      recent: Type.Integer({ minimum: 0 }),
+      /** Unidades na janela longa (inclui as da curta). */
+      window: Type.Integer({ minimum: 0 }),
+    }),
+  ),
+  generatedAt: Type.String({ format: 'date-time' }),
+});
+export type StationVolume = Type.Static<typeof StationVolume>;
 
 /** O ecrã de estado: SÓ números e estados, nunca nomes nem conteúdos. */
 export const BoardEntry = Type.Object({ orderId: Uuid, number: Type.String() });

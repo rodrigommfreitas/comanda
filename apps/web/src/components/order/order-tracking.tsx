@@ -1,11 +1,13 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Order } from '@comanda/contract';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { showReadyNotification } from '@/lib/notifications';
 import { ORDER_STATUS_LABEL } from '@/lib/order-status';
+import { goToPayment } from '@/lib/payment-redirect';
 import { useEventStream } from '@/lib/use-event-stream';
 import { ReadyNotification } from './ready-notification';
 
@@ -86,6 +88,9 @@ export function OrderTracking({ orderId }: { orderId: string }) {
           {ORDER_STATUS_LABEL[order.status]}
         </p>
         <p className="text-sm text-muted-foreground">Atualiza-se sozinho.</p>
+        {order.status === 'awaiting_payment' && order.channel === 'online' && (
+          <PayAgain orderId={order.id} />
+        )}
         {WAITING.has(order.status) && <ReadyNotification />}
       </section>
 
@@ -117,6 +122,46 @@ export function OrderTracking({ orderId }: { orderId: string }) {
           {order.fulfillment === 'eat_in' ? 'Comer aqui' : 'Para levar'}
         </p>
       </section>
+    </div>
+  );
+}
+
+/**
+ * O cliente voltou da página de pagamento sem pagar (cancelou, ou fechou o separador):
+ * pode tentar outra vez. Se acabou de pagar, o estado muda sozinho quando chega a
+ * confirmação do fornecedor (o webhook), e este botão desaparece.
+ */
+function PayAgain({ orderId }: { orderId: string }) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function pay() {
+    setPending(true);
+    setError(null);
+    try {
+      const payment = await api.startPayment(orderId);
+      goToPayment(payment.redirectUrl, router.push);
+    } catch (e) {
+      setError(errorMessage(e));
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <p className="text-center text-sm text-muted-foreground">
+        Acabou de pagar? A confirmação chega em segundos. Se não pagou, pode tentar outra vez.
+      </p>
+      <button
+        type="button"
+        onClick={() => void pay()}
+        disabled={pending}
+        className="min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground disabled:opacity-60"
+      >
+        {pending ? 'A abrir o pagamento…' : 'Pagar agora'}
+      </button>
+      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

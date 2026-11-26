@@ -3,9 +3,11 @@ import {
   ApiError,
   AvailabilityParams,
   SetAvailability,
+  SetProductEnabled,
   StoreAvailability,
   StoreParams,
 } from '@comanda/contract';
+import { auditContextOf } from '../../platform/audit.ts';
 import { accessOf, type Guards } from '../../platform/identity/index.ts';
 import type { AvailabilityService } from './service.ts';
 
@@ -33,7 +35,8 @@ export function availabilityRoutes(
           response: { 200: StoreAvailability, ...errors },
         },
       },
-      async (request) => service.list(ctxOf(request, request.params.sid)),
+      async (request) =>
+        service.list(ctxOf(request, request.params.sid), accessOf(request).permissions),
     );
 
     app.put(
@@ -53,8 +56,34 @@ export function availabilityRoutes(
       async (request) =>
         service.set(
           ctxOf(request, request.params.sid),
+          accessOf(request).permissions,
           request.params.productId,
           request.body.soldOut,
+        ),
+    );
+
+    app.put(
+      '/stores/:sid/products/:productId/enabled',
+      {
+        // O gerente (e o dono). A política da cadeia verifica-se no serviço (403).
+        preHandler: guards.requirePermission('product:toggle', { store: 'sid' }),
+        schema: {
+          tags,
+          security,
+          summary:
+            'A loja passa a servir, ou deixa de servir, um produto do catálogo (se a política da cadeia deixar)',
+          params: AvailabilityParams,
+          body: SetProductEnabled,
+          response: { 200: StoreAvailability, ...errors },
+        },
+      },
+      async (request) =>
+        service.setEnabled(
+          ctxOf(request, request.params.sid),
+          auditContextOf(request),
+          accessOf(request).permissions,
+          request.params.productId,
+          request.body.enabled,
         ),
     );
   };

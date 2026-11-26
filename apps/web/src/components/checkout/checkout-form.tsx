@@ -6,6 +6,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import type { CreateOrder, Fulfillment } from '@comanda/contract';
 import { Field, FormError, SubmitButton } from '@/components/form';
 import { api, changedTotal, errorMessage } from '@/lib/api';
+import { goToPayment } from '@/lib/payment-redirect';
 import { useCart } from '@/lib/cart';
 import { formatMoney } from '@/lib/format';
 import { useMe } from '@/lib/use-me';
@@ -70,7 +71,7 @@ export function CheckoutForm({
       const order = await api.createOrder(storeId, body, attempt.current.key);
       cart.clear();
       const payment = await api.startPayment(order.id);
-      router.push(payment.redirectUrl);
+      goToPayment(payment.redirectUrl, router.push);
     } catch (e) {
       const total = changedTotal(e);
       if (total !== undefined) setNewTotal(total);

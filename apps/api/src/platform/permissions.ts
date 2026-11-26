@@ -22,6 +22,7 @@ export const PERMISSIONS = [
   'store:members',
   'device:manage', // emparelhar, renomear, revogar
   'availability:edit', // esgotar e repor
+  'product:toggle', // servir ou não um produto na loja (só se a política da cadeia deixar)
   'order:create',
   'order:view',
   'payment:record', // registar pagamento na caixa
@@ -40,6 +41,7 @@ const STORE_MANAGER: readonly Permission[] = [
   'store:members',
   'device:manage',
   'availability:edit',
+  'product:toggle',
   'order:create',
   'order:view',
   'payment:record',

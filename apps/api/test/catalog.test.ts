@@ -110,8 +110,14 @@ describe('catálogo, preços e menu publicado', () => {
       expect422(burger({ categoryId: randomUUID() }), 'body/categoryId'));
     it('feito por pedido sem posição', () =>
       expect422(burger({ stationTypeId: undefined }), 'body/stationTypeId'));
-    it('de stock pronto com posição', () =>
-      expect422(burger({ productionMode: 'ready_stock' }), 'body/stationTypeId'));
+    // De stock pronto, a posição é opcional (a vista de volume); sem cozinha, não há posição.
+    it('sem cozinha com posição', () =>
+      expect422(burger({ productionMode: 'no_kitchen' }), 'body/stationTypeId'));
+    it('de stock pronto com uma posição inexistente', () =>
+      expect422(
+        burger({ productionMode: 'ready_stock', stationTypeId: randomUUID() }),
+        'body/stationTypeId',
+      ));
     it('minSelect maior do que maxSelect', () =>
       expect422(
         burger({

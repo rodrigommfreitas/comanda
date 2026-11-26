@@ -89,6 +89,8 @@ export interface PricedProduct {
   stationTypeId: string | undefined;
   /** Esgotado nesta loja agora: um pedido com ele é recusado (422). */
   soldOut: boolean;
+  /** A loja serve-o? Desativado, não aparece no menu, e um pedido com ele é recusado (422). */
+  enabled: boolean;
   groups: {
     id: string;
     name: string;
@@ -112,8 +114,15 @@ export interface CatalogDeps {
   products: ProductRepository;
   versions: MenuVersionRepository;
   stores: StoreDirectory;
-  /** O que está esgotado em cada loja (módulo `availability`), e a versão para o ETag. */
-  availability(ctx: StoreContext): Promise<{ soldOut: ReadonlySet<string>; version: number }>;
+  /**
+   * O que está esgotado e o que a loja não serve (módulo `availability`), e a versão para
+   * o ETag.
+   */
+  availability(ctx: StoreContext): Promise<{
+    soldOut: ReadonlySet<string>;
+    disabled: ReadonlySet<string>;
+    version: number;
+  }>;
   bus: EventBus;
   /** Onde ficam as fotos (S3 ou memória). */
   storage: ObjectStorage;
@@ -153,9 +162,17 @@ export function createCatalogService(deps: CatalogDeps) {
           rule('body/stationTypeId', 'exists', 'Posição inexistente nesta organização'),
         );
       }
+    } else if (input.productionMode === 'ready_stock') {
+      // Opcional: a posição que repõe o stock (as batatas → a fritadeira). Não gera ticket;
+      // conta para a vista de volume dessa posição (plano, §5).
+      if (input.stationTypeId && !catalog.stationTypes.some((s) => s.id === input.stationTypeId)) {
+        problems.push(
+          rule('body/stationTypeId', 'exists', 'Posição inexistente nesta organização'),
+        );
+      }
     } else if (input.stationTypeId) {
       problems.push(
-        rule('body/stationTypeId', 'forbidden', 'Só os produtos feitos por pedido têm posição'),
+        rule('body/stationTypeId', 'forbidden', 'Um produto sem cozinha não tem posição'),
       );
     }
     input.optionGroups.forEach((group, i) => {
@@ -285,7 +302,7 @@ export function createCatalogService(deps: CatalogDeps) {
     organization: { name: string; slug: string; currency: string },
     store: Store,
     priceListId: string,
-    soldOut: ReadonlySet<string>,
+    availability: { soldOut: ReadonlySet<string>; disabled: ReadonlySet<string> },
   ): StoreMenu {
     const priceIn = (prices: PriceEntry[]) =>
       prices.find((p) => p.priceListId === priceListId)?.cents;
@@ -293,7 +310,8 @@ export function createCatalogService(deps: CatalogDeps) {
       id: category.id,
       name: category.name,
       products: snapshot.products
-        .filter((p) => p.categoryId === category.id)
+        // Os que esta loja não serve não aparecem (nem esgotados: não são desta loja).
+        .filter((p) => p.categoryId === category.id && !availability.disabled.has(p.id))
         .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'pt'))
         .flatMap((product) => {
           const priceCents = priceIn(product.prices);
@@ -308,7 +326,7 @@ export function createCatalogService(deps: CatalogDeps) {
               allergens: product.allergens,
               ...(product.imageId ? { imageId: product.imageId } : {}),
               priceCents,
-              soldOut: soldOut.has(product.id),
+              soldOut: availability.soldOut.has(product.id),
               optionGroups: product.optionGroups.map((group) => ({
                 id: group.id,
                 name: group.name,
@@ -768,14 +786,14 @@ export function createCatalogService(deps: CatalogDeps) {
           ? (await draftSnapshot(ctx)).snapshot
           : await versions.findSnapshot(ctx, version);
       if (!snapshot) throw notFound();
-      const { soldOut } = await deps.availability({ ...ctx, storeId });
+      const availability = await deps.availability({ ...ctx, storeId });
       const { versionId: _v, ...menu } = menuForStore(
         snapshot,
         version === 'draft' ? '' : version,
         found.organization,
         store,
         store.priceListId,
-        soldOut,
+        availability,
       );
       return { version, menu };
     },
@@ -805,7 +823,7 @@ export function createCatalogService(deps: CatalogDeps) {
       if (!activeMenuVersionId) return null;
       const snapshot = await versions.findSnapshot(ctx, activeMenuVersionId);
       if (!snapshot) return null;
-      const { soldOut } = await deps.availability({
+      const { soldOut, disabled } = await deps.availability({
         organizationId: found.organization.id,
         storeId,
       });
@@ -823,6 +841,8 @@ export function createCatalogService(deps: CatalogDeps) {
           productionMode: product.productionMode,
           stationTypeId: product.stationTypeId,
           soldOut: soldOut.has(product.id),
+          // Fica no mapa (para o `availability` o poder voltar a ativar), marcado.
+          enabled: !disabled.has(product.id),
           groups: product.optionGroups.map((group) => ({
             id: group.id,
             name: group.name,
@@ -954,7 +974,7 @@ export function createCatalogService(deps: CatalogDeps) {
         found.organization,
         found.store,
         priceListId,
-        availability.soldOut,
+        availability,
       ),
       etag: `"${activeMenuVersionId}.${priceListId}.${availability.version}"`,
     };

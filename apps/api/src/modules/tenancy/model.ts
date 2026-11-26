@@ -28,6 +28,8 @@ const organizationSchema = new Schema(
     name: { type: String, required: true },
     slug: { type: String, required: true },
     currency: { type: String, required: true, default: 'EUR' },
+    /** A política das lojas (plano, §3): os gerentes podem desativar produtos na sua loja. */
+    managersCanDisableProducts: { type: Boolean, default: false },
     members: { type: [orgMemberSchema], default: [] },
   },
   { timestamps: true, versionKey: false },

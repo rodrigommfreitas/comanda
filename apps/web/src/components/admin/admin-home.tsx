@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Me, OrgMembership, Store } from '@comanda/contract';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { OrgPolicy } from '@/components/admin/org-policy';
+import { StoreProducts } from '@/components/admin/store-products';
 import { StoreDevices } from '@/components/devices/store-devices';
 import { Field, FormError, SubmitButton } from '@/components/form';
 
@@ -124,7 +126,12 @@ export function AdminHome() {
                   storeName={s.name}
                   canAudit={s.role === 'store_manager'}
                 />
-                {s.role === 'store_manager' && <DevicesDetails storeId={s.id} storeName={s.name} />}
+                {s.role === 'store_manager' && (
+                  <>
+                    <ProductsDetails storeId={s.id} storeName={s.name} />
+                    <DevicesDetails storeId={s.id} storeName={s.name} />
+                  </>
+                )}
               </li>
             ))}
           </ul>
@@ -176,6 +183,7 @@ function OrganizationCard({ org }: { org: OrgMembership }) {
               {org.role === 'org_owner' && (
                 <>
                   <StoreLinks storeId={s.id} storeName={s.name} canAudit />
+                  <ProductsDetails storeId={s.id} storeName={s.name} />
                   <DevicesDetails storeId={s.id} storeName={s.name} />
                 </>
               )}
@@ -203,6 +211,7 @@ function OrganizationCard({ org }: { org: OrgMembership }) {
           </Link>
         </span>
       )}
+      {org.role === 'org_owner' && <OrgPolicy orgId={org.id} orgName={org.name} />}
       {org.role === 'org_owner' && <CreateStoreForm orgId={org.id} onCreated={reload} />}
     </article>
   );
@@ -280,6 +289,18 @@ function CreateStoreForm({ orgId, onCreated }: { orgId: string; onCreated: () =>
   );
 }
 
+/** Os produtos que a loja serve, num <details> nativo (só abre quando se precisa). */
+function ProductsDetails({ storeId, storeName }: { storeId: string; storeName: string }) {
+  return (
+    <details className="mt-1">
+      <summary className="cursor-pointer text-sm font-medium">Produtos de {storeName}</summary>
+      <div className="mt-2">
+        <StoreProducts storeId={storeId} storeName={storeName} />
+      </div>
+    </details>
+  );
+}
+
 /** Os dispositivos de uma loja, fechados num <details> nativo para não encher a página. */
 function DevicesDetails({ storeId, storeName }: { storeId: string; storeName: string }) {
   return (
@@ -306,7 +327,7 @@ function StoreLinks({
   canAudit: boolean;
 }) {
   return (
-    <span className="ml-2 inline-flex gap-3 text-sm">
+    <span className="ml-2 inline-flex flex-wrap gap-x-3 text-sm">
       <Link href={`/admin/orders?store=${storeId}`} className="text-primary underline">
         Pedidos de {storeName}
       </Link>

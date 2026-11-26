@@ -69,6 +69,13 @@ const Env = Type.Object({
     default: 'dev-only-fake-payment-secret-change-me-in-production',
   }),
   /**
+   * A Stripe em MODO DE TESTE para o pedido online (opcional: sem ela, o simulado). Só se
+   * aceitam chaves de teste (`sk_test_`): esta app nunca mexe em dinheiro real (plano, §9).
+   * O "signing secret" do webhook vem do painel ou do `stripe listen` (Stripe CLI).
+   */
+  STRIPE_SECRET_KEY: Type.Optional(Type.String({ pattern: '^sk_test_[A-Za-z0-9]+$' })),
+  STRIPE_WEBHOOK_SECRET: Type.Optional(Type.String({ pattern: '^whsec_[A-Za-z0-9]+$' })),
+  /**
    * De que endereços se aceita o `X-Forwarded-For` (o Caddy). Sem isto, atrás do proxy
    * todos os clientes teriam o IP do proxy, e partilhariam o mesmo limite de tentativas.
    */
@@ -109,8 +116,19 @@ export class ConfigError extends Error {}
  * Não usamos `Value.Parse`: no TypeBox 1.x só corrige o valor com `correctiveParse` ativo.
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
-  const value = Value.Clean(Env, Value.Convert(Env, Value.Default(Env, { ...env })));
-  if (Value.Check(Env, value)) return value;
+  // Uma variável vazia (`STRIPE_SECRET_KEY=` no .env) conta como ausente.
+  const present = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== ''));
+  const value = Value.Clean(Env, Value.Convert(Env, Value.Default(Env, present)));
+  if (Value.Check(Env, value)) {
+    // As duas da Stripe andam juntas: sem o segredo, nenhum webhook se podia verificar,
+    // e os pedidos ficavam por pagar com o dinheiro cobrado.
+    if ((value.STRIPE_SECRET_KEY === undefined) !== (value.STRIPE_WEBHOOK_SECRET === undefined)) {
+      throw new ConfigError(
+        'Configuração inválida:\n  STRIPE_SECRET_KEY e STRIPE_WEBHOOK_SECRET vão juntas (as duas ou nenhuma)',
+      );
+    }
+    return value;
+  }
   const lines = Value.Errors(Env, value).map((p) => `  ${p.instancePath || '/'}: ${p.message}`);
   throw new ConfigError(`Configuração inválida:\n${lines.join('\n')}`);
 }

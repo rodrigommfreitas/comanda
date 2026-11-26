@@ -108,8 +108,12 @@ const orderSchema = new Schema(
   },
   { timestamps: true, versionKey: false },
 );
-// Filas da cozinha, da montagem e do ecrã de estado (igualdade, igualdade, ordenação).
-orderSchema.index({ storeId: 1, status: 1, paidAt: 1 });
+/**
+ * Filas da cozinha, da montagem e do ecrã de estado, e a vista de volume (igualdade,
+ * igualdade, intervalo). Exportado para o `hint` da vista de volume.
+ */
+export const QUEUE_INDEX = { storeId: 1, status: 1, paidAt: 1 } as const;
+orderSchema.index(QUEUE_INDEX);
 // O número do dia não se repete na loja.
 orderSchema.index({ storeId: 1, businessDate: 1, number: 1 }, { unique: true });
 // Um pedido repetido (mesmo Idempotency-Key) não é criado duas vezes.

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { inject } from 'vitest';
 import { buildApp, createModules, type AppDeps } from '../../src/app.ts';
 import { loadConfig } from '../../src/config.ts';
+import type { StripeApi } from '../../src/modules/payments/index.ts';
 import {
   connectMongo,
   disconnectMongo,
@@ -15,7 +16,11 @@ import { MemoryEventBus } from '../../src/platform/eventbus/index.ts';
  * partilhado, para os ficheiros poderem correr em paralelo sem se pisarem.
  */
 export async function buildTestApp(
-  overrides: Partial<Omit<AppDeps, 'config'>> & { env?: Record<string, string> } = {},
+  overrides: Partial<Omit<AppDeps, 'config'>> & {
+    env?: Record<string, string>;
+    /** Uma API da Stripe falsa (com `STRIPE_WEBHOOK_SECRET` no `env`). */
+    stripe?: StripeApi;
+  } = {},
 ) {
   const uri = new URL(inject('mongoUri'));
   uri.pathname = `/comanda-test-${randomUUID()}`;
@@ -33,7 +38,14 @@ export async function buildTestApp(
   await connectMongo(config.MONGO_URL);
 
   const bus = overrides.bus ?? new MemoryEventBus();
-  const modules = overrides.modules ?? createModules({ bus, config, log: () => {} });
+  const modules =
+    overrides.modules ??
+    createModules({
+      bus,
+      config,
+      log: () => {},
+      ...(overrides.stripe ? { stripe: overrides.stripe } : {}),
+    });
   const app = await buildApp({
     config,
     bus,

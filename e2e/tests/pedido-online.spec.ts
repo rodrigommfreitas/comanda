@@ -70,6 +70,13 @@ test('recusar o pagamento deixa o pedido à espera de pagamento', async ({ page 
   await page.getByRole('button', { name: 'Recusar' }).click();
   await expect(page).toHaveURL(/\/o\//);
   await expect(page.getByRole('status')).toHaveText('À espera de pagamento');
+
+  // Pode tentar outra vez a partir da página do pedido.
+  await page.getByRole('button', { name: 'Pagar agora' }).click();
+  await page.getByRole('button', { name: 'Aceitar pagamento' }).click();
+  await expect(page).toHaveURL(/\/o\//);
+  await expect(page.getByRole('status')).not.toHaveText('À espera de pagamento');
+  await expect(page.getByRole('button', { name: 'Pagar agora' })).toHaveCount(0);
 });
 
 test('o pedido só se vê no browser em que foi feito', async ({ page, browser }) => {

@@ -36,6 +36,20 @@ export function ModePicker({ storeId }: { storeId: string }) {
           </li>
         ))}
       </ul>
+      <h2 className="text-xl font-semibold">Vista de volume</h2>
+      <p className="text-muted-foreground">
+        Para as posições de stock pronto (ex.: a fritadeira): quanto se pediu de cada produto nos
+        últimos minutos, para orientar os lotes.
+      </p>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {stations.map((s) => (
+          <li key={s.id}>
+            <Link href={`/kitchen?store=${storeId}&station=${s.id}&mode=volume`} className={link}>
+              Volume: {s.name}
+            </Link>
+          </li>
+        ))}
+      </ul>
       <h2 className="text-xl font-semibold">Montagem</h2>
       <Link href={`/kitchen?store=${storeId}&mode=assembly`} className={link}>
         Montagem e entrega

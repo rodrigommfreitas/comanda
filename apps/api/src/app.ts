@@ -13,7 +13,7 @@ import { createCatalogModule } from './modules/catalog/index.ts';
 import { createDevicesModule } from './modules/devices/index.ts';
 import { createIdentityModule, SESSION_COOKIE } from './modules/identity/index.ts';
 import { createOrdersModule } from './modules/orders/index.ts';
-import { createPaymentsModule } from './modules/payments/index.ts';
+import { createPaymentsModule, stripeApi, type StripeApi } from './modules/payments/index.ts';
 import { createRealtimeModule, createRecordingBus } from './modules/realtime/index.ts';
 import { createReportingModule } from './modules/reporting/index.ts';
 import { createTenancyModule } from './modules/tenancy/index.ts';
@@ -34,6 +34,8 @@ export function createModules(deps: {
   storage?: ObjectStorage;
   /** Por onde saem os emails. Por omissão, o que a config diz (SMTP ou memória). */
   mailer?: Mailer;
+  /** A API da Stripe. Por omissão, a verdadeira se houver chave; os testes passam uma falsa. */
+  stripe?: StripeApi;
   log?: (message: string, data: object) => void;
 }) {
   const storage = deps.storage ?? createObjectStorage(deps.config);
@@ -67,8 +69,13 @@ export function createModules(deps: {
   // só se esgota o que está no menu): ligam-se por funções, chamadas só mais tarde.
   const availability = createAvailabilityModule({
     bus,
-    isOnMenu: async (storeId, productId) =>
-      (await catalog.service.pricedMenu(storeId))?.products.has(productId) ?? false,
+    menuProducts: async (storeId) => {
+      const menu = await catalog.service.pricedMenu(storeId);
+      return menu ? new Map([...menu.products.values()].map((p) => [p.id, p.name])) : null;
+    },
+    managersCanDisableProducts: async (ctx) =>
+      (await tenancy.service.getOrganization(ctx)).managersCanDisableProducts,
+    audit: (ctx, who, entry) => audit.service.record(ctx, who, entry),
   });
   const catalog = createCatalogModule({
     stores: tenancy.service,
@@ -99,6 +106,7 @@ export function createModules(deps: {
   const payments = createPaymentsModule({
     orders: orders.service,
     fakePaymentSecret: deps.config.FAKE_PAYMENT_SECRET,
+    stripe: stripeConfig(deps.config, deps.stripe),
     audit: audit.service.record,
     log,
   });
@@ -133,6 +141,15 @@ export function createModules(deps: {
   };
 }
 export type Modules = ReturnType<typeof createModules>;
+
+/** A Stripe só entra com o segredo do webhook (a config garante que vem com a chave). */
+function stripeConfig(config: AppConfig, api: StripeApi | undefined) {
+  const webhookSecret = config.STRIPE_WEBHOOK_SECRET;
+  if (!webhookSecret) return null;
+  const key = config.STRIPE_SECRET_KEY;
+  const client = api ?? (key ? stripeApi(key) : null);
+  return client ? { api: client, webhookSecret, publicUrl: config.PUBLIC_URL } : null;
+}
 
 /** Tudo o que a app recebe de fora. Os testes passam as suas versões. */
 export interface AppDeps {

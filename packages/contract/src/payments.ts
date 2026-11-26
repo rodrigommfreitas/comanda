@@ -53,3 +53,9 @@ export const FakeProviderEvent = Type.Object(
 export type FakeProviderEvent = Type.Static<typeof FakeProviderEvent>;
 
 export const WebhookAck = Type.Object({ received: Type.Literal(true) });
+
+/** O fornecedor no caminho do webhook: cada um tem o seu, com a sua assinatura. */
+export const WebhookParams = Type.Object({
+  provider: Type.Union([Type.Literal('fake'), Type.Literal('stripe')]),
+});
+export type WebhookParams = Type.Static<typeof WebhookParams>;

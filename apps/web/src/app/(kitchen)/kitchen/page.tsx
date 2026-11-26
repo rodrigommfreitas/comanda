@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { AssemblyScreen } from '@/components/kitchen/assembly-screen';
 import { ModePicker } from '@/components/kitchen/mode-picker';
 import { StationScreen } from '@/components/kitchen/station-screen';
+import { VolumeScreen } from '@/components/kitchen/volume-screen';
 import { StorePicker } from '@/components/screens/store-picker';
 
 export const metadata: Metadata = { title: 'Cozinha' };
@@ -9,8 +10,9 @@ export const metadata: Metadata = { title: 'Cozinha' };
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /**
- * O KDS: `?store=…` escolhe a loja; `&station=…` faz dele uma posição, `&mode=assembly`
- * a montagem. O endereço guarda a escolha: recarregar o ecrã volta ao mesmo modo.
+ * O KDS: `?store=…` escolhe a loja; `&station=…` faz dele uma posição (com `&mode=volume`,
+ * a vista de volume dessa posição), `&mode=assembly` a montagem. O endereço guarda a
+ * escolha: recarregar o ecrã volta ao mesmo modo.
  */
 export default async function KitchenPage({ searchParams }: PageProps<'/kitchen'>) {
   const params = await searchParams;
@@ -18,6 +20,9 @@ export default async function KitchenPage({ searchParams }: PageProps<'/kitchen'
   const station = one(params.station);
   const mode = one(params.mode);
 
+  if (store && station && mode === 'volume') {
+    return <VolumeScreen storeId={store} stationId={station} />;
+  }
   if (store && station) return <StationScreen storeId={store} stationId={station} />;
   if (store && mode === 'assembly') return <AssemblyScreen storeId={store} />;
   return (

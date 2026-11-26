@@ -1,10 +1,11 @@
 import type {
+  Organization,
   OrgMembership,
   OrgRole,
-  Organization,
   Store,
   StoreMembership,
   StoreRole,
+  UpdateOrganization,
   UpdateStore,
 } from '@comanda/contract';
 import { isDuplicateKeyError } from '../../platform/db/errors.ts';
@@ -24,6 +25,8 @@ type StoredOrganization = {
   name: string;
   slug: string;
   currency: string;
+  /** Ausente nos documentos de antes da política: conta como `false`. */
+  managersCanDisableProducts?: boolean;
   members: { userId: string; role: OrgRole }[];
   createdAt: Date;
 };
@@ -47,6 +50,7 @@ function toOrganization(doc: StoredOrganization): Organization {
     name: doc.name,
     slug: doc.slug,
     currency: doc.currency,
+    managersCanDisableProducts: doc.managersCanDisableProducts ?? false,
     createdAt: doc.createdAt.toISOString(),
   };
 }
@@ -64,7 +68,13 @@ function toStore(doc: StoredStore): Store {
   };
 }
 
-const ORG_FIELDS = { name: 1, slug: 1, currency: 1, createdAt: 1 } as const;
+const ORG_FIELDS = {
+  name: 1,
+  slug: 1,
+  currency: 1,
+  managersCanDisableProducts: 1,
+  createdAt: 1,
+} as const;
 const STORE_FIELDS = {
   organizationId: 1,
   name: 1,
@@ -88,6 +98,15 @@ export class MongoOrganizationRepository implements OrganizationRepository {
       if (isDuplicateKeyError(error)) return null;
       throw error;
     }
+  }
+
+  async update(ctx: TenantContext, patch: UpdateOrganization) {
+    const doc = await OrganizationModel.findOneAndUpdate(
+      { _id: ctx.organizationId },
+      { $set: patch },
+      { returnDocument: 'after', runValidators: true, projection: ORG_FIELDS },
+    ).lean<StoredOrganization>();
+    return doc ? toOrganization(doc) : null;
   }
 
   async findById(ctx: TenantContext) {

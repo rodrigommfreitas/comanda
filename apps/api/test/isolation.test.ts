@@ -14,6 +14,10 @@ type Call = { url: string; payload?: object; headers?: Record<string, string> };
 /** Rotas com recursos de um inquilino: como chamá-las sobre os dados da organização `victim`. */
 const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
   'GET /api/orgs/:oid': (v) => ({ url: `/api/orgs/${v.orgId}` }),
+  'PATCH /api/orgs/:oid': (v) => ({
+    url: `/api/orgs/${v.orgId}`,
+    payload: { managersCanDisableProducts: true },
+  }),
   'POST /api/orgs/:oid/stores': (v) => ({
     url: `/api/orgs/${v.orgId}/stores`,
     payload: { name: 'Intrusa', slug: 'intrusa' },
@@ -132,6 +136,9 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
   'GET /api/stores/:sid/kitchen': (v) => ({
     url: `/api/stores/${v.storeId}/kitchen?station=${v.catalog.stationTypeId}`,
   }),
+  'GET /api/stores/:sid/volume': (v) => ({
+    url: `/api/stores/${v.storeId}/volume?station=${v.catalog.stationTypeId}`,
+  }),
   'GET /api/stores/:sid/assembly': (v) => ({ url: `/api/stores/${v.storeId}/assembly` }),
   'GET /api/stores/:sid/board': (v) => ({ url: `/api/stores/${v.storeId}/board` }),
   'POST /api/orders/:id/tickets/:stationTypeId/transitions': (v) => ({
@@ -189,6 +196,10 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
     url: `/api/stores/${v.storeId}/availability/${v.catalog.productId}`,
     payload: { soldOut: false },
   }),
+  'PUT /api/stores/:sid/products/:productId/enabled': (v) => ({
+    url: `/api/stores/${v.storeId}/products/${v.catalog.productId}/enabled`,
+    payload: { enabled: true },
+  }),
   'POST /api/stores/:sid/devices': (v) => ({
     url: `/api/stores/${v.storeId}/devices`,
     payload: { userCode: v.pendingScreen.userCode, kind: 'board', name: 'Intruso' },
@@ -228,7 +239,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     'público: qualquer cliente pede em qualquer loja; o inquilino vem da loja',
   'POST /api/orders/:id/payments':
     'só com o cookie do próprio pedido, nunca com um papel (testado em payments.test.ts)',
-  'POST /api/payments/webhooks/fake': 'fornecedor: autenticado pela assinatura HMAC',
+  'POST /api/payments/webhooks/:provider':
+    'fornecedor (simulado ou Stripe): autenticado pela assinatura HMAC sobre o corpo em bruto',
   'GET /api/fake-provider/intents/:intentId': 'página do fornecedor simulado',
   'POST /api/fake-provider/intents/:intentId/decision': 'página do fornecedor simulado',
   'POST /api/devices/pairings': 'um ecrã ainda sem loja pede um código',

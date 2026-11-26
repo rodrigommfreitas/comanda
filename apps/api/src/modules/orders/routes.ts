@@ -15,6 +15,7 @@ import {
   OrderTransition,
   PosView,
   StationQuery,
+  StationVolume,
   StoreParams,
   TicketParams,
   TicketTransition,
@@ -167,6 +168,29 @@ export function orderRoutes({
           throw forbidden('Esta posição não é deste ecrã');
         }
         return { items: await service.stationQueue(storeContext(request), request.query.station) };
+      },
+    );
+
+    app.get(
+      '/stores/:sid/volume',
+      {
+        preHandler: guards.requirePermission('ticket:advance', store),
+        schema: {
+          tags: kitchenTags,
+          security,
+          summary:
+            'A vista de volume de uma posição de stock pronto: unidades pedidas nos últimos 10 e 60 minutos',
+          params: StoreParams,
+          querystring: StationQuery,
+          response: { 200: StationVolume, ...staffErrors },
+        },
+      },
+      async (request) => {
+        // Como a fila: um KDS de posição só vê as SUAS posições.
+        if (!canUseStation(accessOf(request), request.query.station)) {
+          throw forbidden('Esta posição não é deste ecrã');
+        }
+        return service.stationVolume(storeContext(request), request.query.station);
       },
     );
 

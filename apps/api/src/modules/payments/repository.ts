@@ -28,6 +28,9 @@ export interface PaymentIntentRecord {
   amountCents: number;
   currency: string;
   status: IntentStatus;
+  /** A referência do pagamento no fornecedor (só depois de pago, e só na Stripe). */
+  providerRef: string | null;
+  createdAt: Date;
 }
 
 /** Como o dinheiro volta: pelo fornecedor (online, terminal do quiosque) ou ao balcão. */
@@ -50,7 +53,7 @@ export interface RefundRecord {
 export interface PaymentRepository {
   createIntent(
     ctx: StoreContext,
-    intent: Omit<PaymentIntentRecord, 'organizationId' | 'storeId'>,
+    intent: Omit<PaymentIntentRecord, 'organizationId' | 'storeId' | 'providerRef' | 'createdAt'>,
   ): Promise<PaymentIntentRecord>;
   findPendingForOrder(ctx: StoreContext, orderId: string): Promise<PaymentIntentRecord | null>;
   /**
@@ -58,7 +61,13 @@ export interface PaymentRepository {
    * da própria intenção, que foi criada com ele.
    */
   findIntentById(intentId: string): Promise<PaymentIntentRecord | null>;
-  setIntentStatus(ctx: StoreContext, intentId: string, status: IntentStatus): Promise<void>;
+  /** Muda o estado; com `providerRef`, guarda também a referência do fornecedor. */
+  setIntentStatus(
+    ctx: StoreContext,
+    intentId: string,
+    status: IntentStatus,
+    providerRef?: string,
+  ): Promise<void>;
   /**
    * Regista o evento do fornecedor. LANÇA o erro de chave duplicada se já existir
    * (webhook repetido): dentro de uma transação, um erro de escrita aborta-a, por isso

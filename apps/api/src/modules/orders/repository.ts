@@ -95,6 +95,16 @@ export interface OrderRepository {
   /** Os pedidos em curso com um ticket desta posição, pagos desde `paidSince`. */
   listForStation(ctx: StoreContext, stationTypeId: string, paidSince: Date): Promise<OrderRecord[]>;
   /**
+   * A vista de volume: as unidades de stock pronto desta posição em pedidos pagos desde
+   * `since` (e as desde `recentSince`), por produto. Os anulados não contam.
+   */
+  stockVolume(
+    ctx: StoreContext,
+    stationTypeId: string,
+    since: Date,
+    recentSince: Date,
+  ): Promise<{ productId: string; name: string; recent: number; window: number }[]>;
+  /**
    * A lista da loja, do mais recente para o mais antigo, por cursor. Devolve até
    * `limit + 1`, para se saber se há página seguinte.
    */

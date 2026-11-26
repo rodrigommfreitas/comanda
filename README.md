@@ -88,6 +88,7 @@ e importar `caddy-root.crt` como autoridade de confiança (no macOS, no Keychain
 | `pnpm openapi` | Regenera `apps/api/openapi.json` (a CI falha se estiver desatualizado) |
 | `pnpm infra:up` / `pnpm infra:down` | Sobe / desce a infraestrutura de desenvolvimento em Docker |
 | `pnpm full:up` / `pnpm full:down` | Sobe / desce tudo em contentores (duas APIs, worker, web) |
+| `pnpm stripe:secret` / `pnpm stripe:listen` | Stripe CLI: mostra o segredo do webhook / reencaminha os webhooks da Stripe de teste para o Caddy |
 
 ## Sem rede e avisos (Service Worker)
 
@@ -109,6 +110,24 @@ Na página do pedido (`/o/<id>`), "Avisar-me quando estiver pronto" pede autoriz
 A API envia os emails por SMTP (`SMTP_URL`). No Compose é o **Mailpit**: o email é enviado a sério, mas fica preso no Mailpit, e vê-se em http://localhost:8025. Para experimentar: em "Entrar", "Esqueci-me da palavra-passe", com uma conta de demonstração, e abrir o link do email no Mailpit.
 
 Para enviar para caixas de correio reais, basta apontar `SMTP_URL` a um serviço de email (vários têm um plano gratuito) e pôr em `PUBLIC_URL` o endereço público do site: os links dos emails usam-no, e nunca o cabeçalho `Host` do pedido.
+
+## Pagamentos: simulado ou Stripe de teste
+
+Por omissão, o pedido online paga no **fornecedor simulado** (`/pay/<id>`, "Aceitar" ou "Recusar"), que assina o webhook como a Stripe. O quiosque usa sempre o simulado, a fazer de terminal de cartões. Na caixa, regista-se o pagamento.
+
+Para o pedido online pagar na **Stripe em modo de teste** (gratuito, sem dinheiro real):
+
+1. Criar uma conta em stripe.com (fica em modo de teste) e copiar a chave `sk_test_…` (Developers → API keys) para `STRIPE_SECRET_KEY` no `.env`.
+2. `pnpm stripe:secret` mostra o `whsec_…`; copiá-lo para `STRIPE_WEBHOOK_SECRET` no `.env`.
+3. `pnpm stripe:listen` arranca a Stripe CLI, que recebe os webhooks pela internet e os entrega ao Caddy em `localhost:8080` (`docker compose -f infra/docker-compose.yml logs stripe` mostra cada entrega).
+4. Reiniciar o `pnpm dev` (ou `pnpm full:up`). Pagar com o cartão `4242 4242 4242 4242`, qualquer data futura e qualquer CVC; `4000 0000 0000 0002` é recusado.
+
+Voltar da Stripe para `/o/<id>` não marca nada como pago: o pedido só passa a pago quando chega o webhook, com a assinatura verificada. Os reembolsos de um pedido pago na Stripe vão à Stripe, e veem-se no painel de teste. A app recusa chaves `sk_live_`.
+
+## Política das lojas e vista de volume
+
+- **Desativar produtos numa loja:** o dono decide, no cartão da organização em `/admin`, se os gerentes podem desativar produtos na sua loja ("Produtos de …"). Um produto desativado sai do menu online, do quiosque e da caixa; os preços continuam a vir da tabela da loja. Diferente de "esgotado", que é uma falta de agora (caixa e cozinha). Fica na auditoria.
+- **Vista de volume:** em `/kitchen`, "Volume: Fritadeira" mostra quantas batatas e nuggets se pediram nos últimos 10 minutos e na última hora, para orientar os lotes. Atualiza-se em direto a cada pedido pago.
 
 ## Contas de cliente
 

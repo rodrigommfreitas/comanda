@@ -33,8 +33,11 @@ describe('esgotar produtos', () => {
     const handler = vi.fn();
     ctx.bus.subscribe(`menu:${org.storeId}`, handler);
 
-    expect((await set(true, org.cashier.headers)).json()).toEqual({
+    expect((await set(true, org.cashier.headers)).json()).toMatchObject({
       soldOut: [org.catalog.productId],
+      disabled: [],
+      // A caixa esgota, mas não desativa.
+      canToggle: false,
     });
     const after = await menu({ 'if-none-match': String(before.headers.etag) });
     expect(after.statusCode).toBe(200); // o ETag antigo já não serve
@@ -44,7 +47,7 @@ describe('esgotar produtos', () => {
       expect(handler).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'product.availability',
-          payload: { productId: org.catalog.productId, soldOut: true },
+          payload: { productId: org.catalog.productId, soldOut: true, enabled: true },
         }),
       ),
     );

@@ -72,7 +72,8 @@ export function StationScreen({ storeId, stationId }: { storeId: string; station
       // Os avisos do menu (esgotar, nova versão) só refrescam o painel de esgotar.
       if (event.type === 'product.availability' || event.type === 'menu.published') {
         setMenuVersion((v) => v + 1);
-      } else {
+      } else if (event.type !== 'volume.changed') {
+        // (o `volume.changed` é para a vista de volume, não para a fila)
         load();
       }
     },
@@ -128,7 +129,7 @@ export function StationScreen({ storeId, stationId }: { storeId: string; station
               <ul className="flex flex-col gap-3">
                 {inColumn.map((card) => (
                   <li key={card.order.id}>
-                    <TicketCard card={card} stationId={stationId} now={now} onAdvance={advance} />
+                    <TicketCard card={card} now={now} onAdvance={advance} />
                   </li>
                 ))}
               </ul>
@@ -142,17 +143,16 @@ export function StationScreen({ storeId, stationId }: { storeId: string; station
 
 function TicketCard({
   card,
-  stationId,
   now,
   onAdvance,
 }: {
   card: Card;
-  stationId: string;
   now: number;
   onAdvance: (card: Card, action: TicketTransition['action']) => Promise<void>;
 }) {
   const { order, ticket } = card;
-  const items = order.items.filter((i) => i.stationTypeId === stationId);
+  // Só os do ticket: os de stock pronto da mesma posição não se fazem aqui (vista de volume).
+  const items = order.items.filter((i) => ticket.itemIds.includes(i.id));
   const since = Date.parse(ticket.startedAt ?? order.paidAt ?? order.createdAt);
   const elapsed = Math.max(0, now - since);
   const minutes = Math.floor(elapsed / 60_000);

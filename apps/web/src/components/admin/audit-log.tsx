@@ -12,6 +12,8 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   'menu.restore': 'Repôs uma versão anterior do menu',
   'menu.activate': 'Uma versão agendada do menu entrou em vigor',
   'product.image': 'Mudou a foto de um produto',
+  'product.enabled': 'Mudou os produtos servidos na loja',
+  'org.settings': 'Mudou as definições da organização',
   'device.approve': 'Emparelhou um ecrã',
   'device.revoke': 'Revogou um ecrã',
   'payment.counter': 'Registou um pagamento na caixa',

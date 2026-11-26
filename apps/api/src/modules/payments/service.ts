@@ -25,9 +25,14 @@ const REFUNDABLE: OrderStatus[] = ['paid', 'preparing', 'ready', 'collected'];
 
 export interface PaymentsDeps {
   payments: PaymentRepository;
-  provider: PaymentProvider;
-  /** Só existe com o fornecedor simulado: faz de "servidores da Stripe" nesta app. */
-  simulator: FakePaymentProvider | undefined;
+  /** O fornecedor do pedido ONLINE: a Stripe (se estiver configurada) ou o simulado. */
+  online: PaymentProvider;
+  /**
+   * O simulado: o terminal "pagar aqui" do quiosque (a Stripe Checkout é uma página, não
+   * um terminal de cartões), e o online quando não há Stripe. Faz também de "servidores
+   * do fornecedor" nesta app (a página de pagamento simulada).
+   */
+  simulator: FakePaymentProvider;
   orders: OrdersService;
   /** Pagamentos na caixa, anulações e reembolsos ficam na auditoria. */
   audit: AuditRecorder;
@@ -38,13 +43,21 @@ export interface PaymentsDeps {
 export type WebhookOutcome = 'paid' | 'failed' | 'refunded' | 'duplicate' | 'ignored';
 
 export function createPaymentsService(deps: PaymentsDeps) {
-  const { payments, provider, orders } = deps;
+  const { payments, online, simulator, orders } = deps;
   const now = deps.now ?? (() => new Date());
+
+  /** O fornecedor pelo nome guardado na intenção (para reembolsar pelo mesmo caminho). */
+  function providerNamed(name: string): PaymentProvider | null {
+    if (name === online.name) return online;
+    if (name === simulator.name) return simulator;
+    return null;
+  }
 
   /** Um reembolso decidido na transação, a enviar ao fornecedor depois do commit. */
   type PlannedRefund = {
+    id: string;
     via: RefundVia;
-    intentId: string | null;
+    intent: { id: string; provider: string; providerRef: string | null } | null;
     amountCents: number;
     currency: string;
   };
@@ -73,8 +86,9 @@ export function createPaymentsService(deps: PaymentsDeps) {
     const updated = await orders.addRefund(ctx, order.id, amountCents, statuses);
     // Outro reembolso (ou uma mudança de estado) ganhou a corrida: nada fica registado.
     if (!updated) throw unprocessable('O valor passa o que ainda falta devolver');
+    const id = randomUUID();
     await payments.recordRefund(ctx, {
-      id: randomUUID(),
+      id,
       orderId: order.id,
       amountCents,
       currency: order.currency,
@@ -86,17 +100,30 @@ export function createPaymentsService(deps: PaymentsDeps) {
     });
     return {
       order: updated,
-      planned: { via, intentId: intent?.id ?? null, amountCents, currency: order.currency },
+      planned: {
+        id,
+        via,
+        intent: intent
+          ? { id: intent.id, provider: intent.provider, providerRef: intent.providerRef }
+          : null,
+        amountCents,
+        currency: order.currency,
+      },
     };
   }
 
   /** A chamada externa, sempre DEPOIS do commit (um abort não a desfazia). */
   async function sendToProvider(planned: PlannedRefund): Promise<void> {
-    if (planned.via !== 'provider' || planned.intentId === null) return;
+    if (planned.via !== 'provider' || planned.intent === null) return;
+    const provider = providerNamed(planned.intent.provider);
+    if (!provider) throw new Error(`Fornecedor desconhecido: ${planned.intent.provider}`);
     await provider.refund({
-      intentId: planned.intentId,
+      intentId: planned.intent.id,
+      providerRef: planned.intent.providerRef,
       amountCents: planned.amountCents,
       currency: planned.currency,
+      // O id do NOSSO reembolso: repetir a chamada nunca devolve duas vezes.
+      idempotencyKey: `refund-${planned.id}`,
     });
   }
 
@@ -105,18 +132,23 @@ export function createPaymentsService(deps: PaymentsDeps) {
    * O browser nunca o faz (voltar com `?success=1` não muda nada).
    */
   async function handleWebhook(
+    provider: PaymentProvider,
     rawBody: Buffer,
     headers: IncomingHttpHeaders,
   ): Promise<WebhookOutcome> {
     const event = provider.verifyWebhook(rawBody, headers);
+    // Assinatura válida, mas um tipo de evento que não nos interessa.
+    if (!event) return 'ignored';
     // Caminho rápido para o caso comum de um webhook repetido.
     if (await payments.hasEvent(event.id)) return 'duplicate';
 
     const intent = await payments.findIntentById(event.intentId);
-    if (!intent) {
+    // Desconhecida, ou de OUTRO fornecedor: um evento só vale para as suas intenções.
+    if (!intent || intent.provider !== provider.name) {
       deps.log('webhook de uma intenção desconhecida', {
         eventId: event.id,
         intentId: event.intentId,
+        provider: provider.name,
       });
       return 'ignored';
     }
@@ -142,7 +174,7 @@ export function createPaymentsService(deps: PaymentsDeps) {
           await payments.setIntentStatus(ctx, intent.id, 'failed');
           return 'failed';
         }
-        await payments.setIntentStatus(ctx, intent.id, 'succeeded');
+        await payments.setIntentStatus(ctx, intent.id, 'succeeded', event.providerRef);
         paidOrder = await orders.markPaid(ctx, intent.orderId, now());
         if (!paidOrder) {
           // O pedido já não estava por pagar (expirou, ou foi pago na caixa): o dinheiro
@@ -150,7 +182,7 @@ export function createPaymentsService(deps: PaymentsDeps) {
           deps.log('pagamento de um pedido que já não estava por pagar: a reembolsar', {
             orderId: intent.orderId,
           });
-          await payments.setIntentStatus(ctx, intent.id, 'refunded');
+          await payments.setIntentStatus(ctx, intent.id, 'refunded', event.providerRef);
           // Quem decidiu foi o sistema: fica na auditoria como tal.
           await deps.audit(ctx, systemAuditContext('payments.webhook', event.id), {
             action: 'order.refund',
@@ -172,20 +204,32 @@ export function createPaymentsService(deps: PaymentsDeps) {
     const order: Order | null = paidOrder;
     if (order) await orders.announce(order);
     // A chamada ao fornecedor também fica FORA da transação: é uma chamada externa, que
-    // não se desfaz com um abort. (Com um fornecedor real, uma falha aqui seria repetida
-    // pelo worker; o simulado não falha.)
+    // não se desfaz com um abort. Se falhar, o erro faz a resposta do webhook ser 500, e o
+    // fornecedor volta a entregá-lo (a Stripe tenta durante 3 dias). A chave de
+    // idempotência impede que a segunda tentativa devolva duas vezes.
     if (outcome === 'refunded') {
       await provider.refund({
         intentId: intent.id,
+        providerRef: event.providerRef ?? null,
         amountCents: intent.amountCents,
         currency: intent.currency,
+        idempotencyKey: `late-${intent.id}`,
       });
     }
     return outcome;
   }
 
   return {
-    handleWebhook,
+    /** O webhook de um fornecedor pelo nome no caminho (`/payments/webhooks/<nome>`). */
+    async handleWebhook(
+      name: string,
+      rawBody: Buffer,
+      headers: IncomingHttpHeaders,
+    ): Promise<WebhookOutcome> {
+      const provider = providerNamed(name);
+      if (!provider) throw notFound();
+      return handleWebhook(provider, rawBody, headers);
+    },
 
     /**
      * A caixa regista um pagamento recebido ao balcão. Marca o pedido pago pelo MESMO
@@ -342,21 +386,28 @@ export function createPaymentsService(deps: PaymentsDeps) {
       if (order.status !== 'awaiting_payment') throw conflict('O pedido já não está por pagar');
       const ctx = { organizationId: order.organizationId, storeId: order.storeId };
 
+      // O online paga na Stripe (se houver); o quiosque, no terminal (o simulado).
+      const provider = order.channel === 'online' ? online : simulator;
+      const existing = await payments.findPendingForOrder(ctx, order.id);
       const pending =
-        (await payments.findPendingForOrder(ctx, order.id)) ??
-        (await payments.createIntent(ctx, {
-          id: randomUUID(),
-          orderId: order.id,
-          orderNumber: order.number,
-          provider: provider.name,
-          amountCents: order.totalCents,
-          currency: order.currency,
-          status: 'pending',
-        }));
+        existing && existing.provider === provider.name
+          ? existing
+          : await payments.createIntent(ctx, {
+              id: randomUUID(),
+              orderId: order.id,
+              orderNumber: order.number,
+              provider: provider.name,
+              amountCents: order.totalCents,
+              currency: order.currency,
+              status: 'pending',
+            });
       const { redirectUrl } = await provider.createIntent({
         intentId: pending.id,
+        orderId: order.id,
+        orderNumber: order.number,
         amountCents: pending.amountCents,
         currency: pending.currency,
+        createdAt: pending.createdAt,
       });
       return { intentId: pending.id, redirectUrl };
     },
@@ -365,7 +416,9 @@ export function createPaymentsService(deps: PaymentsDeps) {
 
     async fakeIntent(intentId: string): Promise<FakeIntent> {
       const intent = await payments.findIntentById(intentId);
-      if (!intent || !deps.simulator) throw notFound();
+      // Só as intenções do simulado: senão, a página simulada podia "aprovar" um
+      // pagamento da Stripe sem dinheiro nenhum.
+      if (!intent || intent.provider !== simulator.name) throw notFound();
       return {
         intentId: intent.id,
         amountCents: intent.amountCents,
@@ -382,8 +435,7 @@ export function createPaymentsService(deps: PaymentsDeps) {
      */
     async simulateDecision(intentId: string, outcome: 'approve' | 'decline'): Promise<FakeIntent> {
       const intent = await payments.findIntentById(intentId);
-      const simulator = deps.simulator;
-      if (!intent || !simulator) throw notFound();
+      if (!intent || intent.provider !== simulator.name) throw notFound();
       if (intent.status !== 'pending') throw conflict('Este pagamento já foi decidido');
       const signed = simulator.signEvent({
         type: outcome === 'approve' ? 'payment.succeeded' : 'payment.failed',
@@ -391,7 +443,7 @@ export function createPaymentsService(deps: PaymentsDeps) {
         amountCents: intent.amountCents,
         currency: intent.currency,
       });
-      await handleWebhook(Buffer.from(signed.body), signed.headers);
+      await handleWebhook(simulator, Buffer.from(signed.body), signed.headers);
       return this.fakeIntent(intentId);
     },
   };

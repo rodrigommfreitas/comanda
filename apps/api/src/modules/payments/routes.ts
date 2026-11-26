@@ -11,6 +11,7 @@ import {
   PaymentIntentParams,
   PaymentStart,
   WebhookAck,
+  WebhookParams,
 } from '@comanda/contract';
 import { auditContextOf } from '../../platform/audit.ts';
 import { badRequest } from '../../platform/errors.ts';
@@ -109,27 +110,34 @@ export function paymentRoutes(service: PaymentsService, guards: Guards): Fastify
 
     // O webhook lê o corpo EM BRUTO (Buffer): a assinatura é calculada sobre esses bytes.
     // O parser em bruto fica só neste âmbito encapsulado, não afeta as outras rotas.
-    await app.register(async (raw) => {
+    // Tipado como `FastifyPluginAsyncTypebox`: um `async (raw) => …` solto perde os tipos
+    // dos params.
+    const webhooks: FastifyPluginAsyncTypebox = async (raw) => {
       raw.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, body, done) => {
         done(null, body);
       });
+      // Um caminho por fornecedor: cada um verifica a assinatura à sua maneira.
       raw.post(
-        '/payments/webhooks/fake',
+        '/payments/webhooks/:provider',
         {
           schema: {
             tags: ['pagamentos'],
-            summary: 'Webhook do fornecedor (assinatura HMAC sobre o corpo em bruto)',
-            response: { 200: WebhookAck, 400: ApiError },
+            summary:
+              'Webhook do fornecedor (`fake` ou `stripe`), com a assinatura HMAC sobre o corpo em bruto',
+            params: WebhookParams,
+            response: { 200: WebhookAck, 400: ApiError, 404: ApiError },
           },
         },
         async (request) => {
           if (!Buffer.isBuffer(request.body)) throw badRequest('Corpo em falta');
-          await service.handleWebhook(request.body, request.headers);
-          // 200 também para os repetidos: o fornecedor não deve voltar a tentar.
+          // 404 se esse fornecedor não estiver ligado (ex.: `stripe` sem chave).
+          await service.handleWebhook(request.params.provider, request.body, request.headers);
+          // 200 também para os repetidos e os ignorados: o fornecedor não volta a tentar.
           return { received: true as const };
         },
       );
-    });
+    };
+    await app.register(webhooks);
 
     // ------------------------------------------------------------ fornecedor simulado
     // Fazem de "página e servidores da Stripe". Públicas, como a página de pagamento real.

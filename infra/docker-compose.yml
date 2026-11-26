@@ -32,6 +32,10 @@ x-backend: &backend
     # o endereço público do site (nunca o `Host` do pedido).
     SMTP_URL: smtp://mailpit:1025
     PUBLIC_URL: http://localhost:8080
+    # Stripe em modo de teste, se estiverem no .env (`--env-file .env` no `pnpm full:up`).
+    # Vazias = sem Stripe: o pedido online usa o fornecedor simulado.
+    STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+    STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
   depends_on:
     mongo: { condition: service_healthy }
     redis: { condition: service_healthy }
@@ -108,6 +112,24 @@ services:
       retries: 10
 
   # --------------------------------------------------------------- desenvolvimento
+  # A Stripe CLI (perfil `stripe`, opcional): recebe os webhooks da Stripe de teste pela
+  # internet e reencaminha-os para o Caddy no PC (serve os dois modos, que usam a :8080).
+  # Sem isto, a Stripe não chega a `localhost`. `pnpm stripe:secret` mostra o segredo.
+  stripe:
+    image: stripe/stripe-cli:v1.55.8
+    profiles: [stripe]
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
+    command:
+      - listen
+      - --forward-to
+      - http://host.docker.internal:8080/api/payments/webhooks/stripe
+      - --events
+      - checkout.session.completed,checkout.session.expired
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    restart: unless-stopped
+
   caddy:
     image: caddy:2.11.9-alpine
     profiles: [dev]

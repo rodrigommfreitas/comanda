@@ -27,7 +27,8 @@ export function priceOrder(menu: PricedMenu, lines: CreateOrder['items']): Prici
   lines.forEach((line, i) => {
     const field = `body/items/${i}`;
     const product = menu.products.get(line.productId);
-    if (!product) {
+    // Desativado nesta loja: para o cliente, é como se não existisse.
+    if (!product || !product.enabled) {
       problems.push({
         field: `${field}/productId`,
         rule: 'available',
@@ -93,7 +94,9 @@ export function priceOrder(menu: PricedMenu, lines: CreateOrder['items']): Prici
       lineTotalCents: unitPriceCents * line.quantity,
       ...(line.notes?.trim() ? { notes: line.notes.trim() } : {}),
       productionMode: product.productionMode,
-      ...(product.productionMode === 'made_to_order' && product.stationTypeId
+      // Feito por pedido: a posição do ticket. Stock pronto: a posição que o repõe (para a
+      // vista de volume; não gera ticket, ver `ticketsFor`).
+      ...(product.productionMode !== 'no_kitchen' && product.stationTypeId
         ? { stationTypeId: product.stationTypeId }
         : {}),
     });

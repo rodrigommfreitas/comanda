@@ -10,7 +10,7 @@ import { PhotoField } from './photo-field';
 
 const MODE_LABEL: Record<ProductionMode, string> = {
   made_to_order: 'Feito por pedido (vai para uma posição da cozinha)',
-  ready_stock: 'De stock pronto (só a montagem)',
+  ready_stock: 'De stock pronto (sem ticket: montagem e vista de volume)',
   no_kitchen: 'Sem cozinha (ex.: bebidas)',
 };
 const MODES: ProductionMode[] = ['made_to_order', 'ready_stock', 'no_kitchen'];
@@ -110,7 +110,8 @@ export function ProductDialog({
       ...(product ? { sortOrder: product.sortOrder } : {}),
       allergens: ALLERGENS.filter((a) => form.getAll('allergens').includes(a)),
       productionMode: mode,
-      ...(mode === 'made_to_order' && stationTypeId ? { stationTypeId } : {}),
+      // Por pedido: obrigatória. Stock pronto: opcional (a vista de volume dessa posição).
+      ...(mode !== 'no_kitchen' && stationTypeId ? { stationTypeId } : {}),
       optionGroups: groups.map((g) => ({
         ...(g.id ? { id: g.id } : {}),
         name: g.name,
@@ -224,19 +225,24 @@ export function ProductDialog({
                 ))}
               </select>
             </div>
-            {mode === 'made_to_order' && (
+            {mode !== 'no_kitchen' && (
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${titleId}-station`} className="text-sm font-medium">
-                  Posição da cozinha
+                  {mode === 'made_to_order' ? 'Posição da cozinha' : 'Posição que repõe o stock'}
                 </label>
                 <select
+                  // Outra chave por modo: o valor por omissão muda com ele.
+                  key={mode}
                   id={`${titleId}-station`}
                   name="stationTypeId"
-                  defaultValue={product?.stationTypeId ?? data.stations[0]?.id}
+                  defaultValue={
+                    product?.stationTypeId ?? (mode === 'made_to_order' ? data.stations[0]?.id : '')
+                  }
                   aria-invalid={invalid('stationTypeId')}
                   aria-describedby={describedBy('stationTypeId')}
                   className={input}
                 >
+                  {mode === 'ready_stock' && <option value="">Nenhuma</option>}
                   {data.stations.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}

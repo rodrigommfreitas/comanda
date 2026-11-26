@@ -10,7 +10,7 @@ import type { QueryFilter, UpdateQuery } from 'mongoose';
 import { afterCursor, type CursorPosition } from '../../platform/cursor.ts';
 import { isDuplicateKeyError } from '../../platform/db/errors.ts';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
-import { CounterModel, OrderModel } from './model.ts';
+import { CounterModel, OrderModel, QUEUE_INDEX } from './model.ts';
 import type { NewOrder, OrderRecord, OrderRepository } from './repository.ts';
 
 type StoredTicket = {
@@ -375,5 +375,40 @@ export class MongoOrderRepository implements OrderRepository {
       .limit(200)
       .lean<StoredOrder[]>();
     return docs.map(toRecord);
+  }
+
+  async stockVolume(ctx: StoreContext, stationTypeId: string, since: Date, recentSince: Date) {
+    return OrderModel.aggregate<{
+      productId: string;
+      name: string;
+      recent: number;
+      window: number;
+    }>([
+      {
+        // Pagos (ainda na cozinha ou já entregues) na última hora; os anulados não contam.
+        $match: {
+          storeId: ctx.storeId,
+          organizationId: ctx.organizationId,
+          status: { $in: ['paid', 'preparing', 'ready', 'collected'] },
+          paidAt: { $gte: since },
+          'items.stationTypeId': stationTypeId,
+        },
+      },
+      { $unwind: '$items' },
+      { $match: { 'items.stationTypeId': stationTypeId, 'items.productionMode': 'ready_stock' } },
+      {
+        $group: {
+          _id: '$items.productId',
+          name: { $last: '$items.name' },
+          window: { $sum: '$items.quantity' },
+          recent: {
+            $sum: { $cond: [{ $gte: ['$paidAt', recentSince] }, '$items.quantity', 0] },
+          },
+        },
+      },
+      { $sort: { recent: -1, window: -1, name: 1 } },
+      { $project: { _id: 0, productId: '$_id', name: 1, recent: 1, window: 1 } },
+      // O planeador podia escolher outro índice da loja; este serve o intervalo de `paidAt`.
+    ]).option({ hint: QUEUE_INDEX });
   }
 }

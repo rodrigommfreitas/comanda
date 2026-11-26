@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import { loadConfig } from '../src/config.ts';
 import { AuditModel } from '../src/modules/audit/model.ts';
 import { MenuVersionModel, ProductModel } from '../src/modules/catalog/model.ts';
-import { OrderModel } from '../src/modules/orders/model.ts';
+import { OrderModel, QUEUE_INDEX } from '../src/modules/orders/model.ts';
 import {
   MongoSalesRepository,
   ORG_REPORT_INDEX,
@@ -259,6 +259,27 @@ const cases: Case[] = [
         .limit(200);
       return (hint ? q.hint(hint) : q).explain('executionStats');
     },
+  },
+  {
+    index: 'orders `{ storeId, status, paidAt }` (o mesmo)',
+    serves: 'Vista de volume de uma posição de stock pronto (última hora)',
+    why: 'A mesma regra ESR, com a janela de 60 minutos em `paidAt`: só os pedidos pagos da última hora são lidos, e o `$unwind`/`$group` corre sobre esses. Sem índice novo. O código indica-o com `hint` (`QUEUE_INDEX`), porque o planeador podia escolher outro índice que começa pela loja.',
+    run: (hint) =>
+      OrderModel.aggregate([
+        {
+          $match: {
+            storeId: target.store,
+            organizationId: target.org,
+            status: { $in: ['paid', 'preparing', 'ready', 'collected'] },
+            paidAt: { $gte: new Date(now - 60 * 60 * 1000) },
+            'items.stationTypeId': 'fritadeira',
+          },
+        },
+        { $unwind: '$items' },
+        { $group: { _id: '$items.productId', n: { $sum: '$items.quantity' } } },
+      ])
+        .option({ hint: hint ?? QUEUE_INDEX })
+        .explain('executionStats'),
   },
   {
     index: 'orders `{ storeId, createdAt: -1, _id: -1 }`',

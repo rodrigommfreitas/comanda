@@ -11,6 +11,8 @@ const availabilitySchema = new Schema(
     _id: { type: String, required: true },
     organizationId: { type: String, required: true },
     soldOut: { type: [String], default: [] },
+    /** Os produtos do catálogo que esta loja não serve (a política da cadeia deixa). */
+    disabled: { type: [String], default: [] },
     version: { type: Number, required: true, default: 0 },
   },
   { timestamps: true, versionKey: false },

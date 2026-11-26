@@ -22,6 +22,16 @@ export const TicketChangedEvent = Type.Object({
 });
 export type TicketChangedEvent = Type.Static<typeof TicketChangedEvent>;
 
+/**
+ * Mudou o que uma posição de stock pronto vendeu (um pedido pago, ou anulado, com itens
+ * dela): a vista de volume volta a ler os números. Também é só um aviso.
+ */
+export const VolumeChangedEvent = Type.Object({
+  type: Type.Literal('volume.changed'),
+  payload: Type.Object({ stationTypeId: Uuid }),
+});
+export type VolumeChangedEvent = Type.Static<typeof VolumeChangedEvent>;
+
 /** Um pedido mudou (para a montagem e a caixa, que voltam a ler a sua fila). */
 export const OrderChangedEvent = Type.Object({
   type: Type.Literal('order.changed'),
@@ -47,10 +57,13 @@ export const OrderStatusEvent = Type.Object({
 });
 export type OrderStatusEvent = Type.Static<typeof OrderStatusEvent>;
 
-/** Um produto esgotou ou voltou (canal `menu:<loja>`): o menu e o quiosque atualizam-no. */
+/**
+ * Um produto esgotou ou voltou, ou foi desativado ou ativado nesta loja (canal
+ * `menu:<loja>`): o menu e o quiosque voltam a lê-lo.
+ */
 export const ProductAvailabilityEvent = Type.Object({
   type: Type.Literal('product.availability'),
-  payload: Type.Object({ productId: Uuid, soldOut: Type.Boolean() }),
+  payload: Type.Object({ productId: Uuid, soldOut: Type.Boolean(), enabled: Type.Boolean() }),
 });
 export type ProductAvailabilityEvent = Type.Static<typeof ProductAvailabilityEvent>;
 
@@ -75,6 +88,7 @@ export type ResyncEvent = Type.Static<typeof ResyncEvent>;
 export const StreamEvent = Type.Union([
   MenuPublishedEvent,
   TicketChangedEvent,
+  VolumeChangedEvent,
   OrderChangedEvent,
   BoardUpdateEvent,
   OrderStatusEvent,

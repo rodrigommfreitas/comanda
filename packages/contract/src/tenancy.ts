@@ -19,9 +19,25 @@ export const Organization = Type.Object({
   name: Type.String(),
   slug: Slug,
   currency: Type.String({ pattern: '^[A-Z]{3}$' }),
+  /**
+   * A política da cadeia (plano, §3): os gerentes de loja podem desativar produtos do
+   * catálogo na SUA loja (ex.: um produto que essa loja não serve). Os preços continuam a
+   * vir da tabela da loja.
+   */
+  managersCanDisableProducts: Type.Boolean(),
   createdAt: Type.String({ format: 'date-time' }),
 });
 export type Organization = Type.Static<typeof Organization>;
+
+/** O dono muda o nome ou a política das lojas (o slug não muda). */
+export const UpdateOrganization = Type.Partial(
+  Type.Object({
+    name: Type.String({ minLength: 1, maxLength: 100 }),
+    managersCanDisableProducts: Type.Boolean(),
+  }),
+  { additionalProperties: false, minProperties: 1 },
+);
+export type UpdateOrganization = Type.Static<typeof UpdateOrganization>;
 
 export const CreateOrganization = Type.Object(
   {

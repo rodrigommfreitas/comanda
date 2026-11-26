@@ -8,8 +8,10 @@ import {
   Store,
   StoreList,
   StoreParams,
+  UpdateOrganization,
   UpdateStore,
 } from '@comanda/contract';
+import { auditContextOf } from '../../platform/audit.ts';
 import { accessOf, userIdOf, type Guards } from '../../platform/identity/index.ts';
 import type { TenancyService } from './service.ts';
 
@@ -55,6 +57,29 @@ export function tenancyRoutes(service: TenancyService, guards: Guards): FastifyP
         },
       },
       async (request) => service.getOrganization(accessOf(request).tenant),
+    );
+
+    app.patch(
+      '/orgs/:oid',
+      {
+        preHandler: guards.requirePermission('org:settings', { org: 'oid' }),
+        schema: {
+          tags,
+          security,
+          summary: 'Altera o nome ou a política das lojas (o slug não muda)',
+          params: OrgParams,
+          body: UpdateOrganization,
+          response: {
+            200: Organization,
+            400: ApiError,
+            401: ApiError,
+            403: ApiError,
+            404: ApiError,
+          },
+        },
+      },
+      async (request) =>
+        service.updateOrganization(accessOf(request).tenant, auditContextOf(request), request.body),
     );
 
     app.post(

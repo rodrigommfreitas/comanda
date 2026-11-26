@@ -45,6 +45,7 @@ import {
   type ApprovePairing,
   FakeIntent,
   OrderList,
+  StationVolume,
   StationTypeList,
   type OrderTransition,
   type TicketTransition,
@@ -66,6 +67,7 @@ import {
   type PasswordResetConfirm,
   type PasswordResetRequest,
   type RegisterBody,
+  type UpdateOrganization,
   type UpdateStore,
 } from '@comanda/contract';
 
@@ -153,6 +155,8 @@ export const api = {
   createOrganization: (body: CreateOrganization) =>
     request('/api/orgs', Organization, { method: 'POST', body }),
   organization: (orgId: string) => request(`/api/orgs/${orgId}`, Organization),
+  updateOrganization: (orgId: string, body: UpdateOrganization) =>
+    request(`/api/orgs/${orgId}`, Organization, { method: 'PATCH', body }),
   listStores: (orgId: string) => request(`/api/orgs/${orgId}/stores`, StoreList),
   createStore: (orgId: string, body: CreateStore) =>
     request(`/api/orgs/${orgId}/stores`, Store, { method: 'POST', body }),
@@ -221,6 +225,8 @@ export const api = {
   stations: (storeId: string) => request(`/api/stores/${storeId}/stations`, StationTypeList),
   kitchenQueue: (storeId: string, stationId: string) =>
     request(`/api/stores/${storeId}/kitchen?station=${stationId}`, OrderList),
+  stationVolume: (storeId: string, stationId: string) =>
+    request(`/api/stores/${storeId}/volume?station=${stationId}`, StationVolume),
   assemblyQueue: (storeId: string) => request(`/api/stores/${storeId}/assembly`, OrderList),
   board: (storeId: string) => request(`/api/stores/${storeId}/board`, BoardView),
   advanceTicket: (orderId: string, stationId: string, body: TicketTransition) =>
@@ -232,6 +238,13 @@ export const api = {
     request(`/api/orders/${orderId}/transitions`, Order, { method: 'POST', body }),
 
   storeMenu: (storeId: string) => request(`/api/stores/${storeId}/menu`, StoreMenu),
+  storeAvailability: (storeId: string) =>
+    request(`/api/stores/${storeId}/availability`, StoreAvailability),
+  setProductEnabled: (storeId: string, productId: string, enabled: boolean) =>
+    request(`/api/stores/${storeId}/products/${productId}/enabled`, StoreAvailability, {
+      method: 'PUT',
+      body: { enabled },
+    }),
   setAvailability: (storeId: string, productId: string, soldOut: boolean) =>
     request(`/api/stores/${storeId}/availability/${productId}`, StoreAvailability, {
       method: 'PUT',

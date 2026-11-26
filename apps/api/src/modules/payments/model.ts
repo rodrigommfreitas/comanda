@@ -16,6 +16,8 @@ const intentSchema = new Schema(
       required: true,
       enum: ['pending', 'succeeded', 'failed', 'refunded'],
     },
+    /** A referência do pagamento no fornecedor (Stripe: `payment_intent`), para reembolsar. */
+    providerRef: { type: String },
   },
   { timestamps: true, versionKey: false },
 );

@@ -5,8 +5,11 @@ import type {
   OrgRole,
   StoreMembership,
   StoreRole,
+  UpdateOrganization,
   UpdateStore,
 } from '@comanda/contract';
+import type { AuditContext, AuditRecorder } from '../../platform/audit.ts';
+import { inTransaction } from '../../platform/db/mongo.ts';
 import { conflict, notFound, unprocessable } from '../../platform/errors.ts';
 import type { Access, AccessResolver } from '../../platform/identity/index.ts';
 import { effectivePermissions } from '../../platform/permissions.ts';
@@ -27,7 +30,11 @@ function assertTimeZone(timezone: string): void {
   }
 }
 
-export function createTenancyService(orgs: OrganizationRepository, stores: StoreRepository) {
+export function createTenancyService(
+  orgs: OrganizationRepository,
+  stores: StoreRepository,
+  audit: AuditRecorder,
+) {
   /**
    * Resolução de acesso (as guardas chamam isto). Permissões efetivas = papel na
    * organização ∪ papel nesta loja. Lido da base de dados em cada pedido.
@@ -76,6 +83,26 @@ export function createTenancyService(orgs: OrganizationRepository, stores: Store
       const org = await orgs.findById(ctx);
       if (!org) throw notFound();
       return org;
+    },
+
+    /** O dono muda o nome ou a política das lojas; fica na auditoria (na mesma transação). */
+    async updateOrganization(ctx: TenantContext, who: AuditContext, patch: UpdateOrganization) {
+      const before = await orgs.findById(ctx);
+      if (!before) throw notFound();
+      return inTransaction(async () => {
+        const after = await orgs.update(ctx, patch);
+        if (!after) throw notFound();
+        await audit(ctx, who, {
+          action: 'org.settings',
+          target: { type: 'organization', id: after.id, label: after.name },
+          before: {
+            name: before.name,
+            managersCanDisableProducts: before.managersCanDisableProducts,
+          },
+          after: { name: after.name, managersCanDisableProducts: after.managersCanDisableProducts },
+        });
+        return after;
+      });
     },
 
     async createStore(ctx: TenantContext, input: CreateStore) {

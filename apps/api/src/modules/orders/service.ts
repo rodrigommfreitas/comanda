@@ -11,6 +11,7 @@ import type {
   OrderPage,
   OrderStatus,
   PosView,
+  StationVolume,
   TicketTransition,
 } from '@comanda/contract';
 import {
@@ -55,6 +56,13 @@ export const PAYMENT_WINDOW_MS: Readonly<Record<OrderChannel, number>> = {
  * Um filtro pelo "dia de negócio" esconderia um pedido pago às 23:59 ainda por fazer.
  */
 export const QUEUE_WINDOW_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * A vista de volume (plano, §4.4): o que se pediu nos últimos 10 minutos guia o próximo
+ * lote; a última hora dá o ritmo para comparar.
+ */
+export const VOLUME_RECENT_MS = 10 * 60 * 1000;
+export const VOLUME_WINDOW_MS = 60 * 60 * 1000;
 const PAGE_LIMIT = 30;
 const MY_ORDERS_LIMIT = 20;
 
@@ -352,6 +360,24 @@ export function createOrdersService(deps: OrdersDeps) {
     /** A fila de uma posição: pedidos em curso com um ticket desta posição. */
     async stationQueue(ctx: StoreContext, stationTypeId: string): Promise<Order[]> {
       return (await orders.listForStation(ctx, stationTypeId, queueSince())).map(toOrder);
+    },
+
+    /** A vista de volume de uma posição de stock pronto. */
+    async stationVolume(ctx: StoreContext, stationTypeId: string): Promise<StationVolume> {
+      const at = now();
+      const items = await orders.stockVolume(
+        ctx,
+        stationTypeId,
+        new Date(at.getTime() - VOLUME_WINDOW_MS),
+        new Date(at.getTime() - VOLUME_RECENT_MS),
+      );
+      return {
+        stationTypeId,
+        recentMinutes: VOLUME_RECENT_MS / 60_000,
+        windowMinutes: VOLUME_WINDOW_MS / 60_000,
+        items,
+        generatedAt: at.toISOString(),
+      };
     },
 
     /** A montagem: pagos e em preparação (a juntar), e prontos (a entregar). */

@@ -4,6 +4,7 @@ import type {
   OrderChangedEvent,
   OrderStatusEvent,
   TicketChangedEvent,
+  VolumeChangedEvent,
 } from '@comanda/contract';
 import type { EventBus } from '../../platform/eventbus/index.ts';
 
@@ -26,6 +27,20 @@ export function createAnnouncer(bus: EventBus) {
         payload: { orderId: order.id, stationTypeId },
       };
       await bus.publish(`position:${sid}:${stationTypeId}`, ticket);
+    }
+    // A vista de volume conta os pedidos PAGOS: muda quando um entra (acabou de ser pago)
+    // ou sai (anulado). As outras transições não mexem nos números. "Acabou de ser pago"
+    // pela cronologia, e não pelo estado: um pedido sem nada "por pedido" (só batatas)
+    // passa de `paid` a `preparing` no mesmo instante, e chega aqui já `preparing`.
+    const justPaid = order.paidAt !== undefined && order.timeline.at(-1)?.at === order.paidAt;
+    if (justPaid || order.status === 'cancelled') {
+      const stock = order.items.flatMap((i) =>
+        i.productionMode === 'ready_stock' && i.stationTypeId ? [i.stationTypeId] : [],
+      );
+      for (const stationTypeId of new Set(stock)) {
+        const volume: VolumeChangedEvent = { type: 'volume.changed', payload: { stationTypeId } };
+        await bus.publish(`position:${sid}:${stationTypeId}`, volume);
+      }
     }
     const changed: OrderChangedEvent = {
       type: 'order.changed',

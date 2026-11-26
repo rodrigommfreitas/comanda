@@ -101,7 +101,8 @@ type DemoProduct = {
   cents: number;
   allergens: Allergen[];
   mode: ProductionMode;
-  station?: 'Grelhador' | 'Sobremesas';
+  /** Por pedido: a posição do ticket. Stock pronto: a que o repõe (vista de volume). */
+  station?: 'Grelhador' | 'Sobremesas' | 'Fritadeira';
   groups?: Group[];
 };
 
@@ -203,6 +204,7 @@ const DEMO_MENU: DemoProduct[] = [
     cents: 220,
     allergens: [],
     mode: 'ready_stock',
+    station: 'Fritadeira',
     groups: [
       {
         name: 'Tamanho',
@@ -222,6 +224,7 @@ const DEMO_MENU: DemoProduct[] = [
     cents: 450,
     allergens: ['gluten', 'celery'],
     mode: 'ready_stock',
+    station: 'Fritadeira',
   },
   {
     category: 'Bebidas',
@@ -274,7 +277,7 @@ if ((await catalog.service.listProducts(orgCtx)).length === 0) {
     categories.set(name, (await catalog.service.createCategory(orgCtx, { name })).id);
   }
   const stations = new Map<string, string>();
-  for (const name of ['Grelhador', 'Sobremesas']) {
+  for (const name of ['Grelhador', 'Sobremesas', 'Fritadeira']) {
     stations.set(name, (await catalog.service.createStationType(orgCtx, name)).id);
   }
   const centroList = await catalog.service.createPriceList(orgCtx, 'Centro');
@@ -329,6 +332,36 @@ if ((await catalog.service.listProducts(orgCtx)).length === 0) {
   );
   await catalog.service.publish(orgCtx, ids.owner, seedAudit);
   console.log('Menu de demonstração criado e publicado.');
+}
+
+// Atualização de uma base de dados de demonstração ANTERIOR à vista de volume: a posição
+// "Fritadeira" e os produtos de stock pronto que ela repõe. Idempotente: só corre se a
+// posição ainda não existir; publica uma versão nova do menu para os pedidos a levarem.
+if (!(await catalog.service.listStationTypes(orgCtx)).some((s) => s.name === 'Fritadeira')) {
+  const fryer = await catalog.service.createStationType(orgCtx, 'Fritadeira');
+  const stocked = new Set(DEMO_MENU.filter((p) => p.station === 'Fritadeira').map((p) => p.name));
+  for (const product of await catalog.service.listProducts(orgCtx)) {
+    if (!stocked.has(product.name) || product.productionMode !== 'ready_stock') continue;
+    await catalog.service.replaceProduct(orgCtx, product.id, {
+      categoryId: product.categoryId,
+      name: product.name,
+      ...(product.description ? { description: product.description } : {}),
+      sortOrder: product.sortOrder,
+      allergens: product.allergens,
+      productionMode: product.productionMode,
+      stationTypeId: fryer.id,
+      // Com os ids: as opções (e os seus preços) mantêm-se.
+      optionGroups: product.optionGroups.map((g) => ({
+        id: g.id,
+        name: g.name,
+        minSelect: g.minSelect,
+        maxSelect: g.maxSelect,
+        options: g.options.map((o) => ({ id: o.id, name: o.name })),
+      })),
+    });
+  }
+  await catalog.service.publish(orgCtx, ids.owner, seedAudit);
+  console.log('Posição "Fritadeira" criada (vista de volume) e menu publicado.');
 }
 
 console.log('Seed concluído. Contas (palavra-passe "%s"):', DEMO_PASSWORD);

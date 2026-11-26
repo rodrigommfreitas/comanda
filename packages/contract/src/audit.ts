@@ -13,6 +13,8 @@ export const AuditAction = Type.Union([
   Type.Literal('menu.restore'), // repôs uma versão antiga (uma cópia, em vigor já)
   Type.Literal('menu.activate'), // o worker pôs em vigor uma versão agendada
   Type.Literal('product.image'), // pôr, trocar ou tirar a foto de um produto
+  Type.Literal('product.enabled'), // uma loja passou a servir, ou deixou de servir, um produto
+  Type.Literal('org.settings'), // nome ou política da organização
   Type.Literal('device.approve'),
   Type.Literal('device.revoke'),
   Type.Literal('payment.counter'), // pagamento registado na caixa

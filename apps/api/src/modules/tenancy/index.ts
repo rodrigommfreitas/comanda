@@ -24,7 +24,7 @@ export function createTenancyModule(deps: {
 }) {
   const orgs = new MongoOrganizationRepository();
   const stores = new MongoStoreRepository();
-  const service = createTenancyService(orgs, stores);
+  const service = createTenancyService(orgs, stores, deps.audit);
   const team = createTeamService({
     orgs,
     stores,

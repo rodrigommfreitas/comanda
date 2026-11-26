@@ -215,7 +215,18 @@ export async function seedOrg(app: App, modules: Modules, label: string): Promis
   const catalog = await seedCatalog(app, owner, orgId, storeId, label);
   // Um pedido já pago (com um ticket na posição do seed).
   const order = await placeOrder(app, storeId, catalog);
-  await payOrder(app, order);
+  if (modules.payments.online === 'fake') {
+    await payOrder(app, order);
+  } else {
+    // Com a Stripe (falsa) no online, a página simulada não paga: paga-se na caixa.
+    const paid = await app.inject({
+      method: 'POST',
+      url: `/api/orders/${order.id}/counter-payments`,
+      headers: cashier.headers,
+      payload: { method: 'card' },
+    });
+    expect(paid.statusCode, paid.body).toBe(200);
+  }
   const device = await pairDevice(app, owner, storeId, 'board');
   const pendingScreen = await startPairing(app);
 
