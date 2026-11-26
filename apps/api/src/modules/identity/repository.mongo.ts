@@ -76,6 +76,17 @@ export class MongoUserRepository implements UserRepository {
   async setPasswordHash(userId: string, passwordHash: string) {
     await UserModel.updateOne({ _id: userId }, { $set: { passwordHash } });
   }
+
+  async passwordHashOf(userId: string) {
+    const doc = await UserModel.findById(userId, { passwordHash: 1 }).lean<{
+      passwordHash: string;
+    }>();
+    return doc?.passwordHash ?? null;
+  }
+
+  async delete(userId: string) {
+    await UserModel.deleteOne({ _id: userId });
+  }
 }
 
 type StoredSession = { _id: string; userId: string };
@@ -153,5 +164,9 @@ export class MongoPasswordResetRepository implements PasswordResetRepository {
       { projection: { userId: 1 } },
     ).lean<{ userId: string }>();
     return doc?.userId ?? null;
+  }
+
+  async deleteForUser(userId: string) {
+    await PasswordResetModel.deleteMany({ userId });
   }
 }

@@ -5,6 +5,8 @@ import {
   BoardView,
   CreateOrder,
   IdempotencyHeaders,
+  MyOrdersPage,
+  MyOrdersQuery,
   Order,
   OrderList,
   OrderListQuery,
@@ -24,6 +26,7 @@ import {
   accessOf,
   canUseStation,
   principalOf,
+  userIdOf,
   type Guards,
   type Principal,
 } from '../../platform/identity/index.ts';
@@ -351,6 +354,21 @@ export function orderRoutes({
         },
       },
       async (request) => service.posQueues(storeContext(request)),
+    );
+
+    app.get(
+      '/me/orders',
+      {
+        preHandler: guards.requireUser,
+        schema: {
+          tags: ['contas e sessão'],
+          security,
+          summary: 'Os meus pedidos (feitos com esta conta), em todas as cadeias, por cursor',
+          querystring: MyOrdersQuery,
+          response: { 200: MyOrdersPage, 400: ApiError, 401: ApiError, 403: ApiError },
+        },
+      },
+      async (request) => service.myOrders(userIdOf(request), request.query),
     );
 
     app.get(

@@ -13,6 +13,12 @@ const MAX_PER_RUN = 500;
  * worker correrem ao mesmo tempo, cada pedido é ganho por UMA delas, e só quem ganha
  * publica o aviso. Um lock só pouparia trabalho repetido; aqui não há trabalho repetido.
  */
+/**
+ * RGPD (plano, §10): os dados de um convidado (nome e email) só servem para o pedido e
+ * para o chamar no balcão. Ao fim de 90 dias apagam-se; o pedido fica, para as contas.
+ */
+export const GUEST_DATA_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
 export function createOrderJobs(deps: {
   orders: OrderRepository;
   bus: EventBus;
@@ -34,6 +40,14 @@ export function createOrderJobs(deps: {
         await announce(toOrder(record));
       }
       return expired;
+    },
+
+    /**
+     * Anonimiza os convidados com mais de 90 dias. Um só `updateMany`, idempotente: se
+     * duas cópias do worker correrem ao mesmo tempo, a segunda já não encontra nada.
+     */
+    async anonymizeOldGuests(): Promise<number> {
+      return deps.orders.anonymizeGuestsBefore(new Date(now().getTime() - GUEST_DATA_RETENTION_MS));
     },
   };
 }

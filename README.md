@@ -110,6 +110,10 @@ A API envia os emails por SMTP (`SMTP_URL`). No Compose é o **Mailpit**: o emai
 
 Para enviar para caixas de correio reais, basta apontar `SMTP_URL` a um serviço de email (vários têm um plano gratuito) e pôr em `PUBLIC_URL` o endereço público do site: os links dos emails usam-no, e nunca o cabeçalho `Host` do pedido.
 
+## Contas de cliente
+
+Quem pede online com sessão iniciada encontra o pedido em **A minha conta** (`/account`): o histórico em todas as cadeias, "Repetir" (os mesmos itens no carrinho, com os preços de hoje) e o acompanhamento noutro aparelho. Lá também se apaga a conta: os pedidos ficam nas lojas, mas sem nome nem email. Os dados dos convidados (sem conta) são anonimizados pelo worker ao fim de 90 dias.
+
 ## Estrutura
 
 ```

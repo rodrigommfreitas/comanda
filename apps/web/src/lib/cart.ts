@@ -72,6 +72,14 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
+/** Junta linhas ao carrinho de uma loja sem estar no seu menu (ex.: "repetir pedido"). */
+export function addToCart(storeId: string, lines: Omit<CartLine, 'key'>[]): void {
+  write(storeId, [
+    ...read(storeId),
+    ...lines.map((line) => ({ ...line, key: crypto.randomUUID() })),
+  ]);
+}
+
 export function useCart(storeId: string) {
   const lines = useSyncExternalStore(
     subscribe,

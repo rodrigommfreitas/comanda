@@ -44,6 +44,8 @@ const orgs = [5, 3, 2].map((count) => ({
 const allStores = orgs.flatMap((o) => o.stores.map((s) => ({ org: o.id, store: s })));
 const target = { org: orgs[0]?.id ?? '', store: orgs[0]?.stores[0] ?? '' };
 const now = Date.now();
+/** A conta com pedidos em várias lojas e organizações ("Os meus pedidos"). */
+const CUSTOMER = randomUUID();
 const today = new Date(now).toISOString().slice(0, 10);
 const dayOf = (back: number) => new Date(now - back * DAY_MS).toISOString().slice(0, 10);
 
@@ -90,6 +92,9 @@ const orders = Array.from({ length: ORDERS }, (_, i) => {
     refundedCents: 0,
     idempotencyKey: key,
     createdAt,
+    // Online: nome e email (dados pessoais); um em cada 25 feito com a conta-alvo.
+    customer: i % 3 === 0 ? { name: 'Cliente', email: 'cliente@exemplo.pt' } : { name: '' },
+    ...(i % 25 === 0 ? { customerUserId: CUSTOMER } : {}),
     ...(status === 'awaiting_payment'
       ? { expiresAt: new Date(createdAt.getTime() + 15 * 60_000) }
       : { paidAt: createdAt, readyAt: new Date(createdAt.getTime() + 300_000) }),
@@ -235,6 +240,9 @@ interface Case {
 }
 
 const since = new Date(now - 12 * 60 * 60 * 1000);
+// O prazo real do RGPD: com 60 dias de dados, não há nada a anonimizar (o caso de todas
+// as horas), e o que interessa é quanto custa descobri-lo.
+const guestCutoff = new Date(now - 90 * DAY_MS);
 const cases: Case[] = [
   {
     index: 'orders `{ storeId, status, paidAt }`',
@@ -261,6 +269,30 @@ const cases: Case[] = [
         .sort({ createdAt: -1, _id: -1 })
         .limit(21);
       return (hint ? q.hint(hint) : q).explain('executionStats');
+    },
+  },
+  {
+    index: 'orders `{ customerUserId, createdAt: -1, _id: -1 }` parcial (`by_customer`)',
+    serves: '"Os meus pedidos" de uma conta, em todas as cadeias, por cursor',
+    why: 'Parcial: só os pedidos feitos com conta entram no índice. A ordenação é a do índice, como na lista da loja: a página lê só `limit + 1`, e a conta pode ter pedidos em várias organizações (o índice não começa por inquilino, porque o dono destes dados é a pessoa).',
+    run: (hint) => {
+      const q = OrderModel.find({ customerUserId: CUSTOMER })
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(21);
+      return (hint ? q.hint(hint) : q).explain('executionStats');
+    },
+  },
+  {
+    index: 'orders `{ createdAt }` parcial (`with_personal_data`)',
+    serves: 'Worker (RGPD): os convidados com mais de 90 dias, para anonimizar',
+    why: 'Parcial: só os pedidos com um nome entram no índice, e um pedido anonimizado (nome vazio) sai dele. A tarefa corre de hora a hora e quase sempre não encontra nada: com o índice, descobri-lo custa zero leituras. O código indica-o com `hint`.',
+    run: (hint) => {
+      const q = OrderModel.find({
+        'customer.name': { $gt: '' },
+        createdAt: { $lt: guestCutoff },
+        customerUserId: { $exists: false },
+      });
+      return q.hint(hint ?? 'with_personal_data').explain('executionStats');
     },
   },
   {
@@ -306,7 +338,7 @@ const cases: Case[] = [
   {
     index: 'orders `{ organizationId, businessDate }`',
     serves: 'Relatório da cadeia (todas as lojas, 30 dias)',
-    why: 'Novo nesta fatia. O plano tinha `{ organizationId, paidAt }`, mas o relatório filtra pelo dia de negócio (o dia LOCAL de cada loja).',
+    why: 'Novo na fatia dos relatórios. O plano tinha `{ organizationId, paidAt }`, mas o relatório filtra pelo dia de negócio (o dia LOCAL de cada loja).',
     run: (hint) =>
       OrderModel.aggregate([
         {

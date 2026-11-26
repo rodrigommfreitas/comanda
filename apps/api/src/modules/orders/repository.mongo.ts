@@ -35,6 +35,7 @@ type StoredOrder = {
   vatCents: number;
   menuVersionId: string;
   customer: { name: string; email?: string };
+  customerUserId?: string;
   /** Os documentos anteriores a este campo não o têm (= false). */
   payAtCounter?: boolean;
   accessTokenHash: string;
@@ -84,6 +85,7 @@ function toRecord(doc: StoredOrder): OrderRecord {
     totalCents: doc.totalCents,
     vatCents: doc.vatCents,
     customerName: doc.customer.name,
+    ...(doc.customerUserId ? { customerUserId: doc.customerUserId } : {}),
     payAtCounter: doc.payAtCounter ?? false,
     menuVersionId: doc.menuVersionId,
     accessTokenHash: doc.accessTokenHash,
@@ -327,6 +329,38 @@ export class MongoOrderRepository implements OrderRepository {
       { status: 'awaiting_payment', expiresAt: { $lte: now } },
       { $set: { status: 'expired' }, $push: { timeline: { status: 'expired', at: now } } },
     );
+  }
+
+  async pageForCustomer(userId: string, after: CursorPosition | null, limit: number) {
+    // Índice parcial `by_customer` { customerUserId, createdAt: -1, _id: -1 }.
+    const docs = await OrderModel.find({
+      customerUserId: userId,
+      ...afterCursor('createdAt', after),
+    })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .lean<StoredOrder[]>();
+    return docs.map(toRecord);
+  }
+
+  async forgetCustomer(userId: string) {
+    const res = await OrderModel.updateMany(
+      { customerUserId: userId },
+      { $unset: { customerUserId: 1, 'customer.email': 1 }, $set: { 'customer.name': '' } },
+    );
+    return res.modifiedCount;
+  }
+
+  async anonymizeGuestsBefore(before: Date) {
+    const res = await OrderModel.updateMany(
+      {
+        'customer.name': { $gt: '' },
+        createdAt: { $lt: before },
+        customerUserId: { $exists: false },
+      },
+      { $unset: { 'customer.email': 1 }, $set: { 'customer.name': '' } },
+    ).hint('with_personal_data');
+    return res.modifiedCount;
   }
 
   async listForStation(ctx: StoreContext, stationTypeId: string, paidSince: Date) {

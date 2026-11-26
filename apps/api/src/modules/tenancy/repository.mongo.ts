@@ -163,6 +163,34 @@ export class MongoOrganizationRepository implements OrganizationRepository {
       : ('not_member' as const);
   }
 
+  async soleOwnerOf(userId: string) {
+    // Dona aqui, e nenhum outro membro é dono.
+    const docs = await OrganizationModel.find(
+      {
+        members: { $elemMatch: { userId, role: 'org_owner' } },
+        $nor: [{ members: { $elemMatch: { role: 'org_owner', userId: { $ne: userId } } } }],
+      },
+      { name: 1 },
+    ).lean<{ _id: string; name: string }[]>();
+    return docs.map((d) => ({ id: d._id, name: d.name }));
+  }
+
+  async leaveAll(userId: string) {
+    // A mesma condição do `removeMember`, no filtro: nunca deixa uma organização sem dono.
+    await OrganizationModel.updateMany(
+      {
+        $or: [
+          { members: { $elemMatch: { userId, role: { $ne: 'org_owner' } } } },
+          {
+            'members.userId': userId,
+            members: { $elemMatch: { role: 'org_owner', userId: { $ne: userId } } },
+          },
+        ],
+      },
+      { $pull: { members: { userId } } },
+    );
+  }
+
   async findByIdPublic(organizationId: string) {
     const doc = await OrganizationModel.findById(
       organizationId,
@@ -287,6 +315,16 @@ export class MongoStoreRepository implements StoreRepository {
       { $pull: { members: { userId } } },
     );
     return res.modifiedCount === 1;
+  }
+
+  async leaveAll(userId: string) {
+    const ids = (
+      await StoreModel.find({ 'members.userId': userId }, { _id: 1 }).lean<{ _id: string }[]>()
+    ).map((d) => d._id);
+    if (ids.length > 0) {
+      await StoreModel.updateMany({ _id: { $in: ids } }, { $pull: { members: { userId } } });
+    }
+    return ids;
   }
 
   async setPriceList(ctx: StoreContext, priceListId: string) {

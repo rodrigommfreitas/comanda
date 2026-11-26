@@ -32,6 +32,13 @@ export interface OrganizationRepository {
     ctx: TenantContext,
     userId: string,
   ): Promise<'removed' | 'not_member' | 'last_owner'>;
+  /**
+   * Exceção (apagar a conta: os dados são da pessoa, em todos os inquilinos): as
+   * organizações onde ela é a ÚNICA dona.
+   */
+  soleOwnerOf(userId: string): Promise<{ id: string; name: string }[]>;
+  /** Exceção (apagar a conta): sai de todas as organizações; nunca da que só ela tem. */
+  leaveAll(userId: string): Promise<void>;
   /** Exceção (dados públicos): a organização de uma loja encontrada publicamente. */
   findByIdPublic(organizationId: string): Promise<Organization | null>;
   /** Exceção (dados públicos): o endereço `/[org]/…` dá o inquilino. */
@@ -62,6 +69,8 @@ export interface StoreRepository {
   setMember(ctx: StoreContext, userId: string, role: StoreRole): Promise<boolean>;
   listMembers(ctx: StoreContext): Promise<{ userId: string; role: StoreRole }[]>;
   removeMember(ctx: StoreContext, userId: string): Promise<boolean>;
+  /** Exceção (apagar a conta): sai de todas as lojas. Devolve os ids dessas lojas. */
+  leaveAll(userId: string): Promise<string[]>;
   setPriceList(ctx: StoreContext, priceListId: string): Promise<boolean>;
   /** Exceção (pedido público): a loja pelo id, para descobrir o inquilino. */
   findByIdPublic(storeId: string): Promise<Store | null>;

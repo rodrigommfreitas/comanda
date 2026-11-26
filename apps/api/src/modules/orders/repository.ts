@@ -7,6 +7,8 @@ export interface OrderRecord extends Order {
   organizationId: string;
   accessTokenHash: string;
   requestHash: string;
+  /** A conta de quem pediu (online, com sessão). Nunca sai pela API. */
+  customerUserId?: string;
 }
 
 export type NewOrder = Omit<
@@ -30,7 +32,13 @@ export type NewOrder = Omit<
 
 /** O que sai pela API: sem hashes nem dados internos. */
 export function toOrder(record: OrderRecord): Order {
-  const { organizationId: _o, accessTokenHash: _a, requestHash: _r, ...order } = record;
+  const {
+    organizationId: _o,
+    accessTokenHash: _a,
+    requestHash: _r,
+    customerUserId: _c,
+    ...order
+  } = record;
   return order;
 }
 
@@ -123,4 +131,25 @@ export interface OrderRepository {
    * cópias do worker nunca expiram o mesmo pedido duas vezes.
    */
   expireOneDue(now: Date): Promise<OrderRecord | null>;
+
+  /**
+   * Exceção ao contexto de inquilino: o "dono" destes dados é a PESSOA, em todas as
+   * cadeias onde pediu. O filtro é a conta, que vem da sessão (como `/me/sessions`).
+   * Por cursor, do mais recente; devolve até `limit + 1`.
+   */
+  pageForCustomer(
+    userId: string,
+    after: CursorPosition | null,
+    limit: number,
+  ): Promise<OrderRecord[]>;
+  /**
+   * Apagar a conta: os pedidos ficam (as contas da loja e os relatórios precisam deles),
+   * mas sem a conta, o nome e o email. Devolve quantos mudou.
+   */
+  forgetCustomer(userId: string): Promise<number>;
+  /**
+   * RGPD (tarefa do sistema, sem inquilino): os pedidos SEM conta criados antes de
+   * `before` perdem o nome e o email. Idempotente: duas cópias do worker não se pisam.
+   */
+  anonymizeGuestsBefore(before: Date): Promise<number>;
 }

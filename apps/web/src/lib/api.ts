@@ -61,6 +61,8 @@ import {
   type CreateOrganization,
   type CreateStore,
   type LoginBody,
+  type DeleteAccountBody,
+  MyOrdersPage,
   type PasswordResetConfirm,
   type PasswordResetRequest,
   type RegisterBody,
@@ -143,6 +145,10 @@ export const api = {
   confirmPasswordReset: (body: PasswordResetConfirm) =>
     request('/api/auth/password-reset/confirm', NoContent, { method: 'POST', body }),
   me: () => request('/api/auth/me', Me),
+  /** "Os meus pedidos" (os feitos com a conta), por cursor. */
+  myOrders: (cursor?: string) => request(`/api/me/orders?${toQuery({ cursor })}`, MyOrdersPage),
+  deleteAccount: (body: DeleteAccountBody) =>
+    request('/api/me', NoContent, { method: 'DELETE', body }),
 
   createOrganization: (body: CreateOrganization) =>
     request('/api/orgs', Organization, { method: 'POST', body }),

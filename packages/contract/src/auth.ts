@@ -38,6 +38,13 @@ export const PasswordResetConfirm = Type.Object(
 );
 export type PasswordResetConfirm = Type.Static<typeof PasswordResetConfirm>;
 
+/** Apagar a conta pede a palavra-passe outra vez (uma sessão roubada não chega). */
+export const DeleteAccountBody = Type.Object(
+  { password: Type.String({ minLength: 1, maxLength: 200 }) },
+  { additionalProperties: false },
+);
+export type DeleteAccountBody = Type.Static<typeof DeleteAccountBody>;
+
 /** O utilizador como sai da API. O `passwordHash` existe só no Mongoose. */
 export const PublicUser = Type.Object({
   id: Uuid,

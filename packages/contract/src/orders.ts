@@ -257,3 +257,27 @@ export const OrderPage = Type.Object({
   nextCursor: Type.Optional(Type.String()),
 });
 export type OrderPage = Type.Static<typeof OrderPage>;
+
+/** "Os meus pedidos": os pedidos feitos com a conta, em todas as cadeias. */
+export const MyOrdersQuery = Type.Object(
+  {
+    cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+    limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
+  },
+  { additionalProperties: false },
+);
+export type MyOrdersQuery = Type.Static<typeof MyOrdersQuery>;
+
+/** Um pedido do histórico, com a loja e a cadeia (nomes e slugs, para "repetir"). */
+export const MyOrder = Type.Object({
+  order: Order,
+  store: Type.Object({ name: Type.String(), slug: Type.String() }),
+  organization: Type.Object({ name: Type.String(), slug: Type.String() }),
+});
+export type MyOrder = Type.Static<typeof MyOrder>;
+
+export const MyOrdersPage = Type.Object({
+  items: Type.Array(MyOrder),
+  nextCursor: Type.Optional(Type.String()),
+});
+export type MyOrdersPage = Type.Static<typeof MyOrdersPage>;

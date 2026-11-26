@@ -3,6 +3,7 @@ import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { Type } from 'typebox';
 import {
   ApiError,
+  DeleteAccountBody,
   LoginBody,
   Me,
   PasswordResetConfirm,
@@ -20,6 +21,7 @@ export const SESSION_COOKIE = 'comanda_session';
 export interface IdentityRouteOptions {
   service: IdentityService;
   passwordReset: PasswordReset;
+  deleteAccount: (userId: string, password: string) => Promise<void>;
   guards: Guards;
   secureCookies: boolean;
   loginRateLimitMax: number;
@@ -201,6 +203,27 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
     };
     const sessionTags = ['contas e sessão'];
     const mine = { 401: ApiError, 403: ApiError } as const;
+
+    app.delete(
+      '/me',
+      {
+        preHandler: guards.requireUser,
+        schema: {
+          tags: sessionTags,
+          security: [{ sessionCookie: [] }],
+          summary: 'Apaga a minha conta (pede a palavra-passe outra vez)',
+          description:
+            'Sai de todas as equipas (409 se for a única dona de uma organização), os pedidos ficam sem nome nem email, e todas as sessões terminam.',
+          body: DeleteAccountBody,
+          response: { 204: Type.Null(), 400: ApiError, 409: ApiError, ...mine },
+        },
+      },
+      async (request, reply) => {
+        await options.deleteAccount(userIdOf(request), request.body.password);
+        reply.clearCookie(SESSION_COOKIE, { path: '/' });
+        return reply.code(204).send(null);
+      },
+    );
 
     app.get(
       '/me/sessions',

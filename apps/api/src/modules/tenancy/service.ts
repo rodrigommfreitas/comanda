@@ -119,6 +119,22 @@ export function createTenancyService(orgs: OrganizationRepository, stores: Store
       return { organizations, stores: storeList };
     },
 
+    /**
+     * Apagar a conta (chamado pelo `identity`, dentro da sua transação): sai de todas as
+     * organizações e lojas. Se for a ÚNICA dona de uma organização, 409: a organização
+     * ficaria sem ninguém que a gerisse. Uma operação de cada vez (transação).
+     */
+    async leaveAll(userId: string): Promise<string[]> {
+      const sole = await orgs.soleOwnerOf(userId);
+      if (sole.length > 0) {
+        throw conflict(
+          `Esta conta é a única dona de ${sole.map((o) => o.name).join(', ')}. Convide outra pessoa como dona antes de apagar a conta.`,
+        );
+      }
+      await orgs.leaveAll(userId);
+      return stores.leaveAll(userId);
+    },
+
     /** Chamado pelo `catalog`, que valida antes que a tabela existe na organização. */
     async setStorePriceList(ctx: StoreContext, priceListId: string) {
       if (!(await stores.setPriceList(ctx, priceListId))) throw notFound();

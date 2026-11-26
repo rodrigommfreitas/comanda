@@ -8,6 +8,7 @@ import { Field, FormError, SubmitButton } from '@/components/form';
 import { api, changedTotal, errorMessage } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { formatMoney } from '@/lib/format';
+import { useMe } from '@/lib/use-me';
 import { useOnline } from '@/lib/use-online';
 
 /**
@@ -30,6 +31,7 @@ export function CheckoutForm({
   const [newTotal, setNewTotal] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const online = useOnline();
+  const me = useMe();
   // A mesma tentativa (o mesmo corpo) reutiliza a chave: repetir após uma falha de rede
   // devolve o mesmo pedido em vez de criar dois.
   const attempt = useRef<{ body: string; key: string } | null>(null);
@@ -137,13 +139,41 @@ export function CheckoutForm({
         <h2 id="details-title" className="text-xl font-semibold">
           Os seus dados
         </h2>
-        <Field label="Nome" name="name" autoComplete="given-name" required maxLength={60} />
+        {/* Com sessão, o pedido fica na conta (o servidor sabe-o pela sessão, nunca por
+            este formulário) e os campos vêm preenchidos; a `key` refaz-os quando o `me`
+            chega, porque o `defaultValue` só conta na primeira pintura. */}
+        {me ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Este pedido fica no histórico da sua conta.
+          </p>
+        ) : me === null ? (
+          <p className="text-sm text-muted-foreground">
+            Tem conta?{' '}
+            <Link
+              href={`/login?next=${encodeURIComponent(`${menuHref}/checkout`)}`}
+              className="text-primary underline"
+            >
+              Entrar para guardar o pedido no histórico
+            </Link>
+          </p>
+        ) : null}
         <Field
+          key={`name-${me?.user.id ?? ''}`}
+          label="Nome"
+          name="name"
+          autoComplete="given-name"
+          required
+          maxLength={60}
+          defaultValue={me?.user.name}
+        />
+        <Field
+          key={`email-${me?.user.id ?? ''}`}
           label="Email"
           name="email"
           type="email"
           autoComplete="email"
           required
+          defaultValue={me?.user.email}
           hint="Só para o recibo. O pedido é chamado pelo número."
         />
         <fieldset className="flex flex-col gap-2">

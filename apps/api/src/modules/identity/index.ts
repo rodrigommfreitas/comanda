@@ -3,6 +3,7 @@ import type { Me } from '@comanda/contract';
 import type { EventBus } from '../../platform/eventbus/index.ts';
 import type { Door } from '../../platform/identity/index.ts';
 import type { Mailer } from '../../platform/mail/index.ts';
+import { createAccountDeletion, type AccountData } from './delete-account.ts';
 import { createPasswordReset } from './password-reset.ts';
 import {
   MongoPasswordResetRepository,
@@ -19,14 +20,24 @@ export function createIdentityModule(deps: {
   mailer: Mailer;
   publicUrl: string;
   log: (message: string, data: object) => void;
+  /** O que os outros módulos guardam sobre a pessoa (para apagar a conta). */
+  accountData: AccountData;
 }) {
   const users = new MongoUserRepository();
   const sessions = new MongoSessionRepository();
   const service = createIdentityService(users, sessions, deps.memberships, deps.bus);
+  const resets = new MongoPasswordResetRepository();
+  const deleteAccount = createAccountDeletion({
+    users,
+    sessions,
+    resets,
+    data: deps.accountData,
+    bus: deps.bus,
+  });
   const passwordReset = createPasswordReset({
     users,
     sessions,
-    resets: new MongoPasswordResetRepository(),
+    resets,
     mailer: deps.mailer,
     bus: deps.bus,
     publicUrl: deps.publicUrl,
@@ -51,7 +62,14 @@ export function createIdentityModule(deps: {
     return me;
   }
 
-  return { service, passwordReset, sessionDoor, renewSession, routes: identityRoutes };
+  return {
+    service,
+    passwordReset,
+    deleteAccount,
+    sessionDoor,
+    renewSession,
+    routes: identityRoutes,
+  };
 }
 
 export type IdentityModule = ReturnType<typeof createIdentityModule>;

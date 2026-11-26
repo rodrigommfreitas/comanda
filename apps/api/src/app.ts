@@ -55,6 +55,11 @@ export function createModules(deps: {
     mailer,
     publicUrl: deps.config.PUBLIC_URL,
     log,
+    // Criados mais abaixo: funções, chamadas só quando alguém apaga a conta.
+    accountData: {
+      leaveAll: (userId) => tenancy.service.leaveAll(userId),
+      forgetCustomer: (userId) => orders.service.forgetCustomer(userId),
+    },
   });
   // A auditoria vem primeiro: os módulos com ações sensíveis recebem `audit.service.record`.
   const audit = createAuditModule({ userNames: (ids) => identity.service.userNames(ids) });
@@ -81,6 +86,15 @@ export function createModules(deps: {
     pricedMenu: (storeId) => catalog.service.pricedMenu(storeId),
     access: tenancy.service.access,
     bus,
+    storeCard: async (storeId) => {
+      const found = await tenancy.service.findPublicStoreById(storeId);
+      return found
+        ? {
+            store: { name: found.store.name, slug: found.store.slug },
+            organization: { name: found.organization.name, slug: found.organization.slug },
+          }
+        : null;
+    },
   });
   const payments = createPaymentsModule({
     orders: orders.service,
@@ -237,6 +251,7 @@ export async function buildApp(deps: AppDeps) {
     modules.identity.routes({
       service: modules.identity.service,
       passwordReset: modules.identity.passwordReset,
+      deleteAccount: modules.identity.deleteAccount,
       guards,
       secureCookies: config.NODE_ENV === 'production',
       loginRateLimitMax: config.LOGIN_RATE_LIMIT_MAX,

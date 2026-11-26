@@ -4,6 +4,9 @@ import type {
   CreateOrder,
   Order,
   OrderChannel,
+  MyOrder,
+  MyOrdersPage,
+  MyOrdersQuery,
   OrderListQuery,
   OrderPage,
   OrderStatus,
@@ -53,6 +56,7 @@ export const PAYMENT_WINDOW_MS: Readonly<Record<OrderChannel, number>> = {
  */
 export const QUEUE_WINDOW_MS = 12 * 60 * 60 * 1000;
 const PAGE_LIMIT = 30;
+const MY_ORDERS_LIMIT = 20;
 
 /** Um ticket feito pode voltar atrás durante 60 s, para corrigir um toque errado. */
 export const UNDO_WINDOW_MS = 60 * 1000;
@@ -63,6 +67,8 @@ export interface OrdersDeps {
   pricedMenu(storeId: string): Promise<PricedMenu | null>;
   access: AccessResolver;
   bus: EventBus;
+  /** O nome e o slug da loja e da cadeia (módulo `tenancy`), para o histórico. */
+  storeCard(storeId: string): Promise<Pick<MyOrder, 'store' | 'organization'> | null>;
   now?: () => Date;
 }
 
@@ -141,6 +147,7 @@ export function createOrdersService(deps: OrdersDeps) {
     input: CreateOrder,
     idempotencyKey: string,
     channel: OrderChannel,
+    customerUserId?: string,
   ): Promise<{ order: Order; accessToken: string; replayed: boolean }> {
     const menu = await deps.pricedMenu(storeId);
     if (!menu) throw notFound('Esta loja não existe ou ainda não tem menu');
@@ -186,6 +193,7 @@ export function createOrdersService(deps: OrdersDeps) {
       vatCents: includedVat(priced.totalCents),
       customerName: input.customer?.name.trim() ?? '',
       customerEmail: input.customer?.email?.trim().toLowerCase() ?? null,
+      ...(customerUserId ? { customerUserId } : {}),
       payAtCounter: input.payAtCounter ?? false,
       menuVersionId: menu.versionId,
       accessTokenHash: hashToken(accessToken),
@@ -221,7 +229,9 @@ export function createOrdersService(deps: OrdersDeps) {
     ) {
       const channel = await publicChannel(storeId, principal);
       checkChannelRules(channel, input);
-      return place(storeId, input, idempotencyKey, channel);
+      // Uma pessoa com sessão: o pedido fica na sua conta (o id vem da sessão, nunca do corpo).
+      const customerUserId = principal?.kind === 'user' ? principal.userId : undefined;
+      return place(storeId, input, idempotencyKey, channel, customerUserId);
     },
 
     /** A caixa regista um pedido ao balcão (a rota já exige `order:create` e uma pessoa). */
@@ -240,6 +250,14 @@ export function createOrdersService(deps: OrdersDeps) {
       if (!record) throw notFound();
       if (viewer.token && hashToken(viewer.token) === record.accessTokenHash)
         return toOrder(record);
+      // A pessoa que o fez com a sua conta (noutro aparelho, sem o cookie do pedido).
+      if (
+        viewer.principal?.kind === 'user' &&
+        record.customerUserId !== undefined &&
+        record.customerUserId === viewer.principal.userId
+      ) {
+        return toOrder(record);
+      }
       if (viewer.principal) {
         const access = await accessForStore(deps.access, viewer.principal, record.storeId);
         if (access?.permissions.has('order:view')) return toOrder(record);
@@ -360,6 +378,34 @@ export function createOrdersService(deps: OrdersDeps) {
           ? { nextCursor: encodeCursor({ at: new Date(last.createdAt), id: last.id }) }
           : {}),
       };
+    },
+
+    /** "Os meus pedidos": os da conta, em todas as cadeias, do mais recente. */
+    async myOrders(userId: string, query: MyOrdersQuery): Promise<MyOrdersPage> {
+      const limit = query.limit ?? MY_ORDERS_LIMIT;
+      const rows = await orders.pageForCustomer(userId, decodeCursor(query.cursor), limit);
+      const records = rows.slice(0, limit);
+      // Poucas lojas diferentes por página: uma leitura por loja, fora de qualquer transação.
+      const storeIds = [...new Set(records.map((r) => r.storeId))];
+      const cards = new Map(
+        await Promise.all(storeIds.map(async (id) => [id, await deps.storeCard(id)] as const)),
+      );
+      const items = records.flatMap((record) => {
+        const card = cards.get(record.storeId);
+        return card ? [{ order: toOrder(record), ...card }] : [];
+      });
+      const last = records.at(-1);
+      return {
+        items,
+        ...(rows.length > limit && last
+          ? { nextCursor: encodeCursor({ at: new Date(last.createdAt), id: last.id }) }
+          : {}),
+      };
+    },
+
+    /** Apagar a conta (chamado pelo `identity`, dentro da sua transação). */
+    async forgetCustomer(userId: string): Promise<number> {
+      return orders.forgetCustomer(userId);
     },
 
     /** Para o `payments`, dentro da transação de anular. null = já não se podia anular. */

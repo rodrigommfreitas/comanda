@@ -78,6 +78,9 @@ export function AdminHome() {
         <p>
           Sessão de <strong>{me.user.name}</strong> ({me.user.email})
         </p>
+        <Link href="/account" className="text-sm text-primary underline">
+          Os meus pedidos
+        </Link>
         <Link href="/account/sessions" className="text-sm text-primary underline">
           As minhas sessões
         </Link>

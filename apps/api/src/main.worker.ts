@@ -8,7 +8,8 @@ import { createEventBus } from './platform/eventbus/index.ts';
 
 /**
  * Processo do worker: trabalho que não deve correr dentro de um pedido HTTP: expirar
- * pedidos por pagar e pôr em vigor as versões do menu agendadas. Não recebe HTTP.
+ * pedidos por pagar, pôr em vigor as versões do menu agendadas e (uma vez por hora)
+ * anonimizar os convidados com mais de 90 dias. Não recebe HTTP.
  *
  * Publica no MESMO EventBus da API (Redis): é assim que um pedido expirado aqui sai da
  * fila da caixa que está aberta numa instância da API.
@@ -38,6 +39,9 @@ const modules = createModules({
 log.info('worker a correr');
 
 const TICK_MS = 10_000;
+/** O RGPD não tem pressa: uma passagem por hora chega (e a primeira logo no arranque). */
+const ANONYMIZE_EVERY_MS = 60 * 60 * 1000;
+let lastAnonymized = 0;
 let running: Promise<void> | null = null;
 
 /** Uma passagem de cada vez: se a anterior ainda corre, esta salta-se. */
@@ -55,6 +59,15 @@ function tick(): void {
       if (activated > 0) log.info({ activated }, 'versões do menu em vigor');
     } catch (error) {
       log.error({ err: error }, 'falha ao ativar versões do menu');
+    }
+    try {
+      if (Date.now() - lastAnonymized >= ANONYMIZE_EVERY_MS) {
+        const anonymized = await orders.anonymizeOldGuests();
+        lastAnonymized = Date.now();
+        if (anonymized > 0) log.info({ anonymized }, 'convidados anonimizados (90 dias)');
+      }
+    } catch (error) {
+      log.error({ err: error }, 'falha ao anonimizar convidados');
     } finally {
       running = null;
     }

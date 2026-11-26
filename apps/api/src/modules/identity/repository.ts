@@ -13,6 +13,9 @@ export interface UserRepository {
   /** A pessoa com este email (sem o hash): para a recuperação da palavra-passe. */
   findByEmail(email: string): Promise<PublicUser | null>;
   setPasswordHash(userId: string, passwordHash: string): Promise<void>;
+  /** Para confirmar a palavra-passe antes de apagar a conta. */
+  passwordHashOf(userId: string): Promise<string | null>;
+  delete(userId: string): Promise<void>;
 }
 
 export interface ActiveSession {
@@ -50,4 +53,5 @@ export interface PasswordResetRepository {
    * `findOneAndUpdate`, atómico: dois cliques → só um ganha). Devolve a pessoa, ou null.
    */
   consume(tokenHash: string, now: Date): Promise<string | null>;
+  deleteForUser(userId: string): Promise<void>;
 }

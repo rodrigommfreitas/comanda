@@ -5,13 +5,14 @@ import { createOrderJobs } from './jobs.ts';
 import { MongoOrderRepository } from './repository.mongo.ts';
 import { ORDER_COOKIE, orderRoutes } from './routes.ts';
 import { MongoSalesRepository } from './sales.mongo.ts';
-import { createOrdersService } from './service.ts';
+import { createOrdersService, type OrdersDeps } from './service.ts';
 
 /** API pública do módulo `orders`: criação, preços, numeração e estados do pedido. */
 export function createOrdersModule(deps: {
   pricedMenu(storeId: string): Promise<PricedMenu | null>;
   access: AccessResolver;
   bus: EventBus;
+  storeCard: OrdersDeps['storeCard'];
 }) {
   const service = createOrdersService({ orders: new MongoOrderRepository(), ...deps });
   // Os factos dos relatórios (a coleção é deste módulo; o `reporting` só os formata).

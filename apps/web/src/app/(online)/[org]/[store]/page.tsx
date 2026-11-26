@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { AccountLink } from '@/components/menu/account-link';
 import { CartBar } from '@/components/menu/cart-bar';
 import { MenuLiveUpdates } from '@/components/menu/menu-live-updates';
 import { ProductCard } from '@/components/menu/product-card';
@@ -23,7 +24,10 @@ export default async function StoreMenuPage({ params }: PageProps<'/[org]/[store
   return (
     <div className="mx-auto flex max-w-3xl flex-col">
       <header className="flex flex-col gap-1 p-4 pb-2">
-        <p className="text-sm text-muted-foreground">{menu.organization.name}</p>
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-sm text-muted-foreground">{menu.organization.name}</p>
+          <AccountLink />
+        </div>
         <h1 className="text-3xl font-bold">{menu.store.name}</h1>
       </header>
 

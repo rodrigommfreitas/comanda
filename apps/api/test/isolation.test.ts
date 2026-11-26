@@ -239,6 +239,9 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     'só com o segredo do próprio ecrã (testado em realtime.test.ts)',
   'GET /api/stores/:sid/menu': 'público: o mesmo menu publicado, pelo id da loja',
   'GET /api/me/sessions': 'só as sessões de quem pede',
+  'GET /api/me/orders':
+    'os pedidos de quem pede, em todas as cadeias: o filtro é a conta da sessão (testado em accounts.test.ts)',
+  'DELETE /api/me': 'só a conta de quem pede, com a palavra-passe',
   'DELETE /api/me/sessions': 'só as sessões de quem pede',
   'DELETE /api/me/sessions/:id': 'só uma sessão de quem pede (a de outro → 404, em team.test.ts)',
   'GET /api/invites/:token': 'só com o token do convite (testado em team.test.ts)',

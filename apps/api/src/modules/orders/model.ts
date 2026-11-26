@@ -79,6 +79,8 @@ const orderSchema = new Schema(
       // Só no online: o quiosque e a caixa chamam pelo número.
       email: { type: String },
     },
+    // A conta de quem pediu (online, com sessão). Vem do Principal, nunca do corpo.
+    customerUserId: { type: String },
     payAtCounter: { type: Boolean, default: false },
     // SHA-256 do token do cookie de acesso ao pedido (o convidado não tem conta).
     accessTokenHash: { type: String, required: true },
@@ -115,6 +117,17 @@ orderSchema.index({ storeId: 1, idempotencyKey: 1 }, { unique: true });
 // Relatórios da cadeia: todos os pedidos da organização num intervalo de dias (o da
 // loja usa o índice único do número do dia, que já começa por storeId e businessDate).
 orderSchema.index({ organizationId: 1, businessDate: 1 });
+// "Os meus pedidos" (por cursor). Parcial: só os pedidos feitos com conta entram nele.
+orderSchema.index(
+  { customerUserId: 1, createdAt: -1, _id: -1 },
+  { partialFilterExpression: { customerUserId: { $exists: true } }, name: 'by_customer' },
+);
+// RGPD: os pedidos de convidados com dados pessoais, pela data, para os anonimizar ao fim
+// de 90 dias. Parcial: um pedido anonimizado (nome vazio) sai do índice, que fica pequeno.
+orderSchema.index(
+  { createdAt: 1 },
+  { partialFilterExpression: { 'customer.name': { $gt: '' } }, name: 'with_personal_data' },
+);
 // Lista da loja com paginação por cursor.
 orderSchema.index({ storeId: 1, createdAt: -1, _id: -1 });
 // Varrimento dos não pagos que expiraram (worker): só esses entram no índice.
