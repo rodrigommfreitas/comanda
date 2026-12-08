@@ -4,7 +4,7 @@ import type { LoggedIn } from './helpers/auth.ts';
 import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { orderBody, seedOrg, type SeededOrg } from './helpers/seed.ts';
 
-describe('política da cadeia: os gerentes desativam produtos na sua loja', () => {
+describe('chain policy: managers disable products in their store', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   beforeAll(async () => {
@@ -45,7 +45,7 @@ describe('política da cadeia: os gerentes desativam produtos na sua loja', () =
       payload: orderBody(org.catalog),
     });
 
-  it('por omissão, a política é "não": o gerente recebe 403 e nada muda', async () => {
+  it('returns 403 to a manager when the chain policy is off (the default), and changes nothing', async () => {
     const got = await ctx.app.inject({ url: `/api/orgs/${org.orgId}`, headers: org.owner.headers });
     expect(got.json().managersCanDisableProducts).toBe(false);
 
@@ -61,16 +61,22 @@ describe('política da cadeia: os gerentes desativam produtos na sua loja', () =
     expect(await onMenu()).toBe(true);
   });
 
-  it('a caixa nunca desativa (sem a permissão); só o dono muda a política', async () => {
+  it('returns 403 to a cashier, who lacks product:toggle', async () => {
     expect((await toggle(org.cashier, false)).statusCode).toBe(403);
+  });
+
+  it('returns 403 when a store manager changes the policy', async () => {
     expect(
       (await setPolicy(org.storeManager, { managersCanDisableProducts: true })).statusCode,
     ).toBe(403);
+  });
+
+  it('returns 400 for an empty policy update or a field it does not accept', async () => {
     expect((await setPolicy(org.owner, {})).statusCode).toBe(400);
     expect((await setPolicy(org.owner, { slug: 'outro' })).statusCode).toBe(400);
   });
 
-  it('com a política, o gerente desativa: sai do menu, o pedido dá 422, e volta ao ativar', async () => {
+  it('removes the product from the menu and rejects orders for it (422) when a manager disables it under the policy', async () => {
     const changed = await setPolicy(org.owner, { managersCanDisableProducts: true });
     expect(changed.statusCode, changed.body).toBe(200);
     expect(changed.json().managersCanDisableProducts).toBe(true);
@@ -96,14 +102,16 @@ describe('política da cadeia: os gerentes desativam produtos na sua loja', () =
         }),
       ),
     );
+  });
 
+  it('puts the product back on the menu and accepts orders again when it is re-enabled', async () => {
     const on = await toggle(org.storeManager, true);
     expect(on.json().disabled).toEqual([]);
     expect(await onMenu()).toBe(true);
     expect((await order()).statusCode).toBe(201);
   });
 
-  it('fica na auditoria (a política e cada mudança na loja)', async () => {
+  it('records the policy change and each store change in the audit log', async () => {
     const store = await ctx.app.inject({
       url: `/api/stores/${org.storeId}/audit`,
       headers: org.storeManager.headers,
@@ -122,14 +130,14 @@ describe('política da cadeia: os gerentes desativam produtos na sua loja', () =
     );
   });
 
-  it('o dono desativa mesmo sem a política (é ele que a faz)', async () => {
+  it('lets the owner toggle products even with the policy off (the owner sets it)', async () => {
     await setPolicy(org.owner, { managersCanDisableProducts: false });
     expect((await toggle(org.storeManager, false)).statusCode).toBe(403);
     expect((await toggle(org.owner, false)).statusCode).toBe(200);
     expect((await toggle(org.owner, true)).statusCode).toBe(200);
   });
 
-  it('um produto fora do menu da loja → 404', async () => {
+  it('returns 404 for a product that is not on the store menu', async () => {
     expect((await toggle(org.owner, false, randomUUID())).statusCode).toBe(404);
   });
 });

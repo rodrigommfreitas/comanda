@@ -1,12 +1,12 @@
 import { Type } from 'typebox';
 
-/** Todos os ids são UUID em string (o `_id` do MongoDB passa a `id` na fronteira). */
+/** Every id is a string UUID (MongoDB's `_id` becomes `id` at the boundary). */
 export const Uuid = Type.String({ format: 'uuid' });
 
 export const IdParam = Type.Object({ id: Uuid }, { additionalProperties: false });
 export type IdParam = Type.Static<typeof IdParam>;
 
-/** Um problema concreto num pedido inválido (um por campo ou regra). */
+/** One concrete problem in an invalid request (one per field or rule). */
 export const ErrorDetail = Type.Object({
   field: Type.String(),
   rule: Type.String(),
@@ -15,8 +15,8 @@ export const ErrorDetail = Type.Object({
 export type ErrorDetail = Type.Static<typeof ErrorDetail>;
 
 /**
- * O único formato de erro da API. Gerado num só `setErrorHandler`.
- * O `requestId` permite encontrar o erro nos logs.
+ * The API's only error format. Produced in a single `setErrorHandler`.
+ * The `requestId` lets you find the error in the logs.
  */
 export const ApiError = Type.Object({
   statusCode: Type.Integer({ minimum: 400, maximum: 599 }),

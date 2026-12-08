@@ -13,9 +13,9 @@ import { useMe } from '@/lib/use-me';
 import { useOnline } from '@/lib/use-online';
 
 /**
- * Checkout do pedido online (convidado). O browser envia só ids, opções e quantidades;
- * o `expectedTotalCents` é o total que o cliente viu, para o servidor detetar um menu
- * que mudou entretanto (409 com o novo total).
+ * Online order checkout (guest). The browser sends only ids, options and quantities;
+ * `expectedTotalCents` is the total the customer saw, so the server detects a menu that
+ * changed meanwhile (409 with the new total).
  */
 export function CheckoutForm({
   storeId,
@@ -33,8 +33,8 @@ export function CheckoutForm({
   const [pending, setPending] = useState(false);
   const online = useOnline();
   const me = useMe();
-  // A mesma tentativa (o mesmo corpo) reutiliza a chave: repetir após uma falha de rede
-  // devolve o mesmo pedido em vez de criar dois.
+  // The same attempt (the same body) reuses the key: retrying after a network failure
+  // returns the same order instead of creating two.
   const attempt = useRef<{ body: string; key: string } | null>(null);
 
   if (cart.lines.length === 0) {
@@ -140,9 +140,9 @@ export function CheckoutForm({
         <h2 id="details-title" className="text-xl font-semibold">
           Os seus dados
         </h2>
-        {/* Com sessão, o pedido fica na conta (o servidor sabe-o pela sessão, nunca por
-            este formulário) e os campos vêm preenchidos; a `key` refaz-os quando o `me`
-            chega, porque o `defaultValue` só conta na primeira pintura. */}
+        {/* With a session, the order goes on the account (the server knows it from the session, never from
+            this form) and the fields come pre-filled; the `key` rebuilds them when `me`
+            arrives, because `defaultValue` only counts on the first paint. */}
         {me ? (
           <p role="status" className="text-sm text-muted-foreground">
             Este pedido fica no histórico da sua conta.

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Browser, type Page } from '@playwright/test';
 
-/** As contas do `pnpm seed` (palavra-passe de teste). */
+/** The `pnpm seed` accounts (test password). */
 export const DEMO_PASSWORD = 'comanda-demo';
 
 export async function expectNoSeriousA11yViolations(page: Page) {
@@ -9,13 +9,13 @@ export async function expectNoSeriousA11yViolations(page: Page) {
   const serious = results.violations.filter(
     (v) => v.impact === 'serious' || v.impact === 'critical',
   );
-  // Com os elementos em falta, para se saber onde corrigir.
+  // With the missing elements, so you know where to fix.
   expect(
     serious.map((v) => `${v.id}: ${v.help} → ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
   ).toEqual([]);
 }
 
-/** Um contexto de browser novo (um "dispositivo"), já com sessão de uma conta do seed. */
+/** A new browser context (a "device"), already logged in with a seed account. */
 export async function signedInPage(
   browser: Browser,
   email: string,
@@ -32,9 +32,9 @@ export async function signedInPage(
 }
 
 /**
- * Emparelha um ecrã novo pelo caminho real: o ecrã mostra o código em `/pair`, e o dono
- * aprova-o no backoffice com o tipo pedido. Devolve o ecrã (já no seu modo) e a página
- * do dono, para o poder revogar no fim.
+ * Pairs a new screen the real way: the screen shows the code at `/pair`, and the owner
+ * approves it in the backoffice with the requested type. Returns the screen (already in its
+ * mode) and the owner's page, to revoke it at the end.
  */
 export async function pairScreen(
   browser: Browser,

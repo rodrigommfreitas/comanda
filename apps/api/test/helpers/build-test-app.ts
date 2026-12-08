@@ -12,13 +12,13 @@ import {
 import { MemoryEventBus } from '../../src/platform/eventbus/index.ts';
 
 /**
- * Uma app por ficheiro de teste, com a sua própria base de dados dentro do replica set
- * partilhado, para os ficheiros poderem correr em paralelo sem se pisarem.
+ * One app per test file, each with its own database inside the shared replica set, so
+ * files can run in parallel without stepping on each other.
  */
 export async function buildTestApp(
   overrides: Partial<Omit<AppDeps, 'config'>> & {
     env?: Record<string, string>;
-    /** Uma API da Stripe falsa (com `STRIPE_WEBHOOK_SECRET` no `env`). */
+    /** A fake Stripe API (with `STRIPE_WEBHOOK_SECRET` in `env`). */
     stripe?: StripeApi;
   } = {},
 ) {
@@ -27,7 +27,7 @@ export async function buildTestApp(
   const config = loadConfig({
     NODE_ENV: 'test',
     MONGO_URL: uri.toString(),
-    // Os testes fazem muitos logins seguidos; o teste do limite baixa-o explicitamente.
+    // Tests log in many times in a row; the rate-limit test lowers this explicitly.
     LOGIN_RATE_LIMIT_MAX: '10000',
     PAIRING_RATE_LIMIT_MAX: '10000',
     ORDER_RATE_LIMIT_MAX: '10000',

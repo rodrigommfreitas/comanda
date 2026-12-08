@@ -12,7 +12,7 @@ import {
 import type { Mailer } from '../../platform/mail/index.ts';
 import type { PasswordResetRepository, SessionRepository, UserRepository } from './repository.ts';
 
-/** Um link de recuperação vale 30 minutos (curto: dá acesso à conta). */
+/** A reset link is valid for 30 minutes (short: it gives access to the account). */
 export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 
 function normalizeEmail(email: string): string {
@@ -20,16 +20,16 @@ function normalizeEmail(email: string): string {
 }
 
 /**
- * Recuperar a palavra-passe, em dois passos:
+ * Password reset, in two steps:
  *
- * 1. `request(email)`: se a conta existir, cria um token (32 bytes, só o SHA-256 na base
- *    de dados, como os convites) e envia o link. A ROTA responde 202 sem esperar por isto,
- *    exista a conta ou não: nem a resposta nem o tempo dela dizem que emails existem.
- * 2. `confirm(token, password)`: gasta o token (uso único, atómico), muda o hash e termina
- *    TODAS as sessões, tudo na mesma transação. Quem tinha roubado uma sessão perde-a.
+ * 1. `request(email)`: if the account exists, creates a token (32 bytes, only its SHA-256 in
+ *    the database, like invites) and sends the link. The ROUTE answers 202 without waiting,
+ *    whether the account exists or not: neither the response nor its timing reveal which emails exist.
+ * 2. `confirm(token, password)`: spends the token (single use, atomic), changes the hash and
+ *    ends ALL sessions, all in the same transaction. Whoever stole a session loses it.
  *
- * O link leva o token no FRAGMENTO (`#token=`), e não na query: o browser nunca envia o
- * fragmento ao servidor, por isso não fica nos logs do Caddy nem da API, nem no `Referer`.
+ * The link carries the token in the FRAGMENT (`#token=`), not in the query: the browser never
+ * sends the fragment to the server, so it stays out of the Caddy and API logs and the `Referer`.
  */
 export function createPasswordReset(deps: {
   users: UserRepository;
@@ -37,7 +37,7 @@ export function createPasswordReset(deps: {
   resets: PasswordResetRepository;
   mailer: Mailer;
   bus: EventBus;
-  /** `PUBLIC_URL` da configuração, nunca o `Host` do pedido. */
+  /** `PUBLIC_URL` from the configuration, never the request `Host`. */
   publicUrl: string;
   log: (message: string, data: object) => void;
   now?: () => Date;
@@ -48,7 +48,7 @@ export function createPasswordReset(deps: {
   return {
     async request(email: string): Promise<void> {
       const user = await users.findByEmail(normalizeEmail(email));
-      if (!user) return; // nada a fazer, e o cliente nunca o sabe
+      if (!user) return; // nothing to do, and the client never knows
       const token = generateToken();
       await resets.replace({
         tokenHash: hashToken(token),
@@ -71,21 +71,21 @@ export function createPasswordReset(deps: {
     },
 
     async confirm(token: string, password: string): Promise<void> {
-      // O scrypt é lento de propósito: fora da transação, para ela durar pouco.
+      // scrypt is slow on purpose: outside the transaction, to keep it short.
       const passwordHash = await hashPassword(password);
       const { userId, ended } = await inTransaction(async () => {
         const id = await resets.consume(hashToken(token), now());
-        // Desconhecido, já usado ou fora do prazo: a mesma resposta (o link já não vale).
+        // Unknown, already used or expired: the same response (the link is no longer valid).
         if (!id) throw gone('Este link já não é válido. Peça um novo.');
         await users.setPasswordHash(id, passwordHash);
         return { userId: id, ended: await sessions.deleteAllForUser(id) };
       });
 
-      // Depois do commit: fechar as ligações em tempo real dessas sessões, e avisar a pessoa
-      // (se não foi ela, fica a saber, e pode recuperar a conta outra vez).
+      // After the commit: close those sessions' real-time connections, and notify the person
+      // (if it was not them, they find out, and can recover the account again).
       for (const id of ended)
         await bus.publish(PRINCIPALS_CHANNEL, principalRevoked(sessionKey(id)));
-      // A palavra-passe JÁ mudou: uma falha no aviso fica no log, e não vira um 500.
+      // The password HAS changed: a failure in the notice goes to the log, not a 500.
       const user = await users.findById(userId);
       if (user) {
         await mailer

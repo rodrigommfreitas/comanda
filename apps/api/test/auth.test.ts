@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loginAs, registerUser, TEST_PASSWORD } from './helpers/auth.ts';
 import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 
-describe('contas e sessão', () => {
+describe('accounts and session', () => {
   let ctx: TestContext;
   beforeAll(async () => {
     ctx = await buildTestApp();
@@ -15,7 +15,7 @@ describe('contas e sessão', () => {
   const me = (headers?: { cookie: string }) =>
     ctx.app.inject({ method: 'GET', url: '/api/auth/me', ...(headers ? { headers } : {}) });
 
-  it('registar → 201, cookie httpOnly e SameSite=Lax, sessão já aberta', async () => {
+  it('returns 201 on register with an httpOnly, SameSite=Lax cookie and an open session', async () => {
     const res = await ctx.app.inject({
       method: 'POST',
       url: '/api/auth/register',
@@ -35,13 +35,13 @@ describe('contas e sessão', () => {
     expect(res.body).not.toContain('passwordHash');
     const cookie = res.cookies.find((c) => c.name === 'comanda_session');
     expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/' });
-    expect(cookie?.secure).toBeFalsy(); // só em produção
+    expect(cookie?.secure).toBeFalsy(); // only in production
 
     const again = await me({ cookie: `comanda_session=${cookie?.value}` });
     expect(again.statusCode).toBe(200);
   });
 
-  it('email repetido (maiúsculas incluídas) → 409', async () => {
+  it('returns 409 for a repeated email, case included', async () => {
     const res = await ctx.app.inject({
       method: 'POST',
       url: '/api/auth/register',
@@ -50,7 +50,7 @@ describe('contas e sessão', () => {
     expect(res.statusCode).toBe(409);
   });
 
-  it('palavra-passe curta → 400; papel no corpo → 400 (mass assignment)', async () => {
+  it('returns 400 for a short password or a role in the body (mass assignment)', async () => {
     const short = await ctx.app.inject({
       method: 'POST',
       url: '/api/auth/register',
@@ -65,7 +65,7 @@ describe('contas e sessão', () => {
     expect(withRole.statusCode).toBe(400);
   });
 
-  it('na base de dados só ficam o hash scrypt e o SHA-256 do token', async () => {
+  it('stores only the scrypt hash and the token SHA-256 in the database', async () => {
     const user = await registerUser(ctx.app);
     const token = user.headers.cookie.split('=')[1] ?? '';
     const db = mongoose.connection.db;
@@ -77,7 +77,7 @@ describe('contas e sessão', () => {
     expect(JSON.stringify(sessions)).not.toContain(token);
   });
 
-  it('login: email desconhecido e palavra-passe errada dão a mesma resposta 401', async () => {
+  it('returns the same 401 for an unknown email and a wrong password', async () => {
     const user = await registerUser(ctx.app);
     const wrong = await ctx.app.inject({
       method: 'POST',
@@ -94,12 +94,12 @@ describe('contas e sessão', () => {
     expect(wrong.json().message).toBe(unknown.json().message);
   });
 
-  it('me: sem cookie ou com um cookie inventado → 401', async () => {
+  it('returns 401 on me without a cookie or with a made-up one', async () => {
     expect((await me()).statusCode).toBe(401);
     expect((await me({ cookie: 'comanda_session=inventado' })).statusCode).toBe(401);
   });
 
-  it('o login substitui a sessão anterior do mesmo browser (fixação de sessão)', async () => {
+  it('replaces the previous session of the same browser on login (session fixation)', async () => {
     const user = await registerUser(ctx.app);
     const res = await ctx.app.inject({
       method: 'POST',
@@ -111,7 +111,7 @@ describe('contas e sessão', () => {
     expect((await me(user.headers)).statusCode).toBe(401);
   });
 
-  it('logout → 204 e o cookie deixa de servir; sem sessão também é 204', async () => {
+  it('returns 204 on logout and the cookie stops working; also 204 without a session', async () => {
     const user = await loginAs(ctx.app, (await registerUser(ctx.app)).email);
     const out = await ctx.app.inject({
       method: 'POST',
@@ -124,7 +124,7 @@ describe('contas e sessão', () => {
     expect(again.statusCode).toBe(204);
   });
 
-  it('mutação vinda de outra origem → 403 (CSRF)', async () => {
+  it('returns 403 for a mutation from another origin (CSRF)', async () => {
     const res = await ctx.app.inject({
       method: 'POST',
       url: '/api/auth/login',
@@ -141,8 +141,8 @@ describe('contas e sessão', () => {
   });
 });
 
-describe('limite de tentativas de login', () => {
-  it('passado o limite → 429 no formato ApiError', async () => {
+describe('login attempt limit', () => {
+  it('returns 429 in the ApiError format once the limit is passed', async () => {
     const ctx = await buildTestApp({ env: { LOGIN_RATE_LIMIT_MAX: '2' } });
     try {
       const attempt = () =>
@@ -156,7 +156,7 @@ describe('limite de tentativas de login', () => {
       const blocked = await attempt();
       expect(blocked.statusCode).toBe(429);
       expect(blocked.json()).toMatchObject({ statusCode: 429, requestId: expect.any(String) });
-      // Outra conta, do mesmo IP, não fica bloqueada (o limite é por IP e email).
+      // Another account, from the same IP, is not blocked (the limit is per IP and email).
       const other = await ctx.app.inject({
         method: 'POST',
         url: '/api/auth/login',

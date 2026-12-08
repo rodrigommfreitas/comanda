@@ -17,9 +17,9 @@ const when = (iso: string) =>
 type Repeat = { added: number; skipped: string[]; menuHref: string } | { error: string };
 
 /**
- * "Os meus pedidos": os feitos com esta conta, em todas as cadeias, por cursor
- * ("Carregar mais", sem números de página). "Repetir" mete os mesmos itens no carrinho
- * DESSA loja, contra o menu de hoje, e diz o que ficou de fora; o cliente revê e paga.
+ * "My orders": those placed with this account, across all chains, by cursor
+ * ("Carregar mais", no page numbers). "Repetir" puts the same items in THAT store's cart,
+ * against today's menu, and says what was left out; the customer reviews and pays.
  */
 export function MyOrders() {
   const [items, setItems] = useState<MyOrder[] | null>(null);

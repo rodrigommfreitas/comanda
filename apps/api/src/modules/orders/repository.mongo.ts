@@ -36,14 +36,14 @@ type StoredOrder = {
   menuVersionId: string;
   customer: { name: string; email?: string };
   customerUserId?: string;
-  /** Os documentos anteriores a este campo não o têm (= false). */
+  /** Documents from before this field lack it (= false). */
   payAtCounter?: boolean;
   accessTokenHash: string;
   requestHash: string;
   expiresAt: Date;
   paidAt?: Date;
   readyAt?: Date;
-  /** Os documentos anteriores aos reembolsos não o têm (= 0). */
+  /** Documents from before refunds lack it (= 0). */
   refundedCents?: number;
   cancelledAt?: Date;
   cancelReason?: string;
@@ -103,7 +103,7 @@ function toRecord(doc: StoredOrder): OrderRecord {
 }
 
 export class MongoOrderRepository implements OrderRepository {
-  /** O filtro de inquilino que TODAS as escritas levam. */
+  /** The tenant filter that EVERY write carries. */
   private scope(ctx: StoreContext, id: string): QueryFilter<StoredOrder> {
     return { _id: id, storeId: ctx.storeId, organizationId: ctx.organizationId };
   }
@@ -126,7 +126,7 @@ export class MongoOrderRepository implements OrderRepository {
       { $inc: { seq: 1 } },
       { upsert: true, returnDocument: 'after' },
     ).lean<{ seq: number }>();
-    if (!counter) throw new Error('Contador não devolvido');
+    if (!counter) throw new Error('Counter not returned');
     return counter.seq;
   }
 
@@ -167,9 +167,9 @@ export class MongoOrderRepository implements OrderRepository {
   }
 
   async markPaid(ctx: StoreContext, id: string, at: Date, tickets: Ticket[]) {
-    // Sem nada "por pedido", não há posição que comece: passa logo a `preparing`.
+    // With nothing "made to order", no station starts: it goes straight to `preparing`.
     const steps = tickets.length > 0 ? ['paid'] : ['paid', 'preparing'];
-    // O estado de origem está NO FILTRO: se dois webhooks chegarem juntos, só um ganha.
+    // The source state is IN THE FILTER: if two webhooks arrive together, only one wins.
     return this.transition(
       { ...this.scope(ctx, id), status: 'awaiting_payment' },
       {
@@ -181,7 +181,7 @@ export class MongoOrderRepository implements OrderRepository {
 
   async startTicket(ctx: StoreContext, id: string, stationTypeId: string, at: Date) {
     const ticketQueued = { $elemMatch: { stationTypeId, status: 'queued' } };
-    // A primeira posição a começar põe o pedido em `preparing` (e regista-o na cronologia).
+    // The first station to start puts the order in `preparing` (and records it in the timeline).
     const first = await this.transition(
       { ...this.scope(ctx, id), status: 'paid', tickets: ticketQueued },
       {
@@ -218,7 +218,7 @@ export class MongoOrderRepository implements OrderRepository {
     return this.transition(
       {
         ...this.scope(ctx, id),
-        status: 'preparing', // depois de pronto já não se desfaz
+        status: 'preparing', // once ready it cannot be undone
         tickets: { $elemMatch: { stationTypeId, status: 'done', doneAt: { $gte: since } } },
       },
       { $set: { 'tickets.$[t].status': 'in_progress' }, $unset: { 'tickets.$[t].doneAt': 1 } },
@@ -231,7 +231,7 @@ export class MongoOrderRepository implements OrderRepository {
       {
         ...this.scope(ctx, id),
         status: { $in: ['paid', 'preparing'] },
-        // Nenhum ticket que não esteja feito. O servidor volta a verificar o que o botão mostra.
+        // No ticket that is not done. The server re-checks what the button shows.
         tickets: { $not: { $elemMatch: { status: { $ne: 'done' } } } },
       },
       { $set: { status: 'ready', readyAt: at }, $push: { timeline: { status: 'ready', at } } },
@@ -249,7 +249,7 @@ export class MongoOrderRepository implements OrderRepository {
   }
 
   async listByStatus(ctx: StoreContext, statuses: OrderStatus[], paidSince: Date) {
-    // Servido pelo índice { storeId, status, paidAt }: igualdade, igualdade, intervalo.
+    // Served by the { storeId, status, paidAt } index: equality, equality, range.
     const docs = await OrderModel.find({
       storeId: ctx.storeId,
       organizationId: ctx.organizationId,
@@ -281,7 +281,7 @@ export class MongoOrderRepository implements OrderRepository {
     after: CursorPosition | null,
     limit: number,
   ) {
-    // Índice { storeId, createdAt: -1, _id: -1 }: o cursor continua onde a página acabou.
+    // Index { storeId, createdAt: -1, _id: -1 }: the cursor continues where the page ended.
     const docs = await OrderModel.find({
       storeId: ctx.storeId,
       organizationId: ctx.organizationId,
@@ -298,7 +298,7 @@ export class MongoOrderRepository implements OrderRepository {
     return this.transition(
       {
         ...this.scope(ctx, id),
-        // Entregue, expirado ou já anulado: não se anula (um entregue só se reembolsa).
+        // Collected, expired or already cancelled: it cannot be cancelled (a collected one can only be refunded).
         status: { $in: ['awaiting_payment', 'paid', 'preparing', 'ready'] },
       },
       {
@@ -313,8 +313,8 @@ export class MongoOrderRepository implements OrderRepository {
       {
         ...this.scope(ctx, id),
         status: { $in: statuses },
-        // refundedCents + valor ≤ total, comparado DENTRO do documento: dois reembolsos em
-        // paralelo nunca passam o total, porque cada um vê o valor do outro já somado.
+        // refundedCents + amount ≤ total, compared INSIDE the document: two refunds in
+        // parallel never exceed the total, because each one sees the other's amount already added.
         $expr: {
           $lte: [{ $add: [{ $ifNull: ['$refundedCents', 0] }, amountCents] }, '$totalCents'],
         },
@@ -324,7 +324,7 @@ export class MongoOrderRepository implements OrderRepository {
   }
 
   async expireOneDue(now: Date) {
-    // Servido pelo índice parcial { status, expiresAt } (só os por pagar entram nele).
+    // Served by the partial index { status, expiresAt } (only unpaid orders enter it).
     return this.transition(
       { status: 'awaiting_payment', expiresAt: { $lte: now } },
       { $set: { status: 'expired' }, $push: { timeline: { status: 'expired', at: now } } },
@@ -332,7 +332,7 @@ export class MongoOrderRepository implements OrderRepository {
   }
 
   async pageForCustomer(userId: string, after: CursorPosition | null, limit: number) {
-    // Índice parcial `by_customer` { customerUserId, createdAt: -1, _id: -1 }.
+    // Partial index `by_customer` { customerUserId, createdAt: -1, _id: -1 }.
     const docs = await OrderModel.find({
       customerUserId: userId,
       ...afterCursor('createdAt', after),
@@ -385,7 +385,7 @@ export class MongoOrderRepository implements OrderRepository {
       window: number;
     }>([
       {
-        // Pagos (ainda na cozinha ou já entregues) na última hora; os anulados não contam.
+        // Paid (still in the kitchen or already collected) in the last hour; cancelled ones do not count.
         $match: {
           storeId: ctx.storeId,
           organizationId: ctx.organizationId,
@@ -408,7 +408,7 @@ export class MongoOrderRepository implements OrderRepository {
       },
       { $sort: { recent: -1, window: -1, name: 1 } },
       { $project: { _id: 0, productId: '$_id', name: 1, recent: 1, window: 1 } },
-      // O planeador podia escolher outro índice da loja; este serve o intervalo de `paidAt`.
+      // The planner could pick another store index; this one serves the `paidAt` range.
     ]).option({ hint: QUEUE_INDEX });
   }
 }

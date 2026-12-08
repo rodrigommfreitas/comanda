@@ -21,8 +21,8 @@ type State =
   | { kind: 'ready'; invite: InviteSummary; me: Me | null };
 
 /**
- * A página de um convite. Sem sessão: entrar ou criar conta, e voltar aqui (`?next=`).
- * Com sessão: aceitar. Só a conta com o email convidado consegue (o servidor diz 403).
+ * An invite page. Without a session: log in or sign up, and come back here (`?next=`).
+ * With a session: accept. Only the account with the invited email can (the server says 403).
  */
 export function AcceptInvite({ token }: { token: string }) {
   const router = useRouter();

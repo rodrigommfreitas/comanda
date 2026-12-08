@@ -4,14 +4,14 @@ import type { ApiError } from '@comanda/contract';
 type ErrorDetail = NonNullable<ApiError['details']>[number];
 
 /**
- * Erro com significado HTTP, lançado pelos serviços e convertido em `ApiError`
- * pelo único error handler. Nunca se responde a um erro "à mão" numa rota.
+ * An error with HTTP meaning, thrown by the services and turned into an `ApiError` by
+ * the single error handler. A route never answers an error "by hand".
  */
 export class HttpError extends Error {
   readonly statusCode: number;
   readonly error: string;
   readonly details: ErrorDetail[] | undefined;
-  /** Campos a mais que o esquema dessa resposta declara (ex.: o novo total num 409). */
+  /** Extra fields that the schema of that response declares (e.g. the new total on a 409). */
   readonly extra: Readonly<Record<string, string | number>> | undefined;
 
   constructor(
@@ -29,7 +29,7 @@ export class HttpError extends Error {
   }
 }
 
-// 401 = quem és? 403 = não podes. 404 antes de 403 (e para recursos de outro inquilino).
+// 401 = who are you? 403 = you cannot. 404 before 403 (and for other tenants' resources).
 export const unauthorized = (message = 'Autenticação necessária') =>
   new HttpError(401, 'Unauthorized', message);
 export const forbidden = (message = 'Sem permissão para esta ação') =>
@@ -44,7 +44,7 @@ export const badRequest = (message: string) => new HttpError(400, 'Bad Request',
 export const unprocessable = (message: string, details?: ErrorDetail[]) =>
   new HttpError(422, 'Unprocessable Content', message, details);
 
-/** Converte os erros do validador do Fastify (Ajv) em `details`, um por problema. */
+/** Turns the Fastify validator (Ajv) errors into `details`, one per problem. */
 function validationDetails(error: FastifyError): ErrorDetail[] {
   return (error.validation ?? []).map((v) => {
     const missing =
@@ -64,7 +64,7 @@ function validationDetails(error: FastifyError): ErrorDetail[] {
   });
 }
 
-/** O único `setErrorHandler` e o 404 para rotas inexistentes. Todos respondem com `ApiError`. */
+/** The single `setErrorHandler` and the 404 for unknown routes. All answer with an `ApiError`. */
 export function registerErrorHandling(app: FastifyInstance): void {
   app.setErrorHandler<FastifyError | HttpError>((error, request, reply) => {
     const requestId = String(request.id);
@@ -92,7 +92,7 @@ export function registerErrorHandling(app: FastifyInstance): void {
       return reply.code(400).send(body);
     }
 
-    // Erros do próprio Fastify com estado 4xx (JSON malformado, corpo grande demais, 415...).
+    // Fastify's own errors with a 4xx status (malformed JSON, body too large, 415...).
     if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
       const body: ApiError = {
         statusCode: error.statusCode,
@@ -103,8 +103,8 @@ export function registerErrorHandling(app: FastifyInstance): void {
       return reply.code(error.statusCode).send(body);
     }
 
-    // 500 genérico: o detalhe fica só no log, encontrado pelo requestId.
-    request.log.error({ err: error }, 'erro não tratado');
+    // Generic 500: the detail only goes to the log, found through the requestId.
+    request.log.error({ err: error }, 'unhandled error');
     const body: ApiError = {
       statusCode: 500,
       error: 'Internal Server Error',

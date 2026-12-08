@@ -2,12 +2,12 @@ import type { Order, OrderStatus, Ticket } from '@comanda/contract';
 import type { CursorPosition } from '../../platform/cursor.ts';
 import type { StoreContext } from '../../platform/tenancy-context.ts';
 
-/** O pedido com o que só o servidor vê (nunca sai pela API). */
+/** The order with what only the server sees (it never leaves through the API). */
 export interface OrderRecord extends Order {
   organizationId: string;
   accessTokenHash: string;
   requestHash: string;
-  /** A conta de quem pediu (online, com sessão). Nunca sai pela API. */
+  /** The account of whoever ordered (online, with a session). Never leaves through the API. */
   customerUserId?: string;
 }
 
@@ -26,11 +26,11 @@ export type NewOrder = Omit<
 > & {
   businessDate: string;
   idempotencyKey: string;
-  /** Só no online (o quiosque e a caixa não pedem email). */
+  /** Online only (the kiosk and the counter do not ask for an email). */
   customerEmail: string | null;
 };
 
-/** O que sai pela API: sem hashes nem dados internos. */
+/** What leaves through the API: no hashes or internal data. */
 export function toOrder(record: OrderRecord): Order {
   const {
     organizationId: _o,
@@ -43,26 +43,26 @@ export function toOrder(record: OrderRecord): Order {
 }
 
 export interface OrderRepository {
-  /** O próximo número do dia (atómico: `$inc` com upsert). */
+  /** The next daily number (atomic: `$inc` with upsert). */
   nextSequence(ctx: StoreContext, businessDate: string): Promise<number>;
-  /** 'duplicate' quando outro pedido com o mesmo Idempotency-Key ganhou a corrida. */
+  /** 'duplicate' when another order with the same Idempotency-Key won the race. */
   create(ctx: StoreContext, order: NewOrder): Promise<OrderRecord | 'duplicate'>;
   findByIdempotencyKey(ctx: StoreContext, key: string): Promise<OrderRecord | null>;
   /**
-   * Exceção ao contexto: quem pede só tem o id (o convidado não tem inquilino).
-   * O serviço AUTORIZA a seguir (token do pedido, ou papel na loja do pedido).
+   * Context exception: the requester only has the id (the guest has no tenant).
+   * The service AUTHORIZES afterwards (order token, or a role in the order's store).
    */
   findByIdForAuthorization(id: string): Promise<OrderRecord | null>;
   setAccessTokenHash(ctx: StoreContext, id: string, hash: string): Promise<void>;
   /**
-   * Transição atómica: só muda se o pedido ainda estiver `awaiting_payment`.
-   * Grava os tickets; sem tickets (nada "por pedido") passa logo a `preparing`.
+   * Atomic transition: only changes if the order is still `awaiting_payment`.
+   * Stores the tickets; without tickets (nothing "made to order") it goes straight to `preparing`.
    */
   markPaid(ctx: StoreContext, id: string, at: Date, tickets: Ticket[]): Promise<OrderRecord | null>;
 
   /**
-   * Transições da cozinha. Todas têm o estado de ORIGEM no filtro: devolvem null se o
-   * pedido ou o ticket já não estiverem nesse estado (outro clique ganhou → 409).
+   * Kitchen transitions. All of them have the SOURCE state in the filter: they return null if
+   * the order or the ticket is no longer in that state (another click won → 409).
    */
   startTicket(
     ctx: StoreContext,
@@ -76,27 +76,27 @@ export interface OrderRepository {
     stationTypeId: string,
     at: Date,
   ): Promise<OrderRecord | null>;
-  /** Só um ticket feito há menos de `since`. */
+  /** Only a ticket done less than `since` ago. */
   undoTicket(
     ctx: StoreContext,
     id: string,
     stationTypeId: string,
     since: Date,
   ): Promise<OrderRecord | null>;
-  /** Só se TODOS os tickets estiverem feitos. */
+  /** Only if ALL tickets are done. */
   markReady(ctx: StoreContext, id: string, at: Date): Promise<OrderRecord | null>;
   markCollected(ctx: StoreContext, id: string, at: Date): Promise<OrderRecord | null>;
 
   /**
-   * Pedidos da loja nestes estados, pagos desde `paidSince`, pelo mais antigo pago
-   * primeiro. O limite no tempo tira das filas os pedidos esquecidos de outros dias.
+   * The store's orders in these states, paid since `paidSince`, oldest paid first. The
+   * time limit drops forgotten orders from other days out of the queues.
    */
   listByStatus(ctx: StoreContext, statuses: OrderStatus[], paidSince: Date): Promise<OrderRecord[]>;
-  /** Os pedidos em curso com um ticket desta posição, pagos desde `paidSince`. */
+  /** The orders in progress with a ticket for this station, paid since `paidSince`. */
   listForStation(ctx: StoreContext, stationTypeId: string, paidSince: Date): Promise<OrderRecord[]>;
   /**
-   * A vista de volume: as unidades de stock pronto desta posição em pedidos pagos desde
-   * `since` (e as desde `recentSince`), por produto. Os anulados não contam.
+   * The volume view: this station's ready-stock units in orders paid since `since` (and
+   * those since `recentSince`), per product. Cancelled ones do not count.
    */
   stockVolume(
     ctx: StoreContext,
@@ -105,8 +105,8 @@ export interface OrderRepository {
     recentSince: Date,
   ): Promise<{ productId: string; name: string; recent: number; window: number }[]>;
   /**
-   * A lista da loja, do mais recente para o mais antigo, por cursor. Devolve até
-   * `limit + 1`, para se saber se há página seguinte.
+   * The store list, newest first, by cursor. Returns up to `limit + 1`, to know whether
+   * there is a next page.
    */
   page(
     ctx: StoreContext,
@@ -116,14 +116,14 @@ export interface OrderRepository {
   ): Promise<OrderRecord[]>;
 
   /**
-   * Anula, só a partir destes estados (o de origem no filtro). Devolve o pedido DEPOIS:
-   * é por ele (`paidAt`) que se sabe se havia dinheiro a devolver, e não por uma leitura
-   * anterior, que podia já estar desatualizada.
+   * Cancels, only from these states (the source one in the filter). Returns the order AFTER:
+   * it (`paidAt`) is what tells whether there was money to return, not an earlier read,
+   * which could already be stale.
    */
   cancel(ctx: StoreContext, id: string, at: Date, reason: string): Promise<OrderRecord | null>;
   /**
-   * Soma um reembolso, só se o pedido estiver num destes estados E o total devolvido não
-   * passar o total do pedido (as duas condições no filtro: atómico, mesmo em paralelo).
+   * Adds a refund, only if the order is in one of these states AND the refunded total does
+   * not exceed the order total (both conditions in the filter: atomic, even in parallel).
    */
   addRefund(
     ctx: StoreContext,
@@ -131,21 +131,21 @@ export interface OrderRepository {
     amountCents: number,
     statuses: OrderStatus[],
   ): Promise<OrderRecord | null>;
-  /** A fila "a aguardar pagamento" da caixa: os da caixa e os do quiosque com "pagar na caixa". */
+  /** The counter's "awaiting payment" queue: counter orders and kiosk "pay at the counter" ones. */
   listAwaitingAtCounter(ctx: StoreContext): Promise<OrderRecord[]>;
 
   /**
-   * Exceção ao contexto: é uma tarefa do SISTEMA (o worker), sem principal, que varre
-   * todas as lojas. Expira UM pedido por pagar cujo prazo já passou e devolve-o (com o
-   * seu inquilino), ou null se não houver mais. O estado de origem está no filtro: duas
-   * cópias do worker nunca expiram o mesmo pedido duas vezes.
+   * Context exception: it is a SYSTEM task (the worker), with no principal, that sweeps
+   * every store. Expires ONE unpaid order whose deadline has passed and returns it (with its
+   * tenant), or null if there are no more. The source state is in the filter: two worker
+   * copies never expire the same order twice.
    */
   expireOneDue(now: Date): Promise<OrderRecord | null>;
 
   /**
-   * Exceção ao contexto de inquilino: o "dono" destes dados é a PESSOA, em todas as
-   * cadeias onde pediu. O filtro é a conta, que vem da sessão (como `/me/sessions`).
-   * Por cursor, do mais recente; devolve até `limit + 1`.
+   * Tenant context exception: the "owner" of this data is the PERSON, across every chain
+   * where they ordered. The filter is the account, which comes from the session (like `/me/sessions`).
+   * By cursor, newest first; returns up to `limit + 1`.
    */
   pageForCustomer(
     userId: string,
@@ -153,13 +153,13 @@ export interface OrderRepository {
     limit: number,
   ): Promise<OrderRecord[]>;
   /**
-   * Apagar a conta: os pedidos ficam (as contas da loja e os relatórios precisam deles),
-   * mas sem a conta, o nome e o email. Devolve quantos mudou.
+   * Account deletion: the orders stay (the store accounts and the reports need them),
+   * but without the account, the name and the email. Returns how many it changed.
    */
   forgetCustomer(userId: string): Promise<number>;
   /**
-   * RGPD (tarefa do sistema, sem inquilino): os pedidos SEM conta criados antes de
-   * `before` perdem o nome e o email. Idempotente: duas cópias do worker não se pisam.
+   * GDPR (system task, no tenant): orders WITHOUT an account created before `before`
+   * lose the name and email. Idempotent: two worker copies do not step on each other.
    */
   anonymizeGuestsBefore(before: Date): Promise<number>;
 }

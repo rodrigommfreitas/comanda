@@ -1,7 +1,7 @@
 /**
- * CSV para abrir no Excel em português: separador `;` (a vírgula é a casa decimal),
- * aspas à volta dos textos com `;`, aspas ou mudanças de linha, e o BOM do UTF-8 no
- * início (sem ele, o Excel lê "Hambúrgueres" como "HambÃºrgueres").
+ * CSV to open in Excel in Portuguese: `;` separator (the comma is the decimal mark),
+ * quotes around texts with `;`, quotes or line breaks, and the UTF-8 BOM at the start
+ * (without it, Excel reads "Hambúrgueres" as "HambÃºrgueres").
  */
 export function toCsv(rows: (string | number)[][]): string {
   const cell = (value: string | number) => {
@@ -11,10 +11,10 @@ export function toCsv(rows: (string | number)[][]): string {
   return `\uFEFF${rows.map((row) => row.map(cell).join(';')).join('\r\n')}\r\n`;
 }
 
-/** Euros com vírgula decimal e sem símbolo, para as folhas de cálculo ("12,50"). */
+/** Euros with a decimal comma and no symbol, for spreadsheets ("12,50"). */
 export const euros = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 
-/** Descarrega um texto como ficheiro (sem passar pelo servidor). */
+/** Downloads a text as a file (without going through the server). */
 export function download(filename: string, text: string, type = 'text/csv;charset=utf-8') {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement('a');

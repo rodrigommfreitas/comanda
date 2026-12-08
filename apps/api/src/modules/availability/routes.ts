@@ -42,12 +42,12 @@ export function availabilityRoutes(
     app.put(
       '/stores/:sid/availability/:productId',
       {
-        // Caixa, cozinha (pessoas ou KDS emparelhados) e gerente.
+        // Counter, kitchen (people or paired KDS) and manager.
         preHandler: guards.requirePermission('availability:edit', { store: 'sid' }),
         schema: {
           tags,
           security,
-          summary: 'Esgota ou repõe um produto nesta loja (em direto em todos os canais)',
+          summary: 'Marks a product sold out or restocks it in this store (live on every channel)',
           params: AvailabilityParams,
           body: SetAvailability,
           response: { 200: StoreAvailability, ...errors },
@@ -65,7 +65,7 @@ export function availabilityRoutes(
     app.put(
       '/stores/:sid/products/:productId/enabled',
       {
-        // O gerente (e o dono). A política da cadeia verifica-se no serviço (403).
+        // The manager (and the owner). The chain policy is checked in the service (403).
         preHandler: guards.requirePermission('product:toggle', { store: 'sid' }),
         schema: {
           tags,

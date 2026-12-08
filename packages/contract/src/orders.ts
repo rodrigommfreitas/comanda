@@ -3,8 +3,8 @@ import { Cents, ProductionMode } from './catalog.ts';
 import { Uuid } from './common.ts';
 
 /**
- * Ciclo de vida (plano, §5): cinco estados principais e duas saídas.
- * awaiting_payment → paid → preparing → ready → collected; expired e cancelled.
+ * Life cycle (plan, §5): five main states and two exits.
+ * awaiting_payment → paid → preparing → ready → collected; expired and cancelled.
  */
 export const OrderStatus = Type.Union([
   Type.Literal('awaiting_payment'),
@@ -27,7 +27,7 @@ export type OrderChannel = Type.Static<typeof OrderChannel>;
 export const Fulfillment = Type.Union([Type.Literal('take_away'), Type.Literal('eat_in')]);
 export type Fulfillment = Type.Static<typeof Fulfillment>;
 
-/** O cabeçalho que torna a criação repetível sem duplicar (o quiosque pode repetir após uma falha). */
+/** The header that makes creation repeatable without duplicates (the kiosk may retry after a failure). */
 export const IdempotencyHeaders = Type.Object({
   'idempotency-key': Type.String({ format: 'uuid' }),
 });
@@ -36,8 +36,8 @@ export const OrderParams = Type.Object({ id: Uuid }, { additionalProperties: fal
 export type OrderParams = Type.Static<typeof OrderParams>;
 
 /**
- * O browser envia só ids e quantidades: NUNCA preços. O `expectedTotalCents` é o total
- * que o cliente viu; se o servidor calcular outro (o menu mudou), responde 409.
+ * The browser sends only ids and quantities: NEVER prices. `expectedTotalCents` is the total
+ * the customer saw; if the server computes another one (the menu changed), it answers 409.
  */
 export const CreateOrder = Type.Object(
   {
@@ -55,8 +55,8 @@ export const CreateOrder = Type.Object(
     ),
     fulfillment: Fulfillment,
     /**
-     * Obrigatório no online (nome e email). No quiosque e na caixa é opcional: o
-     * cliente é chamado pelo número.
+     * Required online (name and email). At the kiosk and the counter it is optional: the
+     * customer is called by number.
      */
     customer: Type.Optional(
       Type.Object(
@@ -67,7 +67,7 @@ export const CreateOrder = Type.Object(
         { additionalProperties: false },
       ),
     ),
-    /** Só no quiosque: o cliente paga na caixa, e o pedido entra na fila dela. */
+    /** Kiosk only: the customer pays at the counter, and the order enters its queue. */
     payAtCounter: Type.Optional(Type.Boolean()),
     expectedTotalCents: Cents,
   },
@@ -75,7 +75,7 @@ export const CreateOrder = Type.Object(
 );
 export type CreateOrder = Type.Static<typeof CreateOrder>;
 
-/** Cópia do que estava no menu quando se pediu: se o preço mudar amanhã, o pedido não muda. */
+/** A copy of what was on the menu when ordered: if the price changes tomorrow, the order does not. */
 export const OrderItem = Type.Object({
   id: Uuid,
   productId: Uuid,
@@ -89,8 +89,8 @@ export const OrderItem = Type.Object({
   notes: Type.Optional(Type.String()),
   productionMode: ProductionMode,
   /**
-   * A posição: a que o prepara (por pedido, com ticket), ou a que repõe o stock (stock
-   * pronto, sem ticket: conta para a vista de volume).
+   * The station: the one that prepares it (made to order, with a ticket), or the one that
+   * restocks it (ready stock, no ticket: it counts for the volume view).
    */
   stationTypeId: Type.Optional(Uuid),
 });
@@ -103,7 +103,7 @@ export const TicketStatus = Type.Union([
 ]);
 export type TicketStatus = Type.Static<typeof TicketStatus>;
 
-/** A parte do pedido que cabe a UMA posição da cozinha (plano, §5). */
+/** The part of the order that belongs to ONE kitchen station (plan, §5). */
 export const Ticket = Type.Object({
   stationTypeId: Uuid,
   status: TicketStatus,
@@ -116,7 +116,7 @@ export type Ticket = Type.Static<typeof Ticket>;
 export const Order = Type.Object({
   id: Uuid,
   storeId: Uuid,
-  /** O número do dia, ex.: "A-042". */
+  /** The daily number, e.g. "A-042". */
   number: Type.String(),
   status: OrderStatus,
   channel: OrderChannel,
@@ -124,22 +124,22 @@ export const Order = Type.Object({
   items: Type.Array(OrderItem),
   currency: Type.String(),
   totalCents: Cents,
-  /** O IVA incluído no total. */
+  /** The VAT included in the total. */
   vatCents: Cents,
-  /** Vazio quando o cliente não deu nome (quiosque, caixa). */
+  /** Empty when the customer gave no name (kiosk, counter). */
   customerName: Type.String(),
-  /** Um pedido do quiosque que se paga na caixa. */
+  /** A kiosk order paid at the counter. */
   payAtCounter: Type.Boolean(),
   menuVersionId: Uuid,
   createdAt: Type.String({ format: 'date-time' }),
   expiresAt: Type.String({ format: 'date-time' }),
   paidAt: Type.Optional(Type.String({ format: 'date-time' })),
   readyAt: Type.Optional(Type.String({ format: 'date-time' })),
-  /** Quanto já foi devolvido ao cliente (reembolsos parciais, ou o total ao anular). */
+  /** How much has been returned to the customer (partial refunds, or the total on cancel). */
   refundedCents: Cents,
   cancelledAt: Type.Optional(Type.String({ format: 'date-time' })),
   cancelReason: Type.Optional(Type.String()),
-  /** Um por posição com itens "por pedido". Vazio antes de pago. */
+  /** One per station with "made to order" items. Empty before payment. */
   tickets: Type.Array(Ticket),
   timeline: Type.Array(
     Type.Object({ status: OrderStatus, at: Type.String({ format: 'date-time' }) }),
@@ -147,7 +147,7 @@ export const Order = Type.Object({
 });
 export type Order = Type.Static<typeof Order>;
 
-/** O 409 de "o total mudou": o cliente mostra o novo total e confirma. */
+/** The "total changed" 409: the client shows the new total and confirms. */
 export const TotalChanged = Type.Object({
   statusCode: Type.Literal(409),
   error: Type.Literal('Conflict'),
@@ -168,19 +168,19 @@ export const TicketParams = Type.Object(
 );
 export type TicketParams = Type.Static<typeof TicketParams>;
 
-/** Avançar um ticket: começar, dar como feito, ou desfazer (até 60 s depois de feito). */
+/** Advancing a ticket: start, mark done, or undo (up to 60 s after done). */
 export const TicketTransition = Type.Object(
   { action: Type.Union([Type.Literal('start'), Type.Literal('done'), Type.Literal('undo')]) },
   { additionalProperties: false },
 );
 export type TicketTransition = Type.Static<typeof TicketTransition>;
 
-/** O motivo de anular ou reembolsar: obrigatório, fica na auditoria. */
+/** The reason for cancelling or refunding: required, and recorded in the audit log. */
 export const Reason = Type.String({ minLength: 3, maxLength: 200 });
 
 /**
- * A montagem marca pronto; o balcão entrega; o gerente anula (com motivo). Anular um
- * pedido já pago devolve ao cliente o que ainda não tinha sido devolvido.
+ * Assembly marks it ready; the counter hands it over; the manager cancels (with a reason).
+ * Cancelling an already paid order returns to the customer what had not been returned yet.
  */
 export const OrderTransition = Type.Union([
   Type.Object(
@@ -194,23 +194,23 @@ export type OrderTransition = Type.Static<typeof OrderTransition>;
 export const StationQuery = Type.Object({ station: Uuid }, { additionalProperties: false });
 
 /**
- * A vista de volume de uma posição de stock pronto (as batatas): quantas unidades de cada
- * produto se pediram há pouco, para orientar os lotes (plano, §4.4). Só pedidos pagos, e
- * sem os anulados.
+ * The volume view of a ready-stock station (the fries): how many units of each product
+ * were ordered recently, to guide the batches (plan, §4.4). Only paid orders, excluding
+ * cancelled ones.
  */
 export const StationVolume = Type.Object({
   stationTypeId: Uuid,
-  /** A janela curta, em minutos (10): o que guia o próximo lote. */
+  /** The short window, in minutes (10): what guides the next batch. */
   recentMinutes: Type.Integer({ minimum: 1 }),
-  /** A janela longa, em minutos (60): para comparar com o ritmo da última hora. */
+  /** The long window, in minutes (60): to compare with the pace of the last hour. */
   windowMinutes: Type.Integer({ minimum: 1 }),
   items: Type.Array(
     Type.Object({
       productId: Uuid,
       name: Type.String(),
-      /** Unidades na janela curta. */
+      /** Units in the short window. */
       recent: Type.Integer({ minimum: 0 }),
-      /** Unidades na janela longa (inclui as da curta). */
+      /** Units in the long window (includes the short one). */
       window: Type.Integer({ minimum: 0 }),
     }),
   ),
@@ -218,7 +218,7 @@ export const StationVolume = Type.Object({
 });
 export type StationVolume = Type.Static<typeof StationVolume>;
 
-/** O ecrã de estado: SÓ números e estados, nunca nomes nem conteúdos. */
+/** The status board: ONLY numbers and states, never names or contents. */
 export const BoardEntry = Type.Object({ orderId: Uuid, number: Type.String() });
 export const BoardView = Type.Object({
   preparing: Type.Array(BoardEntry),
@@ -229,8 +229,8 @@ export type BoardView = Type.Static<typeof BoardView>;
 // ------------------------------------------------------------------ caixa (POS)
 
 /**
- * Registar na caixa um pagamento recebido. Em dinheiro, o valor entregue é obrigatório
- * (para o troco); no multibanco e no MB Way, o valor é o total do pedido.
+ * Recording a payment received at the counter. For cash, the amount tendered is required
+ * (for the change); for card and MB Way, the amount is the order total.
  */
 export const CounterPayment = Type.Union([
   Type.Object(
@@ -246,30 +246,30 @@ export type CounterPayment = Type.Static<typeof CounterPayment>;
 
 export const CounterPaymentResult = Type.Object({
   order: Order,
-  /** O troco a dar ao cliente (0 fora do dinheiro). */
+  /** The change to give the customer (0 for anything but cash). */
   changeCents: Cents,
 });
 export type CounterPaymentResult = Type.Static<typeof CounterPaymentResult>;
 
-/** As duas filas da caixa. */
+/** The two counter queues. */
 export const PosView = Type.Object({
-  /** Os pedidos da caixa e os do quiosque com "pagar na caixa", por número. */
+  /** Counter orders and kiosk "pay at the counter" orders, by number. */
   awaitingPayment: Type.Array(Order),
-  /** Prontos a entregar, o mais antigo primeiro. */
+  /** Ready to hand over, oldest first. */
   ready: Type.Array(Order),
 });
 export type PosView = Type.Static<typeof PosView>;
 
 // ------------------------------------------------------------------ gerente
 
-/** Um reembolso parcial (ex.: faltou um item). O total devolvido nunca passa o total. */
+/** A partial refund (e.g. an item was missing). The refunded total never exceeds the total. */
 export const CreateRefund = Type.Object(
   { amountCents: Type.Integer({ minimum: 1 }), reason: Reason },
   { additionalProperties: false },
 );
 export type CreateRefund = Type.Static<typeof CreateRefund>;
 
-/** A lista de pedidos da loja, do mais recente para o mais antigo, por cursor. */
+/** The store order list, newest first, by cursor. */
 export const OrderListQuery = Type.Object(
   {
     status: Type.Optional(OrderStatus),
@@ -286,7 +286,7 @@ export const OrderPage = Type.Object({
 });
 export type OrderPage = Type.Static<typeof OrderPage>;
 
-/** "Os meus pedidos": os pedidos feitos com a conta, em todas as cadeias. */
+/** "My orders": the orders placed with the account, across all chains. */
 export const MyOrdersQuery = Type.Object(
   {
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
@@ -296,7 +296,7 @@ export const MyOrdersQuery = Type.Object(
 );
 export type MyOrdersQuery = Type.Static<typeof MyOrdersQuery>;
 
-/** Um pedido do histórico, com a loja e a cadeia (nomes e slugs, para "repetir"). */
+/** A history order, with the store and the chain (names and slugs, for "reorder"). */
 export const MyOrder = Type.Object({
   order: Order,
   store: Type.Object({ name: Type.String(), slug: Type.String() }),

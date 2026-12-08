@@ -5,16 +5,16 @@ import { connectMongo, disconnectMongo, ensureIndexes, pingMongo } from './platf
 import { createEventBus } from './platform/eventbus/index.ts';
 import { createObjectStorage } from './platform/storage/index.ts';
 
-/** Processo da API: HTTP e SSE, sem estado, em várias instâncias (ADR 0003). */
+/** The API process: HTTP and SSE, stateless, in several instances (ADR 0003). */
 const config = loadConfig();
 await connectMongo(config.MONGO_URL);
 
 const bus = createEventBus(config.REDIS_URL);
-// O bucket das fotos tem de existir antes do primeiro envio.
+// The image bucket must exist before the first upload.
 const storage = createObjectStorage(config);
 await storage.ensureReady();
-// Uma ligação própria para os contadores do rate limit (partilhados entre instâncias).
-// Tempos curtos: se o Redis falhar, o limite deixa passar em vez de pendurar os pedidos.
+// A dedicated connection for the rate-limit counters (shared between instances).
+// Short timeouts: if Redis fails, the limit lets requests through instead of hanging them.
 const rateLimitRedis = config.REDIS_URL
   ? new Redis(config.REDIS_URL, { connectTimeout: 500, maxRetriesPerRequest: 1 })
   : undefined;
@@ -33,7 +33,7 @@ async function shutdown(signal: string): Promise<void> {
   if (closing) return;
   closing = true;
   app.log.info({ signal }, 'a encerrar');
-  // Deixa de aceitar ligações e espera pelos pedidos em curso.
+  // Stops accepting connections and waits for the requests in progress.
   await app.close();
   await bus.close();
   await rateLimitRedis?.quit();

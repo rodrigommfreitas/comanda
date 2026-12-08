@@ -9,24 +9,24 @@ import {
 import type { PasswordResetRepository, SessionRepository, UserRepository } from './repository.ts';
 
 /**
- * O que OUTROS módulos guardam sobre a pessoa. O `identity` não os importa (fronteiras):
- * recebe estas funções em `createModules`, como o `orders` recebe o `cancel` do `payments`.
+ * What OTHER modules keep about the person. `identity` does not import them (boundaries):
+ * it receives these functions in `createModules`, as `orders` receives `cancel` from `payments`.
  */
 export interface AccountData {
-  /** `tenancy`: sai de todas as organizações e lojas (409 se for a única dona de uma). */
+  /** `tenancy`: leaves every organization and store (409 if they are the only owner of one). */
   leaveAll(userId: string): Promise<unknown>;
-  /** `orders`: os pedidos ficam, sem a conta, o nome e o email. */
+  /** `orders`: the orders stay, without the account, the name and the email. */
   forgetCustomer(userId: string): Promise<unknown>;
 }
 
 /**
- * Apagar a conta (RGPD, plano §10). Pede a palavra-passe outra vez: uma sessão roubada
- * (um computador deixado aberto) não chega para apagar a conta de alguém.
+ * Deleting the account (GDPR, plan §10). It asks for the password again: a stolen session
+ * (a computer left open) is not enough to delete someone's account.
  *
- * Tudo numa transação, uma operação de cada vez (nunca `Promise.all` numa transação):
- * sair das equipas, anonimizar os pedidos, apagar as sessões e os pedidos de recuperação,
- * e por fim a pessoa. Se for a única dona de uma organização, o `tenancy` lança 409 e
- * nada muda. Depois do commit, fecham-se TODAS as ligações SSE da pessoa (`user:<id>`).
+ * Everything in one transaction, one operation at a time (never `Promise.all` in a transaction):
+ * leave the teams, anonymize the orders, delete the sessions and reset requests, and
+ * finally the person. If they are the only owner of an organization, `tenancy` throws 409 and
+ * nothing changes. After the commit, ALL of the person's SSE connections close (`user:<id>`).
  */
 export function createAccountDeletion(deps: {
   users: UserRepository;
@@ -40,9 +40,9 @@ export function createAccountDeletion(deps: {
   return async function deleteAccount(userId: string, password: string): Promise<void> {
     const hash = await users.passwordHashOf(userId);
     if (!hash) throw unauthorized();
-    // O scrypt é lento de propósito: corre FORA da transação, para ela durar pouco.
+    // scrypt is slow on purpose: it runs OUTSIDE the transaction, to keep it short.
     const ok = await verifyPassword(password, hash);
-    // 403 e não 401: quem pede está autenticado; só a confirmação falhou.
+    // 403 rather than 401: the requester is authenticated; only the confirmation failed.
     if (!ok) throw forbidden('A palavra-passe não está certa');
 
     await inTransaction(async () => {
@@ -53,7 +53,7 @@ export function createAccountDeletion(deps: {
       await users.delete(userId);
     });
 
-    // A chave da PESSOA (e não de uma sessão): fecha as ligações de todos os aparelhos.
+    // The PERSON's key (not a session's): closes the connections on every device.
     await bus.publish(PRINCIPALS_CHANNEL, principalRevoked(`user:${userId}`));
   };
 }

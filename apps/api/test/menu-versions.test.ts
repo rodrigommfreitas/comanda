@@ -5,11 +5,11 @@ import { seedTwoOrgs, type SeededOrg } from './helpers/seed.ts';
 
 const HOUR = 60 * 60 * 1000;
 
-describe('versões do menu agendadas, canceladas e repostas', () => {
+describe('scheduled, cancelled and restored menu versions', () => {
   let ctx: TestContext;
   let a: SeededOrg;
   let b: SeededOrg;
-  /** O relógio do teste: só o `Date` é simulado (os temporizadores do driver continuam). */
+  /** The test clock: only `Date` is faked (the driver timers keep running). */
   let clock = Date.now();
   const at = (ms: number) => {
     clock = ms;
@@ -63,7 +63,7 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
     }[];
   const activateDue = () => ctx.modules.catalog.service.activateDue();
 
-  it('agendada: fica à espera, e o worker põe-na em vigor à hora certa (e avisa as lojas)', async () => {
+  it('keeps a scheduled version pending until the worker activates it on time (and notifies the stores)', async () => {
     expect((await setPrice(a, 800)).statusCode).toBe(200);
     const when = new Date(clock + HOUR).toISOString();
     const res = await call(a, 'POST', '/menu-versions', { effectiveFrom: when });
@@ -71,7 +71,7 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
     expect(res.json()).toMatchObject({ status: 'scheduled', active: false, effectiveFrom: when });
     const scheduledId: string = res.json().id;
 
-    // Antes da hora: as lojas continuam com o preço antigo, e o worker não faz nada.
+    // Before the time: stores keep the old price, and the worker does nothing.
     expect(await publicPrice(a)).toBe(750);
     expect(await activateDue()).toBe(0);
 
@@ -87,10 +87,10 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
     ]);
     const list = await versions(a);
     expect(list.find((v) => v.id === scheduledId)?.status).toBe('active');
-    // A passagem seguinte já não tem nada para fazer.
+    // The next pass has nothing left to do.
     expect(await activateDue()).toBe(0);
 
-    // Na auditoria, quem a pôs em vigor foi o sistema.
+    // In the audit log, the system is the one that activated it.
     const audit = (await call(a, 'GET', '/audit?limit=5')).json().items;
     expect(audit[0]).toMatchObject({
       action: 'menu.activate',
@@ -99,7 +99,7 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
     });
   });
 
-  it('dois workers ao mesmo tempo: a versão entra em vigor UMA vez, com um só aviso', async () => {
+  it('activates the version ONCE, with a single notice, when two workers run at the same time', async () => {
     await setPrice(a, 810);
     const id = (
       await call(a, 'POST', '/menu-versions', {
@@ -116,7 +116,7 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
     expect((await versions(a)).find((v) => v.id === id)?.status).toBe('active');
   });
 
-  it('cancelar antes da hora: nunca entra em vigor; cancelar outra vez ou uma em vigor → 409', async () => {
+  it('never activates a version cancelled in time, and returns 409 when cancelling again or an active one', async () => {
     await setPrice(a, 999);
     const id = (
       await call(a, 'POST', '/menu-versions', {
@@ -136,14 +136,14 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
     expect((await call(a, 'POST', `/menu-versions/${active?.id}/cancel`)).statusCode).toBe(409);
   });
 
-  it('uma publicação imediata mais recente ganha a uma agendada que ainda não foi ativada', async () => {
+  it('lets a newer immediate publish win over a scheduled version not yet activated', async () => {
     await setPrice(a, 820);
     const scheduled = (
       await call(a, 'POST', '/menu-versions', {
         effectiveFrom: new Date(clock + HOUR).toISOString(),
       })
     ).json().id;
-    // A hora da agendada passa, mas o worker ainda não correu; entretanto publica-se já.
+    // The scheduled time passes, but the worker has not run yet; meanwhile, a publish happens now.
     at(clock + HOUR + 5000);
     await setPrice(a, 830);
     const now = await call(a, 'POST', '/menu-versions');
@@ -153,14 +153,14 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
     expect((await versions(a)).find((v) => v.id === scheduled)?.status).toBe('past');
   });
 
-  it('repor: publica uma cópia da versão antiga, em vigor já, com restoredFrom', async () => {
-    const original = a.catalog.versionId; // a do seed, com o preço 750
+  it('restores by publishing a copy of the old version, active now, with restoredFrom', async () => {
+    const original = a.catalog.versionId; // the seed one, priced 750
     const res = await call(a, 'POST', `/menu-versions/${original}/restore`);
     expect(res.statusCode, res.body).toBe(201);
     expect(res.json()).toMatchObject({ status: 'active', restoredFrom: original });
     expect(res.json().id).not.toBe(original);
     expect(await publicPrice(a)).toBe(750);
-    // A em vigor não se repõe; uma agendada (nunca esteve em vigor) também não.
+    // The active one cannot be restored; nor can a scheduled one (never active).
     expect((await call(a, 'POST', `/menu-versions/${res.json().id}/restore`)).statusCode).toBe(409);
     const pending = (
       await call(a, 'POST', '/menu-versions', {
@@ -171,7 +171,7 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
     await call(a, 'POST', `/menu-versions/${pending}/cancel`);
   });
 
-  it('datas: no passado → em vigor já; mais de um ano à frente → 422; corpo a mais → 400', async () => {
+  it('activates a past date now, and returns 422 for more than a year ahead and 400 for extra body fields', async () => {
     const past = await call(a, 'POST', '/menu-versions', {
       effectiveFrom: new Date(clock - HOUR).toISOString(),
     });
@@ -183,7 +183,7 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
     expect((await call(a, 'POST', '/menu-versions', { quando: 'já' })).statusCode).toBe(400);
   });
 
-  it('permissões: o gerente de loja não agenda, não cancela, não repõe, não compara', async () => {
+  it('denies a store manager scheduling, cancelling, restoring and comparing', async () => {
     const id = a.catalog.versionId;
     expect((await call(a, 'POST', '/menu-versions', {}, 'storeManager')).statusCode).toBe(403);
     expect(
@@ -193,14 +193,14 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
       (await call(a, 'POST', `/menu-versions/${id}/restore`, undefined, 'cashier')).statusCode,
     ).toBe(403);
     expect((await call(a, 'GET', '/menu-diff', undefined, 'storeManager')).statusCode).toBe(403);
-    // A versão de outra organização: 404.
+    // Another organization’s version: 404.
     expect(
       (await call(a, 'POST', `/menu-versions/${b.catalog.versionId}/restore`)).statusCode,
     ).toBe(404);
   });
 
-  describe('comparar e pré-visualizar', () => {
-    it('o que muda se publicar: o preço novo do rascunho, e nada quando são iguais', async () => {
+  describe('compare and preview', () => {
+    it('shows what publishing would change: the new draft price, and nothing when they match', async () => {
       const same = (await call(b, 'GET', '/menu-diff')).json();
       expect(same).toMatchObject({ from: b.catalog.versionId, to: 'draft', empty: true });
 
@@ -215,13 +215,13 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
       ]);
     });
 
-    it('a pré-visualização mostra o rascunho "como o cliente vê", sem mexer nas lojas', async () => {
+    it('previews the draft "as the customer sees it" without touching the stores', async () => {
       const res = await call(b, 'GET', `/menu-preview?store=${b.storeId}`);
       expect(res.statusCode, res.body).toBe(200);
       expect(res.json().version).toBe('draft');
       expect(res.json().menu.categories[0].products[0].priceCents).toBe(900);
       expect(await publicPrice(b)).toBe(750);
-      // Uma versão pelo id (ex.: uma agendada).
+      // A version by id (e.g. a scheduled one).
       const old = await call(
         b,
         'GET',
@@ -230,7 +230,7 @@ describe('versões do menu agendadas, canceladas e repostas', () => {
       expect(old.json().menu.categories[0].products[0].priceCents).toBe(750);
     });
 
-    it('pré-visualizar numa loja de outra organização → 404; uma versão de outra → 404', async () => {
+    it('returns 404 when previewing in another organization’s store or with another organization’s version', async () => {
       expect((await call(b, 'GET', `/menu-preview?store=${a.storeId}`)).statusCode).toBe(404);
       expect(
         (await call(b, 'GET', `/menu-preview?store=${b.storeId}&version=${a.catalog.versionId}`))

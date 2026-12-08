@@ -6,8 +6,8 @@ import { availabilityRoutes } from './routes.ts';
 import { createAvailabilityService } from './service.ts';
 
 /**
- * API pública do módulo `availability`: por loja, o que está esgotado (temporário) e o que
- * a loja não serve (desativado, se a política da cadeia deixar).
+ * Public API of the `availability` module: per store, what is sold out (temporary) and what
+ * the store does not serve (disabled, if the chain policy allows it).
  */
 export function createAvailabilityModule(deps: {
   bus: EventBus;

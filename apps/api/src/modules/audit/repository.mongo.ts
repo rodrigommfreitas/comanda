@@ -11,7 +11,7 @@ const toRecord = ({ _id, ...rest }: Stored): AuditRecord => ({ id: _id, ...rest 
 
 export class MongoAuditRepository implements AuditRepository {
   async insert(record: Omit<AuditRecord, 'id'>) {
-    // Com array, para usar a sessão da transação da ação (AsyncLocalStorage).
+    // With an array, to use the action's transaction session (AsyncLocalStorage).
     await AuditModel.create([record]);
   }
 

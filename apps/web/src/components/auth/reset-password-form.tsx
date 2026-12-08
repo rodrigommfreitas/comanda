@@ -6,9 +6,9 @@ import { api, errorMessage } from '@/lib/api';
 import { Field, FormError, SubmitButton } from '@/components/form';
 
 /**
- * A nova palavra-passe. O token vem no FRAGMENTO do link (`#token=…`): o browser nunca o
- * envia ao servidor (não fica em nenhum log) nem no `Referer`. Lê-se uma vez e tira-se do
- * endereço, para não ficar no histórico nem ser copiado com o link.
+ * The new password. The token comes in the link FRAGMENT (`#token=…`): the browser never
+ * sends it to the server (it stays out of every log) nor in the `Referer`. It is read once
+ * and removed from the address, so it stays out of the history and is not copied with the link.
  */
 export function ResetPasswordForm() {
   const token = useRef<string | null>(null);

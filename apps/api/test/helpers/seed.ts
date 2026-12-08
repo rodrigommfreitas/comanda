@@ -15,22 +15,22 @@ export interface SeededOrg {
   storeManager: LoggedIn;
   cashier: LoggedIn;
   catalog: SeededCatalog;
-  /** Um pedido pago na loja, feito por um cliente convidado. */
+  /** A paid order in the store, placed by a guest customer. */
   order: SeededOrder;
-  /** Um ecrã de estado emparelhado. */
+  /** A paired status board. */
   device: PairedDevice;
-  /** Um ecrã à espera de aprovação (para o teste de isolamento aprovar). */
+  /** A screen waiting for approval (for the isolation test to approve). */
   pendingScreen: PendingScreen;
 }
 
 export interface SeededOrder {
   id: string;
   number: string;
-  /** O cookie de acesso ao pedido (só o cliente que o fez o tem). */
+  /** The order access cookie (only the customer who placed it has it). */
   guestHeaders: { cookie: string };
 }
 
-/** Um pedido válido: o produto do seed, sem extras (o grupo é opcional). */
+/** A valid order: the seed product, with no extras (the group is optional). */
 export function orderBody(catalog: SeededCatalog, overrides: object = {}) {
   return {
     items: [{ productId: catalog.productId, optionIds: [], quantity: 1 }],
@@ -61,7 +61,7 @@ export async function placeOrder(
   };
 }
 
-/** Paga um pedido pelo caminho real: intenção → fornecedor simulado → webhook. */
+/** Pays an order the real way: intent → fake provider → webhook. */
 export async function payOrder(app: App, order: SeededOrder): Promise<void> {
   const started = await app.inject({
     method: 'POST',
@@ -94,8 +94,8 @@ async function ok(app: App, options: InjectOptions, status: number) {
 }
 
 /**
- * Um catálogo mínimo e publicado: uma categoria, uma posição, uma tabela de preços
- * atribuída à loja, e um produto feito por pedido com um grupo de opções.
+ * A minimal, published catalog: one category, one station, one price list assigned to
+ * the store, and one made-to-order product with an option group.
  */
 export async function seedCatalog(
   app: App,
@@ -179,7 +179,7 @@ export async function seedCatalog(
 
 let counter = 0;
 
-/** Uma organização com uma loja, o dono, um gerente de loja e um operador de caixa. */
+/** An organization with one store, the owner, a store manager and a cashier. */
 export async function seedOrg(app: App, modules: Modules, label: string): Promise<SeededOrg> {
   counter += 1;
   const orgSlug = `${label.toLowerCase()}-${counter}`;
@@ -205,7 +205,7 @@ export async function seedOrg(app: App, modules: Modules, label: string): Promis
   expect(store.statusCode, store.body).toBe(201);
   const storeId: string = store.json().id;
 
-  // Ainda não há convites: os outros papéis entram pelo serviço, como no seed.
+  // No invites yet: the other roles are added through the service, as in the seed.
   const ctx = { organizationId: orgId, storeId };
   const storeManager = await registerUser(app, `Gerente ${label}`);
   await modules.tenancy.service.setStoreMember(ctx, storeManager.userId, 'store_manager');
@@ -213,12 +213,12 @@ export async function seedOrg(app: App, modules: Modules, label: string): Promis
   await modules.tenancy.service.setStoreMember(ctx, cashier.userId, 'cashier');
 
   const catalog = await seedCatalog(app, owner, orgId, storeId, label);
-  // Um pedido já pago (com um ticket na posição do seed).
+  // An order that is already paid (with a ticket at the seed station).
   const order = await placeOrder(app, storeId, catalog);
   if (modules.payments.online === 'fake') {
     await payOrder(app, order);
   } else {
-    // Com a Stripe (falsa) no online, a página simulada não paga: paga-se na caixa.
+    // With (fake) Stripe online, the simulated page does not pay: pay at the counter.
     const paid = await app.inject({
       method: 'POST',
       url: `/api/orders/${order.id}/counter-payments`,
@@ -246,7 +246,7 @@ export async function seedOrg(app: App, modules: Modules, label: string): Promis
   };
 }
 
-/** Duas organizações independentes, para os testes de isolamento. */
+/** Two independent organizations, for the isolation tests. */
 export async function seedTwoOrgs(app: App, modules: Modules) {
   return { a: await seedOrg(app, modules, 'A'), b: await seedOrg(app, modules, 'B') };
 }

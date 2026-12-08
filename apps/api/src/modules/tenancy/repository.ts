@@ -11,40 +11,40 @@ import type {
 import type { StoreContext, TenantContext } from '../../platform/tenancy-context.ts';
 
 /**
- * Todos os métodos que leem ou mudam dados de um inquilino recebem o contexto primeiro
- * e acrescentam o filtro sozinhos. As exceções estão assinaladas e justificadas.
+ * Every method that reads or changes tenant data receives the context first and adds
+ * the filter on its own. The exceptions are marked and justified.
  */
 export interface OrganizationRepository {
-  /** Exceção: a organização ainda não existe. Devolve null se o slug estiver ocupado. */
+  /** Exception: the organization does not exist yet. Returns null if the slug is taken. */
   create(input: { name: string; slug: string; ownerId: string }): Promise<Organization | null>;
   findById(ctx: TenantContext): Promise<Organization | null>;
-  /** O nome ou a política das lojas. */
+  /** The name or the store policy. */
   update(ctx: TenantContext, patch: UpdateOrganization): Promise<Organization | null>;
-  /** Exceção (resolução de acesso): o papel de uma pessoa, para CRIAR o contexto. */
+  /** Exception (access resolution): a person's role, to CREATE the context. */
   roleOf(organizationId: string, userId: string): Promise<OrgRole | undefined>;
-  /** Exceção: as organizações da própria pessoa, em todos os inquilinos (para o `me`). */
+  /** Exception: the person's own organizations, across all tenants (for `me`). */
   listForMember(userId: string): Promise<OrgMembership[]>;
-  /** Acrescenta ou substitui o papel. Por agora só usado pelo seed e pelos testes. */
+  /** Adds or replaces the role. Used by the seed and the tests. */
   setMember(ctx: TenantContext, userId: string, role: OrgRole): Promise<boolean>;
   listMembers(ctx: TenantContext): Promise<{ userId: string; role: OrgRole }[]>;
   /**
-   * Remove um membro. Nunca o último dono: essa condição está no filtro do update
-   * (atómico, mesmo com dois donos a removerem-se um ao outro ao mesmo tempo).
+   * Removes a member. Never the last owner: that condition is in the update filter
+   * (atomic, even with two owners removing each other at the same time).
    */
   removeMember(
     ctx: TenantContext,
     userId: string,
   ): Promise<'removed' | 'not_member' | 'last_owner'>;
   /**
-   * Exceção (apagar a conta: os dados são da pessoa, em todos os inquilinos): as
-   * organizações onde ela é a ÚNICA dona.
+   * Exception (account deletion: the data belongs to the person, across all tenants): the
+   * organizations where they are the ONLY owner.
    */
   soleOwnerOf(userId: string): Promise<{ id: string; name: string }[]>;
-  /** Exceção (apagar a conta): sai de todas as organizações; nunca da que só ela tem. */
+  /** Exception (account deletion): leaves every organization; never one only they own. */
   leaveAll(userId: string): Promise<void>;
-  /** Exceção (dados públicos): a organização de uma loja encontrada publicamente. */
+  /** Exception (public data): the organization of a publicly found store. */
   findByIdPublic(organizationId: string): Promise<Organization | null>;
-  /** Exceção (dados públicos): o endereço `/[org]/…` dá o inquilino. */
+  /** Exception (public data): the `/[org]/…` address gives the tenant. */
   findBySlug(slug: string): Promise<Organization | null>;
 }
 
@@ -54,30 +54,30 @@ export interface StoreAccessRecord {
 }
 
 export interface StoreRepository {
-  /** Devolve null se o slug já existir nesta organização. */
+  /** Returns null if the slug already exists in this organization. */
   create(
     ctx: TenantContext,
     input: { slug: string; name: string; timezone: string; orderPrefix: string },
   ): Promise<Store | null>;
   findById(ctx: StoreContext): Promise<Store | null>;
-  /** Com `memberUserId`, só as lojas onde essa pessoa tem papel. */
+  /** With `memberUserId`, only the stores where that person has a role. */
   list(ctx: TenantContext, filter: { memberUserId?: string }): Promise<Store[]>;
   update(ctx: StoreContext, patch: UpdateStore): Promise<Store | null>;
-  /** Exceção (resolução de acesso): a organização da loja e o papel da pessoa nela. */
+  /** Exception (access resolution): the store's organization and the person's role in it. */
   accessRecord(storeId: string, userId: string): Promise<StoreAccessRecord | null>;
-  /** Exceção (resolução de acesso): tem papel em alguma loja desta organização? */
+  /** Exception (access resolution): do they have a role in any store of this organization? */
   isMemberOfAnyStore(organizationId: string, userId: string): Promise<boolean>;
-  /** Exceção: as lojas da própria pessoa, em todos os inquilinos (para o `me`). */
+  /** Exception: the person's own stores, across all tenants (for `me`). */
   listForMember(userId: string): Promise<StoreMembership[]>;
   setMember(ctx: StoreContext, userId: string, role: StoreRole): Promise<boolean>;
   listMembers(ctx: StoreContext): Promise<{ userId: string; role: StoreRole }[]>;
   removeMember(ctx: StoreContext, userId: string): Promise<boolean>;
-  /** Exceção (apagar a conta): sai de todas as lojas. Devolve os ids dessas lojas. */
+  /** Exception (account deletion): leaves every store. Returns those stores' ids. */
   leaveAll(userId: string): Promise<string[]>;
   setPriceList(ctx: StoreContext, priceListId: string): Promise<boolean>;
-  /** Exceção (pedido público): a loja pelo id, para descobrir o inquilino. */
+  /** Exception (public request): the store by id, to find the tenant. */
   findByIdPublic(storeId: string): Promise<Store | null>;
-  /** Público: a loja pelo slug, dentro de uma organização já conhecida. */
+  /** Public: the store by slug, within an already known organization. */
   findBySlug(ctx: TenantContext, slug: string): Promise<Store | null>;
   listIds(ctx: TenantContext): Promise<string[]>;
 }
@@ -96,10 +96,10 @@ export interface InviteRecord {
 export interface InviteRepository {
   create(input: Omit<InviteRecord, 'id' | 'usedAt'> & { tokenHash: string }): Promise<InviteRecord>;
   /**
-   * Exceção ao contexto: quem abre a ligação só tem o token. O inquilino vem do próprio
-   * convite, que foi criado com ele.
+   * Context exception: whoever opens the link only has the token. The tenant comes from
+   * the invite itself, which was created with it.
    */
   findByTokenHash(tokenHash: string): Promise<InviteRecord | null>;
-  /** Uso único e atómico: só se ainda não foi usado e não expirou. */
+  /** Single use and atomic: only if not used yet and not expired. */
   markUsed(id: string, userId: string, now: Date): Promise<boolean>;
 }

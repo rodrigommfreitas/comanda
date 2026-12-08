@@ -3,8 +3,8 @@ import { Uuid } from './common.ts';
 import { OrderStatus } from './orders.ts';
 
 /**
- * Eventos de tempo real (ADR 0001). A forma de cada evento é declarada aqui, uma vez:
- * o servidor publica-a no EventBus e o cliente SSE recebe-a com o mesmo tipo.
+ * Real-time events (ADR 0001). Each event's shape is declared here, once: the server
+ * publishes it on the EventBus and the SSE client receives it with the same type.
  */
 export const MenuPublishedEvent = Type.Object({
   type: Type.Literal('menu.published'),
@@ -13,8 +13,8 @@ export const MenuPublishedEvent = Type.Object({
 export type MenuPublishedEvent = Type.Static<typeof MenuPublishedEvent>;
 
 /**
- * Um ticket mudou numa posição (novo, começado, feito, desfeito, ou o pedido saiu).
- * É um AVISO: o ecrã volta a ler a fila por REST, que é a fonte da verdade.
+ * A ticket changed at a station (new, started, done, undone, or the order left).
+ * It is a NOTICE: the screen reads the queue again over REST, which is the source of truth.
  */
 export const TicketChangedEvent = Type.Object({
   type: Type.Literal('ticket.changed'),
@@ -23,8 +23,8 @@ export const TicketChangedEvent = Type.Object({
 export type TicketChangedEvent = Type.Static<typeof TicketChangedEvent>;
 
 /**
- * Mudou o que uma posição de stock pronto vendeu (um pedido pago, ou anulado, com itens
- * dela): a vista de volume volta a ler os números. Também é só um aviso.
+ * What a ready-stock station sold changed (an order with its items was paid or cancelled):
+ * the volume view reads the numbers again. Also just a notice.
  */
 export const VolumeChangedEvent = Type.Object({
   type: Type.Literal('volume.changed'),
@@ -32,14 +32,14 @@ export const VolumeChangedEvent = Type.Object({
 });
 export type VolumeChangedEvent = Type.Static<typeof VolumeChangedEvent>;
 
-/** Um pedido mudou (para a montagem e a caixa, que voltam a ler a sua fila). */
+/** An order changed (for assembly and the counter, which read their queue again). */
 export const OrderChangedEvent = Type.Object({
   type: Type.Literal('order.changed'),
   payload: Type.Object({ orderId: Uuid, status: OrderStatus }),
 });
 export type OrderChangedEvent = Type.Static<typeof OrderChangedEvent>;
 
-/** Para o ecrã de estado: só o número e o estado. Nunca nomes (é um ecrã público). */
+/** For the status board: only the number and the status. Never names (it is a public screen). */
 export const BoardUpdateEvent = Type.Object({
   type: Type.Literal('board.update'),
   payload: Type.Object({
@@ -50,7 +50,7 @@ export const BoardUpdateEvent = Type.Object({
 });
 export type BoardUpdateEvent = Type.Static<typeof BoardUpdateEvent>;
 
-/** Para o cliente que acompanha o SEU pedido (canal `order:<id>`). */
+/** For the customer following THEIR order (`order:<id>` channel). */
 export const OrderStatusEvent = Type.Object({
   type: Type.Literal('order.status'),
   payload: Type.Object({ orderId: Uuid, status: OrderStatus }),
@@ -58,8 +58,8 @@ export const OrderStatusEvent = Type.Object({
 export type OrderStatusEvent = Type.Static<typeof OrderStatusEvent>;
 
 /**
- * Um produto esgotou ou voltou, ou foi desativado ou ativado nesta loja (canal
- * `menu:<loja>`): o menu e o quiosque voltam a lê-lo.
+ * A product sold out or came back, or was disabled or enabled in this store (`menu:<store>`
+ * channel): the menu and the kiosk read it again.
  */
 export const ProductAvailabilityEvent = Type.Object({
   type: Type.Literal('product.availability'),
@@ -67,7 +67,7 @@ export const ProductAvailabilityEvent = Type.Object({
 });
 export type ProductAvailabilityEvent = Type.Static<typeof ProductAvailabilityEvent>;
 
-/** O gerente aprovou o código deste ecrã (canal `pairing:<id>`): agora pode reclamar. */
+/** The manager approved this screen's code (`pairing:<id>` channel): it can now claim. */
 export const PairingApprovedEvent = Type.Object({
   type: Type.Literal('pairing.approved'),
   payload: Type.Object({}),
@@ -75,8 +75,8 @@ export const PairingApprovedEvent = Type.Object({
 export type PairingApprovedEvent = Type.Static<typeof PairingApprovedEvent>;
 
 /**
- * Ao religar com `Last-Event-ID`, o intervalo pedido já não está guardado (mais de 24 h,
- * ou um id que o servidor não conhece): o ecrã tem de voltar a ler o estado por REST.
+ * When reconnecting with `Last-Event-ID`, the requested range is no longer stored (over
+ * 24 h, or an id the server does not know): the screen must read the state again over REST.
  */
 export const ResyncEvent = Type.Object({
   type: Type.Literal('resync'),
@@ -84,7 +84,7 @@ export const ResyncEvent = Type.Object({
 });
 export type ResyncEvent = Type.Static<typeof ResyncEvent>;
 
-/** Tudo o que pode chegar por uma ligação SSE. O cliente valida contra esta união. */
+/** Everything that can arrive through an SSE connection. The client validates against this union. */
 export const StreamEvent = Type.Union([
   MenuPublishedEvent,
   TicketChangedEvent,

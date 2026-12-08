@@ -6,17 +6,17 @@ import type { PaymentProvider, ProviderEvent } from './provider.ts';
 export const STRIPE_SIGNATURE_HEADER = 'stripe-signature';
 
 /**
- * Quanto tempo a sessão do Checkout aceita pagar, contado da criação da intenção. A Stripe
- * exige pelo menos 30 minutos a partir do momento do pedido; como só se volta a pedir a
- * sessão enquanto o pedido está por pagar (até 15 minutos), 45 dão sempre mais de 30.
- * Um pagamento depois de o pedido expirar é reembolsado sozinho (o webhook trata disso).
+ * How long the Checkout session accepts payment, counted from the intent's creation. Stripe
+ * requires at least 30 minutes from the moment of the request; since the session is only
+ * requested again while the order is unpaid (up to 15 minutes), 45 always leaves more than 30.
+ * A payment after the order expires is refunded on its own (the webhook handles it).
  */
 export const CHECKOUT_LIFETIME_MS = 45 * 60 * 1000;
 
 /**
- * As DUAS chamadas que fazemos à API da Stripe. Uma interface nossa, e não o cliente
- * inteiro do SDK: os testes trocam-na por uma falsa (sem rede nem conta), e fica escrito
- * exatamente o que a app pede à Stripe.
+ * The TWO calls we make to the Stripe API. An interface of ours, not the whole SDK
+ * client: tests swap it for a fake (no network, no account), and it states exactly what
+ * the app asks of Stripe.
  */
 export interface StripeApi {
   createCheckoutSession(
@@ -26,7 +26,7 @@ export interface StripeApi {
   createRefund(params: Stripe.RefundCreateParams, idempotencyKey: string): Promise<void>;
 }
 
-/** A implementação verdadeira, com o SDK oficial. */
+/** The real implementation, with the official SDK. */
 export function stripeApi(secretKey: string): StripeApi {
   const stripe = new Stripe(secretKey, { maxNetworkRetries: 2, timeout: 10_000 });
   return {
@@ -41,9 +41,9 @@ export function stripeApi(secretKey: string): StripeApi {
 }
 
 /**
- * A Stripe em modo de teste, com o **Checkout alojado**: o cliente paga numa página da
- * Stripe, e os dados do cartão nunca passam pela nossa app. Volta para `/o/<id>`, mas
- * voltar não muda nada: só o webhook, com a assinatura verificada, marca o pedido pago.
+ * Stripe in test mode, with **hosted Checkout**: the customer pays on a Stripe page, and
+ * the card details never go through our app. It returns to `/o/<id>`, but coming back
+ * changes nothing: only the webhook, with the signature verified, marks the order paid.
  */
 export class StripePaymentProvider implements PaymentProvider {
   readonly name = 'stripe';
@@ -66,18 +66,18 @@ export class StripePaymentProvider implements PaymentProvider {
     createdAt: Date;
   }) {
     const reference = { intentId: input.intentId, orderId: input.orderId };
-    // A chave de idempotência é a intenção, e os parâmetros são sempre os mesmos para ela
-    // (o prazo vem da data da intenção, e não de "agora"): carregar outra vez em "Pagar"
-    // devolve a MESMA sessão, e não uma segunda cobrança possível.
+    // The idempotency key is the intent, and the parameters are always the same for it
+    // (the deadline comes from the intent date, not from "now"): pressing "Pay" again
+    // returns the SAME session, not a possible second charge.
     const session = await this.api.createCheckoutSession(
       {
         mode: 'payment',
-        // Volta no webhook: é assim que se encontra a NOSSA intenção.
+        // Comes back in the webhook: this is how OUR intent is found.
         client_reference_id: input.intentId,
         metadata: reference,
         payment_intent_data: { metadata: reference },
-        // Uma só linha com o total que o SERVIDOR calculou (menu, tabela da loja, IVA
-        // incluído). Os preços são nossos; a Stripe só cobra.
+        // A single line with the total the SERVER computed (menu, store price list, VAT
+        // included). The prices are ours; Stripe only charges.
         line_items: [
           {
             quantity: 1,
@@ -94,7 +94,7 @@ export class StripePaymentProvider implements PaymentProvider {
       },
       `checkout-${input.intentId}`,
     );
-    if (!session.url) throw new Error('A Stripe não devolveu o endereço do Checkout');
+    if (!session.url) throw new Error('Stripe did not return the Checkout URL');
     return { redirectUrl: session.url };
   }
 
@@ -103,7 +103,7 @@ export class StripePaymentProvider implements PaymentProvider {
     amountCents: number;
     idempotencyKey: string;
   }): Promise<void> {
-    if (!input.providerRef) throw new Error('Pagamento da Stripe sem referência');
+    if (!input.providerRef) throw new Error('Stripe payment without a reference');
     await this.api.createRefund(
       { payment_intent: input.providerRef, amount: input.amountCents },
       input.idempotencyKey,
@@ -115,8 +115,8 @@ export class StripePaymentProvider implements PaymentProvider {
     if (typeof signature !== 'string') throw badRequest('Assinatura em falta');
     let event: Stripe.Event;
     try {
-      // HMAC-SHA256 sobre "<timestamp>.<corpo em bruto>", com o "signing secret", e
-      // recusa assinaturas com mais de 5 minutos: o mesmo desenho do simulado.
+      // HMAC-SHA256 over "<timestamp>.<raw body>", with the "signing secret", and
+      // refuses signatures older than 5 minutes: the same design as the simulator.
       event = Stripe.webhooks.constructEvent(rawBody, signature, this.webhookSecret);
     } catch {
       throw badRequest('Assinatura inválida');
@@ -125,7 +125,7 @@ export class StripePaymentProvider implements PaymentProvider {
     switch (event.type) {
       case 'checkout.session.completed': {
         const session = event.data.object;
-        // "completed" com um método assíncrono pode ainda não estar pago.
+        // "completed" with an asynchronous method may not be paid yet.
         if (session.payment_status !== 'paid') return null;
         return this.fromSession(event.id, 'succeeded', session);
       }
@@ -141,7 +141,7 @@ export class StripePaymentProvider implements PaymentProvider {
     type: ProviderEvent['type'],
     session: Stripe.Checkout.Session,
   ): ProviderEvent | null {
-    // Uma sessão que não foi criada por nós (outra app na mesma conta de teste).
+    // A session we did not create (another app on the same test account).
     if (!session.client_reference_id || session.amount_total === null || !session.currency) {
       return null;
     }

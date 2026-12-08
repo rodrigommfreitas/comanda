@@ -7,7 +7,7 @@ export const TEST_PASSWORD = 'palavra-passe-de-teste';
 export interface LoggedIn {
   userId: string;
   email: string;
-  /** Cabeçalho pronto a usar: `{ cookie: 'comanda_session=…' }`. */
+  /** Ready-to-use header: `{ cookie: 'comanda_session=…' }`. */
   headers: { cookie: string };
 }
 
@@ -17,7 +17,7 @@ function sessionHeader(res: { cookies: { name: string; value: string }[] }): { c
   return { cookie: `comanda_session=${cookie?.value ?? ''}` };
 }
 
-/** Regista uma pessoa nova (email único) e devolve a sessão aberta. */
+/** Registers a new person (unique email) and returns the open session. */
 export async function registerUser(app: App, name = 'Pessoa de teste'): Promise<LoggedIn> {
   const email = `${randomUUID()}@teste.comanda`;
   const res = await app.inject({
@@ -29,7 +29,7 @@ export async function registerUser(app: App, name = 'Pessoa de teste'): Promise<
   return { userId: res.json().user.id, email, headers: sessionHeader(res) };
 }
 
-/** Abre uma sessão nova para uma conta que já existe. */
+/** Opens a new session for an existing account. */
 export async function loginAs(
   app: App,
   email: string,

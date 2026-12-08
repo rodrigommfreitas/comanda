@@ -5,7 +5,7 @@ import { enableSound } from '@/lib/sound';
 import { STREAM_STATE_LABEL, type StreamState } from '@/lib/use-event-stream';
 import { cn } from '@comanda/ui/lib/utils';
 
-/** A linha de estado de um ecrã operacional: ligação em direto e o botão do som. */
+/** An operational screen's status line: the live connection and the sound button. */
 export function ScreenStatus({ state, title }: { state: StreamState; title: string }) {
   const [soundOn, setSoundOn] = useState(false);
   return (

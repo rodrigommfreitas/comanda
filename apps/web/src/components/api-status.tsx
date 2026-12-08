@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 
 type Status = { kind: 'loading' } | { kind: 'ok'; uptime: number } | { kind: 'error' };
 
-/** Mostra se a API responde, pela mesma origem (`/api/health`). Prova o caminho browser → proxy → API. */
+/** Shows whether the API answers, through the same origin (`/api/health`). Proves the browser → proxy → API path. */
 export function ApiStatus() {
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
 

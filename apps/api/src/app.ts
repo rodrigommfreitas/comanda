@@ -26,26 +26,26 @@ import { MemoryHitCounter, RedisHitCounter } from './platform/rate-limit.ts';
 import { createMailer, type Mailer } from './platform/mail/index.ts';
 import { createObjectStorage, type ObjectStorage } from './platform/storage/index.ts';
 
-/** Os módulos de domínio, ligados uns aos outros só pelas suas APIs públicas. */
+/** The domain modules, wired to each other only through their public APIs. */
 export function createModules(deps: {
   bus: EventBus;
   config: AppConfig;
-  /** Onde ficam as fotos. Por omissão, o que a config diz (S3 ou memória). */
+  /** Where images are stored. By default, whatever the config says (S3 or memory). */
   storage?: ObjectStorage;
-  /** Por onde saem os emails. Por omissão, o que a config diz (SMTP ou memória). */
+  /** How emails go out. By default, whatever the config says (SMTP or memory). */
   mailer?: Mailer;
-  /** A API da Stripe. Por omissão, a verdadeira se houver chave; os testes passam uma falsa. */
+  /** The Stripe API. By default, the real one if there is a key; tests pass a fake. */
   stripe?: StripeApi;
   log?: (message: string, data: object) => void;
 }) {
   const storage = deps.storage ?? createObjectStorage(deps.config);
   const mailer = deps.mailer ?? createMailer(deps.config);
   const log = deps.log ?? ((message: string, data: object) => console.warn(message, data));
-  // Todos os módulos publicam por aqui: cada evento de uma loja fica guardado (com o seu
-  // número) antes de seguir para o bus verdadeiro, para a retoma com `Last-Event-ID`.
+  // Every module publishes through here: each store event is stored (with its number)
+  // before going on to the real bus, for resuming with `Last-Event-ID`.
   const bus = createRecordingBus(deps.bus, (error) => log('evento não guardado', { error }));
-  // O `tenancy` precisa das pessoas (`identity`) e da auditoria, que são criados depois
-  // dele: recebe funções, chamadas só quando chega um pedido.
+  // `tenancy` needs people (`identity`) and the audit log, which are created after it:
+  // it receives functions, called only when a request arrives.
   const tenancy = createTenancyModule({
     users: (ids) => identity.service.userCards(ids),
     audit: (ctx, who, entry) => audit.service.record(ctx, who, entry),
@@ -57,16 +57,16 @@ export function createModules(deps: {
     mailer,
     publicUrl: deps.config.PUBLIC_URL,
     log,
-    // Criados mais abaixo: funções, chamadas só quando alguém apaga a conta.
+    // Created further down: functions, called only when someone deletes their account.
     accountData: {
       leaveAll: (userId) => tenancy.service.leaveAll(userId),
       forgetCustomer: (userId) => orders.service.forgetCustomer(userId),
     },
   });
-  // A auditoria vem primeiro: os módulos com ações sensíveis recebem `audit.service.record`.
+  // The audit log comes first: modules with sensitive actions receive `audit.service.record`.
   const audit = createAuditModule({ userNames: (ids) => identity.service.userNames(ids) });
-  // `availability` e `catalog` precisam um do outro (o menu mostra o que está esgotado;
-  // só se esgota o que está no menu): ligam-se por funções, chamadas só mais tarde.
+  // `availability` and `catalog` need each other (the menu shows what is sold out; only
+  // what is on the menu can sell out): they are wired by functions, called only later.
   const availability = createAvailabilityModule({
     bus,
     menuProducts: async (storeId) => {
@@ -124,7 +124,7 @@ export function createModules(deps: {
     onError: (error) => log('retoma do SSE falhou', { error }),
   });
   return {
-    /** O bus com registo (para os testes publicarem como os módulos). */
+    /** The recording bus (so tests publish the way the modules do). */
     bus,
     storage,
     mailer,
@@ -142,7 +142,7 @@ export function createModules(deps: {
 }
 export type Modules = ReturnType<typeof createModules>;
 
-/** A Stripe só entra com o segredo do webhook (a config garante que vem com a chave). */
+/** Stripe is only enabled with the webhook secret (the config ensures it comes with the key). */
 function stripeConfig(config: AppConfig, api: StripeApi | undefined) {
   const webhookSecret = config.STRIPE_WEBHOOK_SECRET;
   if (!webhookSecret) return null;
@@ -151,18 +151,18 @@ function stripeConfig(config: AppConfig, api: StripeApi | undefined) {
   return client ? { api: client, webhookSecret, publicUrl: config.PUBLIC_URL } : null;
 }
 
-/** Tudo o que a app recebe de fora. Os testes passam as suas versões. */
+/** Everything the app receives from outside. Tests pass their own versions. */
 export interface AppDeps {
   config: AppConfig;
   bus: EventBus;
   probes: HealthProbes;
   storage?: ObjectStorage;
   /**
-   * Os contadores do rate limit, partilhados por todas as instâncias. Sem ele ficam na
-   * memória de cada uma: com duas instâncias, cada cliente teria o dobro do limite.
+   * The rate-limit counters, shared by every instance. Without it they live in each
+   * instance's memory: with two instances, each client would get twice the limit.
    */
   rateLimitRedis?: Redis;
-  /** Os testes criam-nos para poderem semear dados pelo serviço (ex.: membros). */
+  /** Tests create them so they can seed data through the service (e.g. members). */
   modules?: Modules;
 }
 
@@ -173,13 +173,13 @@ export interface RouteEntry {
 
 declare module 'fastify' {
   interface FastifyInstance {
-    /** Todas as rotas registadas: o teste de isolamento é gerado a partir daqui. */
+    /** Every registered route: the isolation test is generated from here. */
     routeTable: RouteEntry[];
   }
 }
 
 /**
- * Monta a app sem a pôr a escutar: `main.api.ts` faz o `listen`, os testes usam `inject`.
+ * Builds the app without listening: `main.api.ts` calls `listen`, tests use `inject`.
  */
 export async function buildApp(deps: AppDeps) {
   const { config } = deps;
@@ -187,17 +187,17 @@ export async function buildApp(deps: AppDeps) {
     deps.modules ??
     createModules({ bus: deps.bus, config, ...(deps.storage ? { storage: deps.storage } : {}) });
 
-  // O type provider TEM de ser encadeado aqui. Chamado mais tarde sobre uma variável,
-  // compila e não faz nada (lab 04).
+  // The type provider MUST be chained here. Called later on a variable, it compiles
+  // and does nothing (lab 04).
   const app = Fastify({
     logger: loggerOptions(config),
     genReqId: () => randomUUID(),
-    // O IP real do cliente vem do Caddy (X-Forwarded-For), só se o pedido vier dele.
+    // The client's real IP comes from Caddy (X-Forwarded-For), only if the request came through it.
     trustProxy: config.TRUST_PROXY,
     ajv: {
       customOptions: {
-        // Por omissão, o Fastify APAGA em silêncio as propriedades a mais. Queremos um 400:
-        // corpos fechados (`additionalProperties: false`) recusam mass assignment.
+        // By default, Fastify silently DELETES extra properties. We want a 400:
+        // closed bodies (`additionalProperties: false`) reject mass assignment.
         removeAdditional: false,
       },
     },
@@ -212,20 +212,20 @@ export async function buildApp(deps: AppDeps) {
 
   registerErrorHandling(app);
 
-  // Qual das instâncias respondeu (também nas ligações SSE, que copiam os cabeçalhos).
+  // Which instance answered (also on SSE connections, which copy the headers).
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('x-comanda-instance', config.INSTANCE_ID);
   });
 
   await app.register(cookie);
   await app.register(rateLimit, {
-    global: false, // só nas rotas que o pedem (login, emparelhar, criar pedidos)
+    global: false, // only on the routes that ask for it (login, pairing, creating orders)
     ...(deps.rateLimitRedis
       ? {
           redis: deps.rateLimitRedis,
           nameSpace: 'comanda-rl:',
-          // Se o Redis falhar, deixa passar (e não recusa tudo): o limite protege, mas não
-          // pode ser ele a derrubar o serviço.
+          // If Redis fails, let requests through (rather than refusing all): the limit
+          // protects the service, but must not be what takes it down.
           skipOnError: true,
         }
       : {}),
@@ -233,18 +233,18 @@ export async function buildApp(deps: AppDeps) {
       new HttpError(429, 'Too Many Requests', 'Demasiadas tentativas. Tenta daqui a um minuto.'),
   });
   registerOriginCheck(app, allowedOrigins(config));
-  // As portas, por ordem: a sessão de uma pessoa, depois a credencial de um ecrã.
+  // The ports, in order: a person's session, then a screen's credential.
   registerIdentity(app, [modules.identity.sessionDoor, modules.devices.deviceDoor]);
   const guards = createGuards(modules.tenancy.service.access);
 
-  // O swagger regista-se ANTES das rotas, senão não as vê.
+  // Swagger is registered BEFORE the routes, otherwise it does not see them.
   await app.register(swagger, {
     openapi: {
       openapi: '3.1.0',
       info: {
         title: 'Comanda API',
         version: '0.1.0',
-        description: 'Pedidos e cozinha em tempo real para cadeias de serviço rápido.',
+        description: 'Real-time ordering and kitchen platform for quick-service chains.',
       },
       servers: [{ url: '/' }],
       components: {
@@ -253,14 +253,14 @@ export async function buildApp(deps: AppDeps) {
         },
       },
     },
-    // Uma rota com corpo em bruto (a foto) declara `consumes` mas não `body`: o validador
-    // recusaria um Buffer. O corpo binário entra só na documentação.
+    // A route with a raw body (the image) declares `consumes` but not `body`: the validator
+    // would reject a Buffer. The binary body only goes into the documentation.
     transform: ({ schema, url }) =>
       schema?.consumes && !schema.body
         ? { schema: { ...schema, body: { type: 'string', format: 'binary' } }, url }
         : { schema, url },
   });
-  // Em `/api/docs` para ficar atrás do mesmo prefixo que o Caddy encaminha para a API.
+  // At `/api/docs` to sit behind the same prefix Caddy forwards to the API.
   await app.register(swaggerUi, { routePrefix: '/api/docs' });
 
   await app.register(healthRoutes(deps.probes), { prefix: '/api' });
@@ -327,7 +327,7 @@ export async function buildApp(deps: AppDeps) {
     { prefix: '/api' },
   );
   await app.register(modules.realtime.routes(), { prefix: '/api' });
-  // Ao encerrar, fechar as ligações SSE: sem isto, o app.close() esperava por elas para sempre.
+  // On shutdown, close the SSE connections: without this, app.close() waited for them forever.
   app.addHook('preClose', async () => modules.realtime.hub.closeAll());
 
   return app;

@@ -5,9 +5,9 @@ import { OrgRole, StoreRole } from './roles.ts';
 // ------------------------------------------------------------------ convites
 
 /**
- * Um convite (plano, §3): uma ligação de uso único, com prazo de 72 h, que dá um papel
- * numa organização ou numa loja. Fica preso ao email convidado: só a conta com esse email
- * o aceita.
+ * An invite (plan, §3): a single-use link, valid for 72 h, that grants a role in an
+ * organization or a store. It is bound to the invited email: only the account with that
+ * email can accept it.
  */
 const inviteBody = { email: Type.String({ format: 'email', maxLength: 254 }) };
 
@@ -23,10 +23,10 @@ export const CreateStoreInvite = Type.Object(
 );
 export type CreateStoreInvite = Type.Static<typeof CreateStoreInvite>;
 
-/** A resposta a quem convida: a ligação vai UMA vez (na base de dados fica só o hash). */
+/** The response to the inviter: the link goes out ONCE (only the hash stays in the database). */
 export const InviteCreated = Type.Object({
   id: Uuid,
-  /** Caminho relativo a enviar à pessoa: `/invite/<token>`. */
+  /** Relative path to send to the person: `/invite/<token>`. */
   path: Type.String(),
   email: Type.String(),
   role: Type.Union([OrgRole, StoreRole]),
@@ -34,17 +34,17 @@ export const InviteCreated = Type.Object({
 });
 export type InviteCreated = Type.Static<typeof InviteCreated>;
 
-/** O token do convite: 32 bytes aleatórios em base64url. */
+/** The invite token: 32 random bytes in base64url. */
 export const InviteParams = Type.Object(
   { token: Type.String({ pattern: '^[A-Za-z0-9_-]{43}$' }) },
   { additionalProperties: false },
 );
 export type InviteParams = Type.Static<typeof InviteParams>;
 
-/** O que quem tem a ligação vê antes de aceitar (nunca o email convidado). */
+/** What the link holder sees before accepting (never the invited email). */
 export const InviteSummary = Type.Object({
   organizationName: Type.String(),
-  /** Só nos convites para uma loja. */
+  /** Only on store invites. */
   storeName: Type.Optional(Type.String()),
   role: Type.Union([OrgRole, StoreRole]),
   expiresAt: Type.String({ format: 'date-time' }),
@@ -76,14 +76,14 @@ export const StoreMemberParams = Type.Object(
 );
 export type StoreMemberParams = Type.Static<typeof StoreMemberParams>;
 
-// ------------------------------------------------------------------ sessões
+// ------------------------------------------------------------------ sessions
 
-/** Uma sessão aberta da própria pessoa (gestão de sessões). */
+/** One of the person's own open sessions (session management). */
 export const SessionInfo = Type.Object({
   id: Uuid,
   createdAt: Type.String({ format: 'date-time' }),
   userAgent: Type.Optional(Type.String()),
-  /** A sessão deste browser. */
+  /** This browser's session. */
   current: Type.Boolean(),
 });
 export type SessionInfo = Type.Static<typeof SessionInfo>;

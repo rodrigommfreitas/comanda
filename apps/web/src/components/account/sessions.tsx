@@ -10,7 +10,7 @@ const time = (iso: string) =>
     new Date(iso),
   );
 
-/** Um nome legível para o user-agent (só uma pista: o browser e o sistema). */
+/** A readable name for the user agent (only a hint: the browser and the system). */
 function deviceName(userAgent: string | undefined): string {
   if (!userAgent) return 'Dispositivo desconhecido';
   const browser = /Edg\//.test(userAgent)
@@ -37,8 +37,8 @@ function deviceName(userAgent: string | undefined): string {
 }
 
 /**
- * As minhas sessões abertas. Terminar uma sessão desliga já o que estiver aberto com
- * ela (ex.: o tablet da cozinha), e "terminar todas as outras" deixa só esta.
+ * My open sessions. Ending a session immediately disconnects whatever is open with it
+ * (e.g. the kitchen tablet), and "end all the others" leaves only this one.
  */
 export function Sessions() {
   const router = useRouter();

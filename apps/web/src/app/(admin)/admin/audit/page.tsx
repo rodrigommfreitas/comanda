@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Auditoria' };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** `/admin/audit?store=…` (a loja) ou `?org=…` (a organização e todas as suas lojas). */
+/** `/admin/audit?store=…` (the store) or `?org=…` (the organization and all its stores). */
 export default async function AuditPage({ searchParams }: PageProps<'/admin/audit'>) {
   const params = await searchParams;
   const store = one(params.store);

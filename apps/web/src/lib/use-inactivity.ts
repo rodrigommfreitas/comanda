@@ -2,18 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-/** Aos 60 s sem toques pergunta "Ainda está aí?"; aos 75 s recomeça (plano, §4.2). */
+/** At 60 s without touches it asks "Ainda está aí?"; at 75 s it starts over (plan, §4.2). */
 export const WARN_AFTER_MS = 60_000;
 export const RESET_AFTER_MS = 75_000;
 
 /**
- * Inatividade do quiosque: qualquer toque, clique ou tecla volta a contar do zero.
- * Ouve-se a ATIVIDADE no documento (não se trata nenhuma tecla: os controlos continuam
- * a ser nativos). Dois `setTimeout` chegam aqui; o relógio no Web Worker serve os ecrãs
- * com muitos temporizadores a desenhar.
+ * Kiosk inactivity: any touch, click or key restarts the count from zero.
+ * It listens for ACTIVITY on the document (no key is handled: the controls stay native).
+ * Two `setTimeout`s are enough here; the Web Worker clock serves the screens with many
+ * timers drawing.
  *
- * `warning` fica a true aos 60 s; `onReset` corre aos 75 s. Com `enabled` a false (ex.:
- * no ecrã inicial, onde não há nada a apagar) não conta.
+ * `warning` turns true at 60 s; `onReset` runs at 75 s. With `enabled` false (e.g. on the
+ * start screen, where there is nothing to clear) it does not count.
  */
 export function useInactivity(enabled: boolean, onReset: () => void) {
   const [warning, setWarning] = useState(false);
@@ -49,6 +49,6 @@ export function useInactivity(enabled: boolean, onReset: () => void) {
     };
   }, [enabled]);
 
-  // Desligado, nunca avisa (mesmo que o aviso tenha ficado de uma contagem anterior).
+  // When disabled it never warns (even if a warning was left from an earlier count).
   return enabled && warning;
 }

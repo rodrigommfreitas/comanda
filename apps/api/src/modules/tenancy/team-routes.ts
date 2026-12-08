@@ -23,9 +23,9 @@ export interface TeamRouteOptions {
   team: TeamService;
   guards: Guards;
   /**
-   * Depois de aceitar: o `identity` emite um token de sessão NOVO (contra a fixação de
-   * sessão, plano §10), põe-no no cookie e devolve o `me` atualizado. Liga-se em
-   * `app.ts`: o `tenancy` não importa o `identity` (que já depende dele).
+   * After accepting: `identity` issues a NEW session token (against session fixation,
+   * plan §10), puts it in the cookie and returns the updated `me`. Wired in `app.ts`:
+   * `tenancy` does not import `identity` (which already depends on it).
    */
   afterAccept(request: FastifyRequest, reply: FastifyReply, userId: string): Promise<Me>;
 }
@@ -47,7 +47,7 @@ export function teamRoutes({
     storeId,
   });
   return async (app) => {
-    // ------------------------------------------------------------ organização
+    // ------------------------------------------------------------ organization
     app.get(
       '/orgs/:oid/members',
       {
@@ -64,7 +64,7 @@ export function teamRoutes({
         schema: {
           tags,
           security,
-          summary: 'Convida para um papel na organização (a ligação vem uma só vez)',
+          summary: 'Invites to an organization role (the link is returned only once)',
           params: OrgParams,
           body: CreateOrgInvite,
           response: { 201: InviteCreated, ...errors },
@@ -89,7 +89,7 @@ export function teamRoutes({
         schema: {
           tags,
           security,
-          summary: 'Remove da organização e corta já as suas ligações em tempo real',
+          summary: 'Removes from the organization and cuts their real-time connections at once',
           params: OrgMemberParams,
           response: { 204: NoContent, ...errors, 422: ApiError },
         },
@@ -104,7 +104,7 @@ export function teamRoutes({
       },
     );
 
-    // ------------------------------------------------------------ loja
+    // ------------------------------------------------------------ store
     app.get(
       '/stores/:sid/members',
       {
@@ -123,7 +123,7 @@ export function teamRoutes({
         schema: {
           tags,
           security,
-          summary: 'Convida para a loja (um gerente de loja só para caixa ou cozinha)',
+          summary: 'Invites to the store (a store manager only for cashier or kitchen)',
           params: StoreParams,
           body: CreateStoreInvite,
           response: { 201: InviteCreated, ...errors },
@@ -149,7 +149,7 @@ export function teamRoutes({
         schema: {
           tags,
           security,
-          summary: 'Remove da loja e corta já as suas ligações nesta loja',
+          summary: 'Removes from the store and cuts their connections in this store at once',
           params: StoreMemberParams,
           response: { 204: NoContent, ...errors },
         },
@@ -165,13 +165,13 @@ export function teamRoutes({
       },
     );
 
-    // ------------------------------------------------------------ quem foi convidado
+    // ------------------------------------------------------------ the invitee
     app.get(
       '/invites/:token',
       {
         schema: {
           tags,
-          summary: 'O que o convite dá (sem o email convidado); 410 se usado ou expirado',
+          summary: 'What the invite grants (without the invited email); 410 if used or expired',
           params: InviteParams,
           response: { 200: InviteSummary, 400: ApiError, 404: ApiError, 410: ApiError },
         },
@@ -186,7 +186,8 @@ export function teamRoutes({
         schema: {
           tags,
           security,
-          summary: 'Aceita o convite (só a conta com o email convidado); renova a sessão',
+          summary:
+            'Accepts the invite (only the account with the invited email); renews the session',
           params: InviteParams,
           response: { 200: Me, ...errors, 410: ApiError },
         },

@@ -1,8 +1,8 @@
 /**
- * Mover um item uma posição para cima (-1) ou para baixo (+1), numa lista já ordenada.
- * Volta a numerar todos de 10 em 10 (os `sortOrder` podem estar repetidos, ex.: todos 0,
- * e trocar dois iguais não mudava nada) e devolve SÓ os que mudaram: são os pedidos a
- * fazer.
+ * Moves an item one position up (-1) or down (+1), in an already sorted list.
+ * Renumbers them all in steps of 10 (the `sortOrder` values may repeat, e.g. all 0, and
+ * swapping two equal ones changed nothing) and returns ONLY those that changed: they are
+ * the requests to make.
  */
 export function reorder<T extends { id: string; sortOrder: number }>(
   items: readonly T[],

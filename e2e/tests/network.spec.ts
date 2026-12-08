@@ -5,12 +5,12 @@ import { expect, request as apiRequest, test } from '@playwright/test';
 import { signedInPage } from './helpers.ts';
 
 const COMPOSE_FILE = fileURLToPath(new URL('../../infra/docker-compose.yml', import.meta.url));
-/** A API diretamente, sem o Caddy (que vai estar parado). */
+/** The API directly, without Caddy (which will be stopped). */
 const API_DIRECT = process.env.E2E_API_URL ?? 'http://localhost:3001';
 
 /**
- * O Caddy que está a correr: `caddy` (desenvolvimento) ou `caddy-full` (tudo em Docker).
- * Lido uma vez, ANTES de o parar.
+ * The running Caddy: `caddy` (development) or `caddy-full` (everything in Docker).
+ * Read once, BEFORE stopping it.
  */
 const CADDY_SERVICE = execFileSync(
   'docker',
@@ -34,7 +34,7 @@ const CADDY_SERVICE = execFileSync(
   ? 'caddy-full'
   : 'caddy';
 
-/** Para ou arranca o Caddy: corta (de verdade) as ligações SSE abertas por ele. */
+/** Stops or starts Caddy: really cuts the SSE connections it holds open. */
 function caddy(action: 'stop' | 'start') {
   execFileSync('docker', ['compose', '-f', COMPOSE_FILE, action, CADDY_SERVICE], {
     stdio: 'ignore',
@@ -42,13 +42,13 @@ function caddy(action: 'stop' | 'start') {
 }
 
 /**
- * A cozinha perde a ligação (o proxy cai); entretanto chega um pedido pago; o proxy
- * volta. O browser religa sozinho com `Last-Event-ID`, o servidor reenvia o que faltou, e
- * o pedido aparece sem recarregar a página.
+ * The kitchen loses the connection (the proxy goes down); meanwhile a paid order arrives;
+ * the proxy comes back. The browser reconnects on its own with `Last-Event-ID`, the server
+ * resends what was missed, and the order appears without reloading the page.
  *
- * (O `setOffline` do Playwright não serve: não corta uma ligação SSE que já está aberta.)
+ * (Playwright's `setOffline` does not work: it does not cut an SSE connection that is already open.)
  */
-test('a cozinha perde a rede e, ao voltar, recebe o que faltou (Last-Event-ID)', async ({
+test('delivers what the kitchen missed when the network comes back (Last-Event-ID)', async ({
   browser,
   request,
 }) => {
@@ -61,9 +61,9 @@ test('a cozinha perde a rede e, ao voltar, recebe o que faltou (Last-Event-ID)',
   const grill = await signedInPage(browser, 'cozinha@demo.comanda');
   const stations = await (await grill.request.get(`/api/stores/${storeId}/stations`)).json();
   const grillId: string = stations.items.find((s: { name: string }) => s.name === 'Grelhador').id;
-  // As ligações ao fluxo e o Last-Event-ID que cada uma levou.
+  // The stream connections and the Last-Event-ID each one sent.
   const streamHeaders: (string | undefined)[] = [];
-  // (`allHeaders()` e não `headers()`: este só tem os cabeçalhos "provisórios".)
+  // (`allHeaders()` and not `headers()`: the latter only has the "provisional" headers.)
   grill.on('request', (r) => {
     if (r.url().includes('/stream?')) {
       void r.allHeaders().then((h) => streamHeaders.push(h['last-event-id']));
@@ -72,8 +72,8 @@ test('a cozinha perde a rede e, ao voltar, recebe o que faltou (Last-Event-ID)',
   await grill.goto(`/kitchen?store=${storeId}&station=${grillId}`);
   await expect(grill.getByText('Ligado em direto')).toBeVisible();
 
-  // Um primeiro pedido, ao vivo: dá ao browser um id para retomar. O cliente fala com a
-  // API diretamente, para poder pedir enquanto o Caddy está parado.
+  // A first order, live: gives the browser an id to resume from. The customer talks to the
+  // API directly, so it can order while Caddy is stopped.
   const customer = await apiRequest.newContext({ baseURL: API_DIRECT });
   const pay = async () => {
     const created = await customer.post(`/api/stores/${storeId}/orders`, {
@@ -95,7 +95,7 @@ test('a cozinha perde a rede e, ao voltar, recebe o que faltou (Last-Event-ID)',
   const first = await pay();
   await expect(grill.getByRole('heading', { name: first.number, exact: true })).toBeVisible();
 
-  // --- o proxy cai: a ligação corta-se
+  // --- the proxy goes down: the connection is cut
   caddy('stop');
   let missed: { number: string };
   try {
@@ -105,13 +105,13 @@ test('a cozinha perde a rede e, ao voltar, recebe o que faltou (Last-Event-ID)',
     caddy('start');
   }
 
-  // --- o proxy volta: o browser religa sozinho, com o último id que viu
+  // --- the proxy comes back: the browser reconnects on its own, with the last id it saw
   await expect(grill.getByText('Ligado em direto')).toBeVisible({ timeout: 20_000 });
   await expect(grill.getByRole('heading', { name: missed.number, exact: true })).toBeVisible();
-  expect(streamHeaders[0]).toBeUndefined(); // a primeira ligação é nova
-  expect(streamHeaders.at(-1)).toMatch(/^\d+$/); // a religação pediu a retoma
+  expect(streamHeaders[0]).toBeUndefined(); // the first connection is new
+  expect(streamHeaders.at(-1)).toMatch(/^\d+$/); // the reconnection asked to resume
 
-  // Arrumar: os dois pedidos ficam feitos (os dados de demonstração são partilhados).
+  // Cleanup: both orders end up done (the demo data is shared).
   for (const n of [first.number, missed.number]) {
     await grill
       .getByRole('button', { name: `Começar ${n}` })

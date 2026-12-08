@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Pedidos da loja' };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** `/admin/orders?store=…`: os pedidos da loja, para o gerente anular e reembolsar. */
+/** `/admin/orders?store=…`: the store orders, for the manager to cancel and refund. */
 export default async function StoreOrdersPage({ searchParams }: PageProps<'/admin/orders'>) {
   const store = one((await searchParams).store);
   return (

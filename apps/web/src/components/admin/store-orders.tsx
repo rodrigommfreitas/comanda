@@ -5,7 +5,7 @@ import type { Order, OrderStatus } from '@comanda/contract';
 import { api, errorMessage } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 
-/** Os estados, com nomes curtos para a lista do gerente. */
+/** The states, with short names for the manager's list. */
 const STATUS_LABEL: Record<OrderStatus, string> = {
   awaiting_payment: 'Por pagar',
   paid: 'Pago',
@@ -17,7 +17,7 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
 };
 const STATUSES = Object.keys(STATUS_LABEL).filter((s): s is OrderStatus => s in STATUS_LABEL);
 const CHANNEL_LABEL = { online: 'Online', kiosk: 'Quiosque', pos: 'Caixa' } as const;
-// O servidor decide (409/422); aqui só se escondem as ações que não fazem sentido.
+// The server decides (409/422); here we only hide the actions that make no sense.
 const CANCELLABLE: OrderStatus[] = ['awaiting_payment', 'paid', 'preparing', 'ready'];
 const REFUNDABLE: OrderStatus[] = ['paid', 'preparing', 'ready', 'collected'];
 
@@ -26,7 +26,7 @@ const time = (iso: string) =>
     new Date(iso),
   );
 
-/** "2,5" ou "2.50" → 250 cêntimos; null se não for um valor. */
+/** "2,5" or "2.50" → 250 cents; null if it is not an amount. */
 function parseEuros(text: string): number | null {
   const normalized = text.trim().replace(',', '.');
   if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
@@ -34,9 +34,9 @@ function parseEuros(text: string): number | null {
 }
 
 /**
- * Os pedidos da loja, para o gerente: do mais recente para o mais antigo, paginados por
- * cursor ("Mostrar mais"). É aqui que se resolve um pedido esquecido de outro dia, que já
- * não aparece nas filas da cozinha.
+ * The store orders, for the manager: newest first, paginated by cursor ("Mostrar mais").
+ * This is where a forgotten order from another day is resolved, once it no longer shows
+ * in the kitchen queues.
  */
 export function StoreOrders({ storeId }: { storeId: string }) {
   const [status, setStatus] = useState<OrderStatus | ''>('');
@@ -175,8 +175,8 @@ export function StoreOrders({ storeId }: { storeId: string }) {
 }
 
 /**
- * O detalhe de um pedido, num <dialog> nativo, com as ações do gerente. Cada ação é um
- * <form> com o motivo obrigatório (o servidor volta a exigi-lo: 400).
+ * An order's detail, in a native <dialog>, with the manager actions. Each action is a
+ * <form> with a required reason (the server requires it again: 400).
  */
 function OrderDialog({
   order,

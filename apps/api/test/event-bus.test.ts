@@ -4,7 +4,7 @@ import { Redis } from 'ioredis';
 import { MemoryEventBus, RedisEventBus } from '../src/platform/eventbus/index.ts';
 
 describe('MemoryEventBus', () => {
-  it('entrega só aos subscritores do canal', async () => {
+  it('delivers only to the channel subscribers', async () => {
     const bus = new MemoryEventBus();
     const a = vi.fn();
     const b = vi.fn();
@@ -15,7 +15,7 @@ describe('MemoryEventBus', () => {
     expect(b).not.toHaveBeenCalled();
   });
 
-  it('cancelar a subscrição deixa de entregar', async () => {
+  it('stops delivering after unsubscribing', async () => {
     const bus = new MemoryEventBus();
     const handler = vi.fn();
     const unsubscribe = bus.subscribe('pos:s1', handler);
@@ -27,13 +27,13 @@ describe('MemoryEventBus', () => {
 });
 
 /**
- * O bus entre processos precisa de um Redis real (`pnpm infra:up` localmente; um serviço
- * na CI). Dois objetos `RedisEventBus` fazem de dois processos: o worker e a API.
+ * The cross-process bus needs a real Redis (`pnpm infra:up` locally; a service in CI).
+ * Two `RedisEventBus` objects play two processes: the worker and the API.
  */
 const REDIS_URL = process.env.REDIS_URL;
 
 describe.skipIf(!REDIS_URL)('RedisEventBus', () => {
-  it('um evento publicado por um processo chega a outro', async () => {
+  it('delivers an event published by one process to another', async () => {
     const url = REDIS_URL ?? '';
     const worker = new RedisEventBus(url);
     const api = new RedisEventBus(url);
@@ -54,9 +54,9 @@ describe.skipIf(!REDIS_URL)('RedisEventBus', () => {
     }
   });
 
-  it('subscrito ANTES de a ligação estar pronta, e de novo depois de ela cair', async () => {
+  it('keeps a subscription made BEFORE the connection is ready, and again after it drops', async () => {
     const url = REDIS_URL ?? '';
-    // Subscrever logo a seguir a criar: é o que o SseHub faz com `principals` no arranque.
+    // Subscribe right after creating it: this is what the SseHub does with `principals` at startup.
     const api = new RedisEventBus(url);
     const channel = `principals-${randomUUID()}`;
     const handler = vi.fn();
@@ -69,8 +69,8 @@ describe.skipIf(!REDIS_URL)('RedisEventBus', () => {
       await worker.publish(channel, event);
       await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(1));
 
-      // A ligação de subscrição cai (rede, reinício do Redis): o ioredis religa sozinho, e
-      // no `ready` o bus volta a subscrever. Publica-se até chegar (a religação demora).
+      // The subscriber connection drops (network, Redis restart): ioredis reconnects on its own,
+      // and on `ready` the bus subscribes again. Publish until it arrives (reconnecting takes time).
       await admin.client('KILL', 'TYPE', 'pubsub');
       await vi.waitFor(
         async () => {
@@ -84,7 +84,7 @@ describe.skipIf(!REDIS_URL)('RedisEventBus', () => {
     }
   });
 
-  it('depois do último cancelamento, o canal deixa de entregar', async () => {
+  it('stops delivering on a channel after its last unsubscribe', async () => {
     const bus = new RedisEventBus(REDIS_URL ?? '');
     const channel = `pos:${randomUUID()}`;
     const handler = vi.fn();

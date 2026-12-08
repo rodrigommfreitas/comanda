@@ -2,13 +2,13 @@ import { IMAGE_WIDTHS, imageUrl } from '@comanda/contract';
 import { cn } from '@comanda/ui/lib/utils';
 
 /**
- * A foto de um produto, em WebP 4:3. O `srcset` lista as três larguras guardadas e o
- * `sizes` diz ao browser a largura com que a foto vai aparecer: ele escolhe a mais
- * pequena que chega para o ecrã (e para a densidade de píxeis). Um telemóvel com a
- * miniatura de 112 px descarrega a de 320, e não a de 960.
+ * A product image, in 4:3 WebP. The `srcset` lists the three stored widths and `sizes`
+ * tells the browser the width the image will be shown at: it picks the smallest that is
+ * enough for the screen (and the pixel density). A phone with the 112 px thumbnail
+ * downloads the 320 one, not the 960.
  *
- * `alt=""`: a foto é decorativa, porque o nome do produto já está escrito ao lado. Um
- * `alt` com o nome fazia o leitor de ecrã dizê-lo duas vezes.
+ * `alt=""`: the image is decorative, because the product name is already written next to it.
+ * An `alt` with the name would make the screen reader say it twice.
  */
 export function ProductImage({
   imageId,
@@ -20,7 +20,7 @@ export function ProductImage({
   className?: string;
 }) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- as larguras já vêm prontas da API (WebP, cache imutável); o <Image> do Next voltaria a convertê-las
+    // eslint-disable-next-line @next/next/no-img-element -- the widths already come ready from the API (WebP, immutable cache); Next's <Image> would convert them again
     <img
       src={imageUrl(imageId, 640)}
       srcSet={IMAGE_WIDTHS.map((w) => `${imageUrl(imageId, w)} ${w}w`).join(', ')}

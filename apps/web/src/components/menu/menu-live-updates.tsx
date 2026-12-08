@@ -6,9 +6,9 @@ import type { StreamEvent } from '@comanda/contract';
 import { useEventStream } from '@/lib/use-event-stream';
 
 /**
- * O menu online é renderizado no servidor. Quando um produto esgota (ou sai uma versão
- * nova do menu), o canal `menu` avisa e `router.refresh()` volta a pedir o HTML ao
- * servidor, sem recarregar a página nem perder o carrinho nem o scroll.
+ * The online menu is server-rendered. When a product sells out (or a new menu version
+ * comes out), the `menu` channel notifies and `router.refresh()` requests the HTML from the
+ * server again, without reloading the page or losing the cart or the scroll position.
  */
 export function MenuLiveUpdates({ storeId }: { storeId: string }) {
   const router = useRouter();
@@ -19,8 +19,8 @@ export function MenuLiveUpdates({ storeId }: { storeId: string }) {
     },
     [router],
   );
-  // Na primeira abertura o HTML acabou de chegar do servidor: não há nada a reler. Depois,
-  // `onOpen` só corre com `resync` (perdeu-se mais do que o servidor guarda): relê-se.
+  // On the first open the HTML has just arrived from the server: there is nothing to reread. Afterwards,
+  // `onOpen` only runs on `resync` (more was lost than the server keeps): reread.
   const firstOpen = useRef(true);
   const onOpen = useCallback(() => {
     if (firstOpen.current) firstOpen.current = false;

@@ -5,9 +5,9 @@ import type { StoreMenu } from '@comanda/contract';
 import { api, errorMessage } from '@/lib/api';
 
 /**
- * Esgotar e repor produtos a partir da cozinha. Um <details> e caixas de verificação
- * nativas: nada de foco ou teclado feito à mão. O menu online e os quiosques da loja
- * atualizam-se em direto (canal `menu`).
+ * Marking products sold out and restocking them from the kitchen. A <details> and native
+ * checkboxes: no hand-made focus or keyboard handling. The store's online menu and kiosks
+ * update live (`menu` channel).
  */
 export function SoldOutPanel({ storeId, refreshKey }: { storeId: string; refreshKey: number }) {
   const [menu, setMenu] = useState<StoreMenu | null>(null);
@@ -17,12 +17,12 @@ export function SoldOutPanel({ storeId, refreshKey }: { storeId: string; refresh
     api.storeMenu(storeId).then(setMenu, (e: unknown) => setError(errorMessage(e)));
   }, [storeId]);
 
-  // Volta a ler quando chega um aviso do canal `menu` (refreshKey muda).
+  // Reads again when a `menu` channel notice arrives (refreshKey changes).
   useEffect(load, [load, refreshKey]);
 
   async function toggle(productId: string, soldOut: boolean) {
     setError(null);
-    // Otimista: a caixa muda já; se o servidor recusar, a releitura repõe o estado real.
+    // Optimistic: the checkbox changes right away; if the server refuses, the reread restores the real state.
     setMenu(
       (current) =>
         current && {

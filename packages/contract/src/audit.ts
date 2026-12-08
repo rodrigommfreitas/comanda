@@ -2,26 +2,26 @@ import { Type } from 'typebox';
 import { Uuid } from './common.ts';
 
 /**
- * As ações sensíveis que ficam no registo de auditoria (plano, §6 e §7). Uma lista
- * fechada: uma ação nova tem de ser declarada aqui, e o TypeScript obriga a tratá-la.
+ * The sensitive actions recorded in the audit log (plan, §6 and §7). A closed list: a new
+ * action must be declared here, and TypeScript forces it to be handled.
  */
 export const AuditAction = Type.Union([
-  Type.Literal('price.update'), // preços de um produto
-  Type.Literal('store.price_list'), // a tabela de preços de uma loja
-  Type.Literal('menu.publish'), // com `effectiveFrom`: agora ou agendada
-  Type.Literal('menu.cancel'), // cancelou uma versão agendada
-  Type.Literal('menu.restore'), // repôs uma versão antiga (uma cópia, em vigor já)
-  Type.Literal('menu.activate'), // o worker pôs em vigor uma versão agendada
-  Type.Literal('product.image'), // pôr, trocar ou tirar a foto de um produto
-  Type.Literal('product.enabled'), // uma loja passou a servir, ou deixou de servir, um produto
-  Type.Literal('org.settings'), // nome ou política da organização
+  Type.Literal('price.update'), // a product's prices
+  Type.Literal('store.price_list'), // a store's price list
+  Type.Literal('menu.publish'), // with `effectiveFrom`: now or scheduled
+  Type.Literal('menu.cancel'), // cancelled a scheduled version
+  Type.Literal('menu.restore'), // restored an old version (a copy, active now)
+  Type.Literal('menu.activate'), // the worker activated a scheduled version
+  Type.Literal('product.image'), // set, replace or remove a product image
+  Type.Literal('product.enabled'), // a store started or stopped serving a product
+  Type.Literal('org.settings'), // organization name or policy
   Type.Literal('device.approve'),
   Type.Literal('device.revoke'),
-  Type.Literal('payment.counter'), // pagamento registado na caixa
+  Type.Literal('payment.counter'), // payment recorded at the counter
   Type.Literal('order.cancel'),
   Type.Literal('order.refund'),
   Type.Literal('member.invite'),
-  Type.Literal('member.join'), // aceitou um convite
+  Type.Literal('member.join'), // accepted an invite
   Type.Literal('member.remove'),
 ]);
 export type AuditAction = Type.Static<typeof AuditAction>;
@@ -29,7 +29,7 @@ export type AuditAction = Type.Static<typeof AuditAction>;
 export const AuditActorKind = Type.Union([
   Type.Literal('user'),
   Type.Literal('device'),
-  // O próprio sistema (ex.: o reembolso de um pagamento que chegou depois de expirar).
+  // The system itself (e.g. refunding a payment that arrived after expiry).
   Type.Literal('system'),
 ]);
 
@@ -40,26 +40,26 @@ export const AuditEntry = Type.Object({
   actor: Type.Object({
     kind: AuditActorKind,
     id: Type.String(),
-    /** O nome, resolvido na leitura (o registo guarda só o id). */
+    /** The name, resolved when read (the record only keeps the id). */
     name: Type.String(),
   }),
   target: Type.Object({
     type: Type.String(),
     id: Type.String(),
-    /** Ex.: o número do pedido ou o nome do produto. */
+    /** E.g. the order number or the product name. */
     label: Type.Optional(Type.String()),
   }),
   storeId: Type.Optional(Uuid),
   reason: Type.Optional(Type.String()),
-  /** O estado antes e depois: uma fotografia do que mudou, em JSON. */
+  /** The state before and after: a snapshot of what changed, as JSON. */
   before: Type.Optional(Type.Unknown()),
   after: Type.Optional(Type.Unknown()),
-  /** O mesmo `requestId` dos logs e do `ApiError`: liga o registo ao pedido HTTP. */
+  /** The same `requestId` as in the logs and the `ApiError`: links the record to the HTTP request. */
   requestId: Type.String(),
 });
 export type AuditEntry = Type.Static<typeof AuditEntry>;
 
-/** Paginação por cursor (e não por `skip`, que fica mais lento a cada página). */
+/** Cursor pagination (not `skip`, which gets slower with every page). */
 export const PageQuery = Type.Object(
   {
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
@@ -71,7 +71,7 @@ export type PageQuery = Type.Static<typeof PageQuery>;
 
 export const AuditPage = Type.Object({
   items: Type.Array(AuditEntry),
-  /** Ausente na última página. */
+  /** Absent on the last page. */
   nextCursor: Type.Optional(Type.String()),
 });
 export type AuditPage = Type.Static<typeof AuditPage>;

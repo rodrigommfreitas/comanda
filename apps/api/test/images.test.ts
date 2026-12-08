@@ -4,7 +4,7 @@ import { registerUser, type LoggedIn } from './helpers/auth.ts';
 import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { seedTwoOrgs, type SeededOrg } from './helpers/seed.ts';
 
-/** Uma foto "de telemóvel": 1200×1600 (ao alto), com EXIF e orientação. */
+/** A "phone" photo: 1200×1600 (portrait), with EXIF and orientation. */
 async function photo(format: 'jpeg' | 'png' = 'jpeg', width = 1200, height = 1600) {
   return sharp({ create: { width, height, channels: 3, background: '#c0392b' } })
     .withMetadata({ orientation: 1, exif: { IFD0: { Copyright: 'Fotografia de teste' } } })
@@ -12,7 +12,7 @@ async function photo(format: 'jpeg' | 'png' = 'jpeg', width = 1200, height = 160
     .toBuffer();
 }
 
-describe('fotos dos produtos', () => {
+describe('product images', () => {
   let ctx: TestContext;
   let a: SeededOrg;
   let b: SeededOrg;
@@ -50,7 +50,7 @@ describe('fotos dos produtos', () => {
       payload: body,
     });
 
-  it('guarda três larguras em WebP 4:3, sem metadados, e serve-as com cache imutável', async () => {
+  it('stores three 4:3 WebP widths without metadata and serves them with immutable caching', async () => {
     expect((await sharp(jpeg).metadata()).exif).toBeDefined(); // a original tem EXIF
     const res = await upload(menuManager, jpeg);
     expect(res.statusCode, res.body).toBe(200);
@@ -66,27 +66,27 @@ describe('fotos dos produtos', () => {
       expect(meta.format).toBe('webp');
       expect(meta.width).toBe(width);
       expect(meta.height).toBe((width * 3) / 4);
-      // O EXIF (que pode ter a localização GPS) não passa para a foto servida.
+      // EXIF (which may hold the GPS location) does not reach the served image.
       expect(meta.exif).toBeUndefined();
     }
   });
 
-  it('aceita PNG, e uma foto nova tem um id novo (a antiga continua a existir)', async () => {
+  it('accepts PNG and gives a new image a new id (the old one still exists)', async () => {
     const first = (await upload(menuManager, jpeg)).json().imageId;
     const res = await upload(menuManager, await photo('png', 800, 600), 'image/png');
     expect(res.statusCode).toBe(200);
     const second = res.json().imageId;
     expect(second).not.toBe(first);
-    // As versões já publicadas podem apontar para a antiga: não se apaga.
+    // Published versions may point to the old one: it is not deleted.
     expect((await ctx.app.inject({ url: `/api/images/${first}/320.webp` })).statusCode).toBe(200);
   });
 
-  it('um ficheiro que diz ser JPEG e não é → 415', async () => {
+  it('returns 415 for a file that claims to be JPEG and is not', async () => {
     const res = await upload(menuManager, Buffer.from('<?php echo "olá"; ?>'));
     expect(res.statusCode).toBe(415);
   });
 
-  it('um tipo que não é imagem → 415', async () => {
+  it('returns 415 for a type that is not an image', async () => {
     expect((await upload(menuManager, 'texto', 'text/plain')).statusCode).toBe(415);
     const json = await ctx.app.inject({
       method: 'PUT',
@@ -97,7 +97,7 @@ describe('fotos dos produtos', () => {
     expect(json.statusCode).toBe(415);
   });
 
-  it('um GIF (formato fora da lista, mesmo sendo imagem) → 415', async () => {
+  it('returns 415 for a GIF (an image, but not an accepted format)', async () => {
     const gif = await sharp({
       create: { width: 10, height: 10, channels: 3, background: '#000' },
     })
@@ -106,17 +106,17 @@ describe('fotos dos produtos', () => {
     expect((await upload(menuManager, gif, 'image/png')).statusCode).toBe(415);
   });
 
-  it('mais de 5 MB → 413', async () => {
+  it('returns 413 above 5 MB', async () => {
     const res = await upload(menuManager, Buffer.alloc(5 * 1024 * 1024 + 1));
     expect(res.statusCode).toBe(413);
   });
 
-  it('permissões: sem sessão 401; gerente de loja e caixa 403; outra organização 404', async () => {
+  it('returns 401 without a session, 403 to store manager and cashier, and 404 to another organization', async () => {
     expect((await upload(undefined, jpeg)).statusCode).toBe(401);
     expect((await upload(a.storeManager, jpeg)).statusCode).toBe(403);
     expect((await upload(a.cashier, jpeg)).statusCode).toBe(403);
     expect((await upload(b.owner, jpeg)).statusCode).toBe(404);
-    // O produto de B pelo endereço da organização A (o dono de A não chega lá).
+    // B's product through organization A's path (A's owner cannot reach it).
     const cross = await ctx.app.inject({
       method: 'PUT',
       url: `/api/orgs/${a.orgId}/products/${b.catalog.productId}/image`,
@@ -126,14 +126,14 @@ describe('fotos dos produtos', () => {
     expect(cross.statusCode).toBe(404);
   });
 
-  it('a foto só chega ao menu público depois de publicar; tirá-la também', async () => {
+  it('shows the image on the public menu only after publishing, and the same for removing it', async () => {
     const menu = async () =>
       (await ctx.app.inject({ url: `/api/menus/${b.orgSlug}/centro` })).json().categories[0]
         .products[0];
     expect((await menu()).imageId).toBeUndefined();
 
     const imageId = (await upload(b.owner, jpeg, 'image/jpeg', b)).json().imageId;
-    expect((await menu()).imageId).toBeUndefined(); // ainda é rascunho
+    expect((await menu()).imageId).toBeUndefined(); // still a draft
 
     const publish = () =>
       ctx.app.inject({
@@ -151,12 +151,12 @@ describe('fotos dos produtos', () => {
     });
     expect(removed.statusCode).toBe(200);
     expect(removed.json().imageId).toBeUndefined();
-    expect((await menu()).imageId).toBe(imageId); // a versão publicada não muda
+    expect((await menu()).imageId).toBe(imageId); // the published version does not change
     expect((await publish()).statusCode).toBe(201);
     expect((await menu()).imageId).toBeUndefined();
   });
 
-  it('editar o produto (PUT) mantém a foto', async () => {
+  it('keeps the image when the product is edited (PUT)', async () => {
     const imageId = (await upload(menuManager, jpeg)).json().imageId;
     const current = (
       await ctx.app.inject({
@@ -195,7 +195,7 @@ describe('fotos dos produtos', () => {
     expect(res.json().imageId).toBe(imageId);
   });
 
-  it('o PUT do produto não aceita imageId (muda-se só pela rota da foto) → 400', async () => {
+  it('returns 400 for imageId in the product PUT (it only changes through the image route)', async () => {
     const res = await ctx.app.inject({
       method: 'PUT',
       url: `/api/orgs/${a.orgId}/products/${a.catalog.productId}`,
@@ -212,7 +212,7 @@ describe('fotos dos produtos', () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it('servir: largura fora da lista → 400; id desconhecido → 404', async () => {
+  it('returns 400 for a width outside the list and 404 for an unknown id when serving', async () => {
     const id = '00000000-0000-4000-8000-000000000000';
     expect((await ctx.app.inject({ url: `/api/images/${id}/500.webp` })).statusCode).toBe(400);
     expect((await ctx.app.inject({ url: `/api/images/${id}/320.webp` })).statusCode).toBe(404);
@@ -221,7 +221,7 @@ describe('fotos dos produtos', () => {
     );
   });
 
-  it('pôr e tirar a foto ficam na auditoria', async () => {
+  it('records adding and removing the image in the audit log', async () => {
     const res = await ctx.app.inject({
       url: `/api/orgs/${b.orgId}/audit?limit=20`,
       headers: b.owner.headers,

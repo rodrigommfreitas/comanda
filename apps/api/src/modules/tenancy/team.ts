@@ -26,10 +26,10 @@ import type {
   StoreRepository,
 } from './repository.ts';
 
-/** Um convite vale 72 horas (plano, §3). */
+/** An invite is valid for 72 hours (plan, §3). */
 export const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
 
-/** Os papéis de loja que um gerente de loja pode dar: os que estão abaixo do seu. */
+/** The store roles a store manager can grant: those below their own. */
 const BELOW_STORE_MANAGER: readonly StoreRole[] = ['cashier', 'kitchen'];
 
 const STORE_ROLES: readonly string[] = ['store_manager', 'cashier', 'kitchen'];
@@ -45,7 +45,7 @@ export interface TeamDeps {
   orgs: OrganizationRepository;
   stores: StoreRepository;
   invites: InviteRepository;
-  /** Nome e email das pessoas (módulo `identity`). */
+  /** People's name and email (`identity` module). */
   users(ids: string[]): Promise<Map<string, UserCard>>;
   audit: AuditRecorder;
   bus: EventBus;
@@ -55,8 +55,8 @@ export interface TeamDeps {
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 /**
- * A equipa (plano, §3): convites de uso único nos dois âmbitos, a lista de membros e a
- * remoção, que corta logo as ligações em tempo real dessa pessoa naquele inquilino.
+ * The team (plan, §3): single-use invites in both scopes, the member list and removal,
+ * which immediately cuts that person's real-time connections in that tenant.
  */
 export function createTeamService(deps: TeamDeps) {
   const { orgs, stores, invites } = deps;
@@ -70,7 +70,7 @@ export function createTeamService(deps: TeamDeps) {
     const token = generateToken();
     const email = normalizeEmail(input.email);
     const expiresAt = new Date(now().getTime() + INVITE_TTL_MS);
-    // O convite e o seu registo na auditoria: os dois ou nenhum.
+    // The invite and its audit entry: both or neither.
     const invite = await inTransaction(async () => {
       const created = await invites.create({
         tokenHash: hashToken(token),
@@ -88,7 +88,7 @@ export function createTeamService(deps: TeamDeps) {
       });
       return created;
     });
-    // O token só existe aqui: na base de dados fica o hash. Quem convida envia a ligação.
+    // The token only exists here: the database keeps the hash. The inviter sends the link.
     return {
       id: invite.id,
       path: `/invite/${token}`,
@@ -98,7 +98,7 @@ export function createTeamService(deps: TeamDeps) {
     };
   }
 
-  /** O convite pelo token; usado ou expirado → 410 (existiu, mas já não vale). */
+  /** The invite by token; used or expired → 410 (it existed, but is no longer valid). */
   async function usableInvite(token: string): Promise<InviteRecord> {
     const invite = await invites.findByTokenHash(hashToken(token));
     if (!invite) throw notFound('Convite desconhecido');
@@ -117,20 +117,20 @@ export function createTeamService(deps: TeamDeps) {
     }));
   }
 
-  /** Depois do commit: fecha as ligações SSE desta pessoa nestas lojas (em todas as instâncias). */
+  /** After the commit: closes this person's SSE connections in these stores (on every instance). */
   async function cutConnections(userId: string, storeIds: string[]) {
     await deps.bus.publish(PRINCIPALS_CHANNEL, principalRevoked(`user:${userId}`, storeIds));
   }
 
   return {
-    /** O dono convida para qualquer papel da organização. */
+    /** The owner invites to any organization role. */
     inviteToOrganization(ctx: TenantContext, input: CreateOrgInvite, who: AuditContext) {
       return createInvite({ organizationId: ctx.organizationId }, input, who);
     },
 
     /**
-     * Para uma loja: o dono (papel na organização) convida para qualquer papel; um gerente
-     * de loja só para os papéis abaixo do seu (caixa e cozinha).
+     * For a store: the owner (organization role) invites to any role; a store manager
+     * only to the roles below their own (cashier and kitchen).
      */
     async inviteToStore(
       ctx: StoreContext,
@@ -144,7 +144,7 @@ export function createTeamService(deps: TeamDeps) {
       return createInvite(ctx, input, who);
     },
 
-    /** O que a ligação mostra antes de aceitar (sem o email convidado). */
+    /** What the link shows before accepting (without the invited email). */
     async summary(token: string): Promise<InviteSummary> {
       const invite = await usableInvite(token);
       const organization = await orgs.findByIdPublic(invite.organizationId);
@@ -160,8 +160,8 @@ export function createTeamService(deps: TeamDeps) {
     },
 
     /**
-     * Aceitar: só a conta com o email convidado (403 para outra). Marca o convite usado
-     * (atómico: dois cliques → um 200 e um 410), dá o papel e audita, numa transação.
+     * Accepting: only the account with the invited email (403 for another). Marks the invite
+     * used (atomic: two clicks → one 200 and one 410), grants the role and audits, in a transaction.
      */
     async accept(token: string, userId: string, who: AuditContext): Promise<void> {
       const invite = await usableInvite(token);
@@ -201,9 +201,9 @@ export function createTeamService(deps: TeamDeps) {
     },
 
     /**
-     * Remove da organização. Nunca o último dono (422). Depois, fecha as ligações desta
-     * pessoa em todas as lojas da organização. O REST já não precisa de nada: os papéis
-     * são lidos da base de dados em cada pedido.
+     * Removes from the organization. Never the last owner (422). Then closes this person's
+     * connections in every store of the organization. REST needs nothing else: roles are
+     * read from the database on every request.
      */
     async removeFromOrganization(ctx: TenantContext, userId: string, who: AuditContext) {
       const before = await orgs.roleOf(ctx.organizationId, userId);
@@ -222,7 +222,7 @@ export function createTeamService(deps: TeamDeps) {
       await cutConnections(userId, await stores.listIds(ctx));
     },
 
-    /** Remove de uma loja. Um gerente de loja não remove outro gerente (403). */
+    /** Removes from a store. A store manager cannot remove another manager (403). */
     async removeFromStore(ctx: StoreContext, remover: Access, userId: string, who: AuditContext) {
       const record = await stores.accessRecord(ctx.storeId, userId);
       const role = record?.role;

@@ -1,6 +1,6 @@
 import type { IncomingHttpHeaders } from 'node:http';
 
-/** Um evento do fornecedor, já verificado e traduzido para o nosso vocabulário. */
+/** A provider event, already verified and translated into our vocabulary. */
 export interface ProviderEvent {
   id: string;
   type: 'succeeded' | 'failed';
@@ -8,22 +8,22 @@ export interface ProviderEvent {
   amountCents: number;
   currency: string;
   /**
-   * A referência do pagamento DO FORNECEDOR (na Stripe, o `payment_intent`), guardada na
-   * intenção quando é paga: é com ela que se reembolsa. O simulado não tem.
+   * The PROVIDER's payment reference (at Stripe, the `payment_intent`), stored on the
+   * intent when it is paid: refunds use it. The simulator has none.
    */
   providerRef?: string;
 }
 
 /**
- * O contrato com qualquer fornecedor de pagamentos (plano, §9). O simulado e a Stripe
- * implementam-no; o serviço não sabe qual está a usar.
+ * The contract with any payment provider (plan, §9). The simulator and Stripe implement
+ * it; the service does not know which one it is using.
  */
 export interface PaymentProvider {
   readonly name: string;
   /**
-   * Para onde o browser vai pagar (a página do fornecedor). Chamado outra vez para a MESMA
-   * intenção (o cliente voltou atrás e carregou outra vez em "Pagar"), tem de devolver o
-   * mesmo pagamento, e não criar outro.
+   * Where the browser goes to pay (the provider page). Called again for the SAME intent
+   * (the customer went back and pressed "Pay" again), it must return the same payment,
+   * not create another.
    */
   createIntent(input: {
     intentId: string;
@@ -31,13 +31,13 @@ export interface PaymentProvider {
     orderNumber: string;
     amountCents: number;
     currency: string;
-    /** Quando a intenção foi criada: o fornecedor pode contar o prazo a partir daqui. */
+    /** When the intent was created: the provider may count the deadline from here. */
     createdAt: Date;
   }): Promise<{ redirectUrl: string }>;
   /**
-   * Devolve dinheiro de um pagamento feito por este fornecedor. A chave de idempotência
-   * faz com que repetir a chamada (uma falha de rede) não devolva duas vezes.
-   * Lança se o fornecedor recusar.
+   * Returns money from a payment made through this provider. The idempotency key means
+   * repeating the call (a network failure) does not refund twice.
+   * Throws if the provider refuses.
    */
   refund(input: {
     intentId: string;
@@ -47,9 +47,9 @@ export interface PaymentProvider {
     idempotencyKey: string;
   }): Promise<void>;
   /**
-   * Valida a assinatura sobre o CORPO EM BRUTO e devolve o evento. Lança se for inválida.
-   * `null`: a assinatura é válida, mas o evento não nos interessa (a Stripe envia muitos
-   * tipos); responde-se 200 na mesma, para o fornecedor não voltar a tentar.
+   * Validates the signature over the RAW BODY and returns the event. Throws if it is invalid.
+   * `null`: the signature is valid, but the event does not interest us (Stripe sends many
+   * types); it still answers 200, so the provider does not retry.
    */
   verifyWebhook(rawBody: Buffer, headers: IncomingHttpHeaders): ProviderEvent | null;
 }

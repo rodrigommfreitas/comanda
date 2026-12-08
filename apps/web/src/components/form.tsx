@@ -2,8 +2,8 @@ import { useId, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '@comanda/ui/lib/utils';
 
 /**
- * Peças de formulário sobre elementos NATIVOS (<label>, <input>, <button>): acessíveis
- * de graça, sem gerir foco nem ARIA à mão. Só aplicam os tokens do tema.
+ * Form pieces built on NATIVE elements (<label>, <input>, <button>): accessible for free,
+ * without managing focus or ARIA by hand. They only apply the theme tokens.
  */
 export function Field({
   label,
@@ -20,7 +20,7 @@ export function Field({
       <input
         {...input}
         id={id}
-        // A dica fica FORA do <label>: senão entra no nome acessível do campo.
+        // The hint stays OUTSIDE the <label>: otherwise it enters the field's accessible name.
         aria-describedby={hint ? hintId : undefined}
         className={cn(
           'rounded-md border border-input bg-background px-3 py-2 text-base',
@@ -51,7 +51,7 @@ export function SubmitButton({ children, ...props }: ComponentProps<'button'>) {
   );
 }
 
-/** Região live: o leitor de ecrã anuncia o erro quando aparece. */
+/** Live region: the screen reader announces the error when it appears. */
 export function FormError({ message }: { message: string | null }) {
   return (
     <p role="alert" className="min-h-5 text-sm text-danger">

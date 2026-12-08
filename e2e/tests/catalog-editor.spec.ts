@@ -6,11 +6,11 @@ import { expectNoSeriousA11yViolations } from './helpers.ts';
 const PHOTO = fileURLToPath(new URL('../fixtures/hamburguer.jpg', import.meta.url));
 
 /**
- * Do zero ao menu do cliente, só pelo editor: uma organização NOVA (os dados de
- * demonstração ficam como estão), com categoria, posição, tabela de preços, um produto
- * com opções, foto e preços, e a publicação. O cliente vê o produto com a foto.
+ * From scratch to the customer menu, only through the editor: a NEW organization (the
+ * demo data stays as it is), with a category, station, price list, a product with
+ * options, an image and prices, and publishing. The customer sees the product with its image.
  */
-test('o editor do catálogo leva um produto com foto até ao menu do cliente', async ({
+test('takes a product with an image from the catalog editor to the customer menu', async ({
   browser,
 }) => {
   const suffix = randomUUID().slice(0, 8);
@@ -19,7 +19,7 @@ test('o editor do catálogo leva um produto com foto até ao menu do cliente', a
     await browser.newContext({ viewport: { width: 1280, height: 900 } })
   ).newPage();
 
-  // --- a organização e a loja (pela API, no MESMO contexto: o cookie fica no browser)
+  // --- the organization and the store (through the API, in the SAME context: the cookie stays in the browser)
   const register = await owner.request.post('/api/auth/register', {
     data: {
       email: `dono-${suffix}@exemplo.pt`,
@@ -43,7 +43,7 @@ test('o editor do catálogo leva um produto com foto até ao menu do cliente', a
   await owner.getByRole('link', { name: `Catálogo de Cadeia ${suffix}` }).click();
   await expect(owner.getByRole('heading', { name: 'Catálogo', level: 1 })).toBeVisible();
 
-  // --- categorias, posições, tabela de preços e a tabela da loja
+  // --- categories, stations, price list and the store price list
   await owner.getByLabel('Nova categoria').fill('Hambúrgueres');
   await owner.getByRole('button', { name: 'Criar categoria' }).click();
   await expect(owner.getByLabel('Nome da categoria Hambúrgueres')).toBeVisible();
@@ -62,7 +62,7 @@ test('o editor do catálogo leva um produto com foto até ao menu do cliente', a
 
   await expectNoSeriousA11yViolations(owner);
 
-  // --- um produto com um grupo de opções
+  // --- a product with an option group
   await owner.getByRole('button', { name: 'Novo produto' }).click();
   const dialog = owner.getByRole('dialog', { name: 'Novo produto' });
   await dialog.getByLabel('Nome', { exact: true }).fill('Burger da Casa');
@@ -75,18 +75,18 @@ test('o editor do catálogo leva um produto com foto até ao menu do cliente', a
   await group.getByRole('button', { name: 'Acrescentar opção ao grupo 1' }).click();
   await group.getByLabel('Opção 2').fill('Grande');
   await dialog.getByRole('button', { name: 'Criar produto' }).click();
-  // Depois de criado, o MESMO diálogo passa a "Editar …" (para a foto e os preços).
+  // Once created, the SAME dialog becomes "Editar …" (for the image and the prices).
   const edit = owner.getByRole('dialog', { name: 'Editar Burger da Casa' });
   await expect(edit.getByRole('status').filter({ hasText: 'Produto criado' })).toBeVisible();
 
-  // Publicar sem preços: o servidor recusa e diz o que falta.
+  // Publishing without prices: the server refuses and says what is missing.
   await edit.getByRole('button', { name: 'Fechar' }).click();
   await owner.getByRole('button', { name: 'Publicar o menu' }).click();
   await expect(owner.getByRole('alert').filter({ hasText: 'Há produtos sem preço' })).toContainText(
     '"Burger da Casa" sem preço na tabela "Base"',
   );
 
-  // --- foto e preços
+  // --- image and prices
   await owner.getByRole('button', { name: 'Editar Burger da Casa' }).click();
   await edit.getByLabel('Escolher foto de Burger da Casa').setInputFiles(PHOTO);
   await expect(edit.getByRole('img', { name: 'Pré-visualização da nova foto' })).toBeVisible();
@@ -105,7 +105,7 @@ test('o editor do catálogo leva um produto com foto até ao menu do cliente', a
   await owner.getByRole('button', { name: 'Publicar o menu' }).click();
   await expect(owner.getByText('Publicado: 1 produtos')).toBeVisible();
 
-  // --- o cliente (outro browser, sem sessão) vê o produto com a foto e o preço
+  // --- the customer (another browser, no session) sees the product with the image and the price
   const customer = await (
     await browser.newContext({ viewport: { width: 390, height: 844 } })
   ).newPage();
@@ -117,7 +117,7 @@ test('o editor do catálogo leva um produto com foto até ao menu do cliente', a
     'srcset',
     /320\.webp 320w, .*640\.webp 640w, .*960\.webp 960w/,
   );
-  // A foto carregou mesmo (do armazenamento S3, pela API).
+  // The image really loaded (from S3 storage, through the API).
   await expect
     .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);

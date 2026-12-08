@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './helpers.ts';
 
-/** Uma organização NOVA com um produto publicado a 5,00 € (os dados de demonstração ficam como estão). */
+/** A NEW organization with a product published at 5.00 € (the demo data stays as it is). */
 async function seedOrganization(request: APIRequestContext, suffix: string) {
   const ok = async (res: Promise<APIResponse>) => {
     const r = await res;
@@ -46,7 +46,7 @@ async function seedOrganization(request: APIRequestContext, suffix: string) {
   return { orgId: org.id, slug: org.slug, base, setPrice };
 }
 
-/** Amanhã às 06:00, na hora local (o browser do teste corre no mesmo fuso). */
+/** Tomorrow at 06:00, local time (the test browser runs in the same time zone). */
 function tomorrowAtSix(): string {
   const d = new Date();
   d.setDate(d.getDate() + 1);
@@ -54,7 +54,7 @@ function tomorrowAtSix(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T06:00`;
 }
 
-test('agendar, comparar, pré-visualizar, entrar em vigor à hora certa e repor', async ({
+test('schedules, compares, previews, activates on time and restores a menu version', async ({
   browser,
 }) => {
   test.setTimeout(90_000);
@@ -64,7 +64,7 @@ test('agendar, comparar, pré-visualizar, entrar em vigor à hora certa e repor'
   ).newPage();
   const { orgId, slug, base, setPrice } = await seedOrganization(owner.request, suffix);
 
-  // O cliente tem o menu aberto (e fica assim até ao fim: tudo muda em direto).
+  // The customer has the menu open (and keeps it so until the end: everything changes live).
   const customer = await (
     await browser.newContext({ viewport: { width: 390, height: 844 } })
   ).newPage();
@@ -72,7 +72,7 @@ test('agendar, comparar, pré-visualizar, entrar em vigor à hora certa e repor'
   const card = customer.getByRole('button', { name: /Limonada/ });
   await expect(card).toContainText('5,00');
 
-  // --- o rascunho muda de preço: comparar e pré-visualizar, sem as lojas verem nada
+  // --- the draft changes price: compare and preview, without the stores seeing anything
   await setPrice(600);
   await owner.goto(`/admin/catalog?org=${orgId}`);
   await owner.getByRole('button', { name: 'O que muda' }).click();
@@ -87,7 +87,7 @@ test('agendar, comparar, pré-visualizar, entrar em vigor à hora certa e repor'
   await owner.getByRole('link', { name: 'Voltar ao catálogo' }).click();
   await expect(card).toContainText('5,00');
 
-  // --- agendar pelo formulário (para amanhã) e cancelar
+  // --- schedule through the form (for tomorrow) and cancel
   await owner.getByLabel('Agendar').check();
   await owner.getByLabel('Data e hora de entrada em vigor').fill(tomorrowAtSix());
   await owner.getByRole('button', { name: 'Agendar a publicação' }).click();
@@ -99,17 +99,17 @@ test('agendar, comparar, pré-visualizar, entrar em vigor à hora certa e repor'
   await confirm.getByRole('button', { name: 'Cancelar o agendamento' }).click();
   await expect(versions.getByText('Cancelada')).toBeVisible();
 
-  // --- uma versão agendada para daqui a 12 s: o worker põe-na em vigor, e o menu aberto
-  // do cliente muda sozinho (menu.published → recarrega), sem ninguém tocar em nada.
+  // --- a version scheduled 12 s from now: the worker activates it, and the customer's open
+  // menu changes by itself (menu.published → reload), without anyone touching anything.
   const soon = new Date(Date.now() + 12_000).toISOString();
   const scheduled = await owner.request.post(`${base}/menu-versions`, {
     data: { effectiveFrom: soon },
   });
   expect(scheduled.status()).toBe(201);
-  await expect(card).toContainText('5,00'); // ainda não
+  await expect(card).toContainText('5,00'); // not yet
   await expect(card).toContainText('6,00', { timeout: 40_000 });
 
-  // --- repor a versão antiga: o cliente volta a ver 5,00 €
+  // --- restore the old version: the customer sees 5.00 € again
   await owner.reload();
   await versions.getByRole('button', { name: /^Repor/ }).click();
   await expect(owner.getByRole('status').filter({ hasText: 'Reposta' })).toBeVisible();

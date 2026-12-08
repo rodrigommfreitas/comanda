@@ -11,16 +11,16 @@ import { ProductImage } from './product-image';
 type MenuProduct = StoreMenu['categories'][number]['products'][number];
 
 /**
- * Um produto do menu: o cartão é um <button> que abre um <dialog> NATIVO com o detalhe.
- * O <dialog> com showModal() já prende o foco, fecha com Esc e devolve o foco ao botão:
- * nada disso é feito à mão (regra 13).
+ * A menu product: the card is a <button> that opens a NATIVE <dialog> with the detail.
+ * A <dialog> with showModal() already traps focus, closes with Esc and returns focus to the
+ * button: none of it is done by hand (rule 13).
  *
- * O total aqui é só uma estimativa para o cliente: o servidor recalcula tudo no pedido.
+ * The total here is only an estimate for the customer: the server recalculates everything on the order.
  *
- * Serve o menu online, a caixa e o quiosque: `cartKey` separa os carrinhos (a caixa e o
- * quiosque têm o seu), `lang` escolhe os textos e `touch` aumenta os alvos (≥ 64 px).
- * `image`: a foto em miniatura à direita (online), por cima (quiosque) ou nenhuma (caixa,
- * onde o que conta é encontrar depressa).
+ * It serves the online menu, the counter and the kiosk: `cartKey` separates the carts (the
+ * counter and the kiosk have their own), `lang` picks the texts and `touch` enlarges the targets (≥ 64 px).
+ * `image`: the thumbnail on the right (online), on top (kiosk) or none (counter, where
+ * what matters is finding things fast).
  */
 export function ProductCard({
   product,
@@ -57,7 +57,7 @@ export function ProductCard({
   );
   const unitCents = product.priceCents + optionsTotal;
   const total = unitCents * quantity;
-  // Os grupos "escolha 1" têm de estar escolhidos antes de adicionar (o servidor volta a ver).
+  // "Choose 1" groups must be chosen before adding (the server checks again).
   const missing = product.optionGroups.filter((g) => (selected[g.id]?.length ?? 0) < g.minSelect);
 
   function reset() {
@@ -67,7 +67,7 @@ export function ProductCard({
   }
 
   function onAdd(event: FormEvent<HTMLFormElement>) {
-    // O <form method="dialog"> fecha o diálogo sozinho; aqui só se guarda no carrinho.
+    // The <form method="dialog"> closes the dialog on its own; here we only save to the cart.
     const native = event.nativeEvent;
     const submitter = 'submitter' in native ? native.submitter : null;
     if (!(submitter instanceof HTMLButtonElement) || submitter.value !== 'add') return;
@@ -103,7 +103,7 @@ export function ProductCard({
       <button
         type="button"
         data-product-card={product.id}
-        // Esgotado: o botão fica inativo (o servidor recusaria o pedido na mesma, com 422).
+        // Sold out: the button is disabled (the server would refuse the order anyway, with 422).
         disabled={product.soldOut}
         onClick={() => dialogRef.current?.showModal()}
         className={cn(
@@ -115,7 +115,7 @@ export function ProductCard({
         {image === 'top' && product.imageId && (
           <ProductImage
             imageId={product.imageId}
-            // Duas colunas a partir de 640 px (a grelha do quiosque).
+            // Two columns from 640 px (the kiosk grid).
             sizes="(min-width: 640px) 50vw, 100vw"
             className="w-full"
           />
@@ -192,7 +192,7 @@ export function ProductCard({
                         name={group.id}
                         value={option.id}
                         checked={checked}
-                        // Num grupo "até N", as restantes ficam inativas ao chegar a N.
+                        // In an "up to N" group, the rest become disabled once N is reached.
                         disabled={!checked && full}
                         onChange={(e) => toggle(group.id, option.id, single, e.target.checked)}
                       />
@@ -247,7 +247,7 @@ export function ProductCard({
             </p>
           )}
 
-          {/* Num <form method="dialog">, qualquer botão de submeter fecha o <dialog>. */}
+          {/* In a <form method="dialog">, any submit button closes the <dialog>. */}
           <div className="flex justify-end gap-2">
             <button
               type="submit"

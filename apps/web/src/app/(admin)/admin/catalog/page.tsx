@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Catálogo' };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** `/admin/catalog?org=…`: o editor do catálogo (dono e gestor de menu). */
+/** `/admin/catalog?org=…`: the catalog editor (owner and menu manager). */
 export default async function CatalogPage({ searchParams }: PageProps<'/admin/catalog'>) {
   const org = one((await searchParams).org);
   return (

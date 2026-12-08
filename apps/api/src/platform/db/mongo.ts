@@ -1,12 +1,12 @@
 import mongoose from 'mongoose';
 
-// Dentro de `inTransaction`, todas as operações do Mongoose usam a sessão da transação
-// sozinhas (AsyncLocalStorage). Os repositórios não precisam de receber a sessão.
+// Inside `inTransaction`, every Mongoose operation uses the transaction session on its
+// own (AsyncLocalStorage). Repositories do not need to receive the session.
 mongoose.set('transactionAsyncLocalStorage', true);
 
 /**
- * Ligação única do Mongoose. O MongoDB corre sempre em replica set (mesmo com um nó),
- * porque as transações precisam dele (confirmar um pagamento, publicar um menu).
+ * The single Mongoose connection. MongoDB always runs as a replica set (even with one node),
+ * because transactions need it (confirming a payment, publishing a menu).
  */
 export async function connectMongo(url: string): Promise<void> {
   mongoose.set('strictQuery', true);
@@ -14,9 +14,9 @@ export async function connectMongo(url: string): Promise<void> {
 }
 
 /**
- * Espera que os índices de todos os modelos existam. O Mongoose cria-os em segundo
- * plano: sem esperar, numa base de dados nova, dois registos com o mesmo email podiam
- * entrar ambos antes de o índice único existir.
+ * Waits until every model's indexes exist. Mongoose creates them in the background:
+ * without waiting, on a new database, two records with the same email could both get in
+ * before the unique index exists.
  */
 export async function ensureIndexes(): Promise<void> {
   await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
@@ -26,7 +26,7 @@ export async function disconnectMongo(): Promise<void> {
   await mongoose.disconnect();
 }
 
-/** Usado pelo `/ready`: um `ping` real, e não só o estado da ligação em memória. */
+/** Used by `/ready`: a real `ping`, not just the in-memory connection state. */
 export async function pingMongo(): Promise<boolean> {
   try {
     const db = mongoose.connection.db;
@@ -39,9 +39,9 @@ export async function pingMongo(): Promise<boolean> {
 }
 
 /**
- * Corre `fn` numa transação: ou todas as escritas ficam, ou nenhuma. Só se usa onde
- * vários documentos têm de mudar juntos (publicar um menu, confirmar um pagamento).
- * Exige replica set. Repete sozinho em erros transitórios.
+ * Runs `fn` in a transaction: either every write is kept, or none is. Used only where
+ * several documents must change together (publishing a menu, confirming a payment).
+ * Requires a replica set. Retries on its own on transient errors.
  */
 export async function inTransaction<T>(fn: () => Promise<T>): Promise<T> {
   return mongoose.connection.transaction(() => fn());

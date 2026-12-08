@@ -7,7 +7,7 @@ import { MongoDeviceRepository } from './repository.mongo.ts';
 import { DEVICE_COOKIE, deviceRoutes, PAIRING_COOKIE } from './routes.ts';
 import { createDevicesService } from './service.ts';
 
-/** API pública do módulo `devices`: emparelhar, a porta do dispositivo e revogar. */
+/** Public API of the `devices` module: pairing, the device port and revoking. */
 export function createDevicesModule(deps: {
   bus: EventBus;
   stationIds(ctx: StoreContext): Promise<string[]>;

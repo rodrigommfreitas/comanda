@@ -19,7 +19,7 @@ const ALLERGENS = Object.keys(ALLERGEN_LABEL).filter((a): a is Allergen => a in 
 const input = 'rounded-md border border-input bg-background px-3 py-2';
 const smallButton = 'rounded-md border px-3 py-1 text-sm hover:bg-accent';
 
-/** O produto tal como o PUT o recebe (sem preços nem foto, que têm rotas próprias). */
+/** The product as the PUT receives it (without prices or image, which have their own routes). */
 export function toInput(product: Product, overrides: Partial<ProductInput> = {}): ProductInput {
   return {
     categoryId: product.categoryId,
@@ -40,7 +40,7 @@ export function toInput(product: Product, overrides: Partial<ProductInput> = {})
   };
 }
 
-/** Um grupo de opções a ser editado. A `key` é só do React; o `id` é o do servidor. */
+/** An option group being edited. The `key` is React's only; the `id` is the server's. */
 interface GroupDraft {
   key: string;
   id?: string;
@@ -62,9 +62,9 @@ const draftsOf = (product: Product | null): GroupDraft[] =>
   }));
 
 /**
- * O produto num <dialog> nativo (prende o foco, fecha com Esc, devolve o foco ao botão):
- * os dados e as opções; depois de criado, também a foto e os preços. Os menus compostos
- * ("Menu Clássico" com acompanhamento e bebida) são grupos de opções "escolha 1".
+ * The product in a native <dialog> (traps focus, closes with Esc, returns focus to the
+ * button): the data and the options; once created, also the image and the prices. Combo
+ * meals ("Menu Clássico" with a side and a drink) are "choose 1" option groups.
  */
 export function ProductDialog({
   orgId,
@@ -82,7 +82,7 @@ export function ProductDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const errorId = useId();
-  // Depois de criar, o diálogo continua aberto com o produto criado (para a foto e os preços).
+  // After creating, the dialog stays open with the created product (for the image and the prices).
   const [product, setProduct] = useState<Product | null>(initial);
   const [mode, setMode] = useState<ProductionMode>(initial?.productionMode ?? 'made_to_order');
   const [groups, setGroups] = useState<GroupDraft[]>(() => draftsOf(initial));
@@ -110,7 +110,7 @@ export function ProductDialog({
       ...(product ? { sortOrder: product.sortOrder } : {}),
       allergens: ALLERGENS.filter((a) => form.getAll('allergens').includes(a)),
       productionMode: mode,
-      // Por pedido: obrigatória. Stock pronto: opcional (a vista de volume dessa posição).
+      // Made to order: required. Ready stock: optional (that station's volume view).
       ...(mode !== 'no_kitchen' && stationTypeId ? { stationTypeId } : {}),
       optionGroups: groups.map((g) => ({
         ...(g.id ? { id: g.id } : {}),
@@ -231,7 +231,7 @@ export function ProductDialog({
                   {mode === 'made_to_order' ? 'Posição da cozinha' : 'Posição que repõe o stock'}
                 </label>
                 <select
-                  // Outra chave por modo: o valor por omissão muda com ele.
+                  // A different key per mode: the default value changes with it.
                   key={mode}
                   id={`${titleId}-station`}
                   name="stationTypeId"
@@ -418,7 +418,7 @@ export function ProductDialog({
               }}
             />
             <PricesForm
-              // As linhas são as opções: se mudarem (produto guardado), a grelha recomeça.
+              // The rows are the options: if they change (product saved), the grid restarts.
               key={product.optionGroups.flatMap((g) => g.options.map((o) => o.id)).join()}
               orgId={orgId}
               product={product}
@@ -436,9 +436,9 @@ export function ProductDialog({
 }
 
 /**
- * A grelha de preços: o produto e cada opção (linhas) em cada tabela (colunas), em euros.
- * O servidor guarda cêntimos; a conversão é exata (`parseEuros`, sem vírgula flutuante).
- * Vazio = sem preço nessa tabela (e publicar recusa, a dizer qual falta).
+ * The price grid: the product and each option (rows) in each price list (columns), in euros.
+ * The server stores cents; the conversion is exact (`parseEuros`, no floating point).
+ * Empty = no price in that list (and publishing refuses, saying which one is missing).
  */
 function PricesForm({
   orgId,

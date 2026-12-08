@@ -23,8 +23,8 @@ export class MongoCatalogRepository implements CatalogRepository {
   async get(ctx: TenantContext): Promise<CatalogData> {
     const doc = await CatalogModel.findById(ctx.organizationId).lean<StoredCatalog>();
     return {
-      // Ordenar aqui é ordenar uma lista embebida de UM documento (dezenas de itens),
-      // não resultados de uma consulta: o MongoDB só o faria com uma agregação.
+      // Sorting here sorts an embedded list of ONE document (dozens of items), not
+      // query results: MongoDB would only do it with an aggregation.
       categories: [...(doc?.categories ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
       stationTypes: doc?.stationTypes ?? [],
       priceLists: doc?.priceLists ?? [],
@@ -32,7 +32,7 @@ export class MongoCatalogRepository implements CatalogRepository {
     };
   }
 
-  // O documento do catálogo nasce com a primeira escrita (upsert).
+  // The catalog document is born with the first write (upsert).
   private async push(ctx: TenantContext, field: string, value: object) {
     await CatalogModel.updateOne(
       { _id: ctx.organizationId },
@@ -41,7 +41,7 @@ export class MongoCatalogRepository implements CatalogRepository {
     );
   }
 
-  /** Muda campos de um elemento de uma lista embebida, pelo seu id, e devolve-o. */
+  /** Changes fields of an embedded list element, by its id, and returns it. */
   private async setInList<T extends { id: string }>(
     ctx: TenantContext,
     field: 'categories' | 'stationTypes' | 'priceLists',
@@ -136,7 +136,7 @@ function toProduct(doc: StoredProduct): Product {
   };
 }
 
-/** `undefined` não se grava: um campo opcional que deixou de existir é removido ($unset). */
+/** `undefined` is not stored: an optional field that no longer exists is removed ($unset). */
 function toWrite(data: ProductData) {
   const { description, stationTypeId, imageId, ...rest } = data;
   return {
@@ -220,7 +220,7 @@ type StoredMenuVersion = {
   snapshot: MenuSnapshot;
 };
 
-/** Tudo menos a fotografia (que pode ter centenas de KB). */
+/** Everything but the snapshot (which may be hundreds of KB). */
 const RECORD_FIELDS = {
   organizationId: 1,
   publishedBy: 1,
@@ -238,7 +238,7 @@ function toRecord(doc: Omit<StoredMenuVersion, 'snapshot'>): MenuVersionRecord {
     publishedBy: doc.publishedBy,
     effectiveFrom: doc.effectiveFrom.toISOString(),
     productCount: doc.productCount,
-    // As versões de antes desta fatia não têm o campo: nenhuma está pendente.
+    // Versions from before this slice lack the field: none of them is pending.
     pending: doc.pending ?? false,
     activatedAt: doc.activatedAt?.toISOString(),
     cancelledAt: doc.cancelledAt?.toISOString(),
@@ -257,7 +257,7 @@ export class MongoMenuVersionRepository implements MenuVersionRepository {
       restoredFrom?: string;
     },
   ) {
-    // Model.create(array) aceita a sessão da transação via AsyncLocalStorage.
+    // Model.create(array) picks up the transaction session through AsyncLocalStorage.
     const [doc] = await MenuVersionModel.create([
       {
         ...input,
@@ -266,7 +266,7 @@ export class MongoMenuVersionRepository implements MenuVersionRepository {
         ...(input.pending ? {} : { activatedAt: input.effectiveFrom }),
       },
     ]);
-    if (!doc) throw new Error('Versão do menu não criada');
+    if (!doc) throw new Error('Menu version not created');
     return toRecord(doc.toObject<StoredMenuVersion>());
   }
 

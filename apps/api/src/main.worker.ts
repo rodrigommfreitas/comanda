@@ -7,12 +7,12 @@ import { connectMongo, disconnectMongo } from './platform/db/mongo.ts';
 import { createEventBus } from './platform/eventbus/index.ts';
 
 /**
- * Processo do worker: trabalho que não deve correr dentro de um pedido HTTP: expirar
- * pedidos por pagar, pôr em vigor as versões do menu agendadas e (uma vez por hora)
- * anonimizar os convidados com mais de 90 dias. Não recebe HTTP.
+ * The worker process: work that must not run inside an HTTP request: expiring unpaid
+ * orders, activating scheduled menu versions and (once an hour) anonymizing guests older
+ * than 90 days. It does not serve HTTP.
  *
- * Publica no MESMO EventBus da API (Redis): é assim que um pedido expirado aqui sai da
- * fila da caixa que está aberta numa instância da API.
+ * It publishes on the SAME EventBus as the API (Redis): that is how an order expired here
+ * leaves the counter queue open on an API instance.
  */
 const config = loadConfig();
 const log = pino({
@@ -21,16 +21,16 @@ const log = pino({
 });
 
 if (!config.REDIS_URL) {
-  log.warn('sem REDIS_URL: os avisos do worker não chegam aos ecrãs abertos na API');
+  log.warn('no REDIS_URL: worker notices will not reach the screens open on the API');
 }
 await connectMongo(config.MONGO_URL);
 const bus = createEventBus(config.REDIS_URL);
-// Como na API: os avisos do worker ficam guardados para a retoma com `Last-Event-ID`.
+// As in the API: worker notices are stored for resuming with `Last-Event-ID`.
 const orders = createOrdersJobs({
-  bus: createRecordingBus(bus, (error) => log.error({ err: error }, 'evento não guardado')),
+  bus: createRecordingBus(bus, (error) => log.error({ err: error }, 'event not stored')),
 });
-// Os módulos ligados como na API (o catálogo precisa das lojas, da auditoria e do bus).
-// Nenhum serve HTTP aqui: só se chamam as tarefas.
+// The modules wired as in the API (the catalog needs the stores, the audit log and the bus).
+// None of them serves HTTP here: only the jobs are called.
 const modules = createModules({
   bus,
   config,
@@ -39,26 +39,26 @@ const modules = createModules({
 log.info('worker a correr');
 
 const TICK_MS = 10_000;
-/** O RGPD não tem pressa: uma passagem por hora chega (e a primeira logo no arranque). */
+/** GDPR is in no hurry: one pass an hour is enough (and the first one right at startup). */
 const ANONYMIZE_EVERY_MS = 60 * 60 * 1000;
 let lastAnonymized = 0;
 let running: Promise<void> | null = null;
 
-/** Uma passagem de cada vez: se a anterior ainda corre, esta salta-se. */
+/** One pass at a time: if the previous one is still running, this one is skipped. */
 function tick(): void {
   if (running) return;
   running = (async () => {
     try {
       const expired = await orders.expireUnpaid();
-      if (expired > 0) log.info({ expired }, 'pedidos por pagar expirados');
+      if (expired > 0) log.info({ expired }, 'unpaid orders expired');
     } catch (error) {
-      log.error({ err: error }, 'falha ao expirar pedidos');
+      log.error({ err: error }, 'failed to expire orders');
     }
     try {
       const activated = await modules.catalog.service.activateDue();
-      if (activated > 0) log.info({ activated }, 'versões do menu em vigor');
+      if (activated > 0) log.info({ activated }, 'menu versions activated');
     } catch (error) {
-      log.error({ err: error }, 'falha ao ativar versões do menu');
+      log.error({ err: error }, 'failed to activate menu versions');
     }
     try {
       if (Date.now() - lastAnonymized >= ANONYMIZE_EVERY_MS) {
@@ -67,7 +67,7 @@ function tick(): void {
         if (anonymized > 0) log.info({ anonymized }, 'convidados anonimizados (90 dias)');
       }
     } catch (error) {
-      log.error({ err: error }, 'falha ao anonimizar convidados');
+      log.error({ err: error }, 'failed to anonymize guests');
     } finally {
       running = null;
     }
@@ -83,7 +83,7 @@ async function shutdown(signal: string): Promise<void> {
   closing = true;
   log.info({ signal }, 'a encerrar o worker');
   clearInterval(timer);
-  // Deixa acabar a passagem em curso antes de fechar as ligações.
+  // Lets the pass in progress finish before closing the connections.
   await running;
   await bus.close();
   await disconnectMongo();

@@ -13,8 +13,8 @@ import { cn } from '@comanda/ui/lib/utils';
 const TICKET_LABEL = { queued: 'na fila', in_progress: 'em preparação', done: 'feito' } as const;
 
 /**
- * KDS em modo montagem: cada pedido completo, com o estado de cada posição. "Marcar
- * pronto" só fica ativo quando todas acabaram (e o servidor volta a verificar).
+ * KDS in assembly mode: each whole order, with each station's state. "Marcar pronto"
+ * is only enabled once they are all done (and the server checks again).
  */
 export function AssemblyScreen({ storeId }: { storeId: string }) {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -46,7 +46,7 @@ export function AssemblyScreen({ storeId }: { storeId: string }) {
   const state = useEventStream(
     `/api/stores/${storeId}/stream?channels=assembly,menu`,
     (event) => {
-      // Os avisos do menu (esgotar, nova versão) só refrescam o painel de esgotar.
+      // Menu notices (sold out, new version) only refresh the sold-out panel.
       if (event.type === 'product.availability' || event.type === 'menu.published') {
         setMenuVersion((v) => v + 1);
       } else {

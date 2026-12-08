@@ -6,8 +6,8 @@ import { api, errorMessage } from '@/lib/api';
 import { Field, FormError } from '@/components/form';
 
 /**
- * Apagar a conta (RGPD). Fica dentro de um `<details>` fechado, para não se carregar sem
- * querer, e pede a palavra-passe outra vez. O texto diz exatamente o que acontece.
+ * Deleting the account (GDPR). It sits inside a closed `<details>`, so it is not pressed by
+ * accident, and it asks for the password again. The text says exactly what happens.
  */
 export function DeleteAccount() {
   const [error, setError] = useState<string | null>(null);

@@ -1,30 +1,30 @@
 import sharp from 'sharp';
 import { IMAGE_WIDTHS, type ImageWidth } from '@comanda/contract';
 
-/** Proporção das fotos dos produtos: 4:3, a mesma em todos os ecrãs (cartões iguais). */
+/** Product image aspect ratio: 4:3, the same on every screen (equal cards). */
 const ASPECT = 3 / 4;
-/** Contra "bombas de descompressão": um PNG pequeno que se abre em 100 000 × 100 000 px. */
+/** Against "decompression bombs": a small PNG that opens at 100 000 × 100 000 px. */
 const MAX_INPUT_PIXELS = 40_000_000;
 const ACCEPTED_FORMATS: readonly string[] = ['jpeg', 'png', 'webp'];
 
 export class UnsupportedImageError extends Error {}
 
-/** A chave de uma largura de uma foto no armazenamento. */
+/** The storage key of one width of an image. */
 export function imageKey(imageId: string, width: ImageWidth): string {
   return `products/${imageId}/${width}.webp`;
 }
 
 /**
- * Converte a foto enviada nas três larguras em WebP, cortadas a 4:3 pelo centro.
+ * Converts the uploaded image into the three WebP widths, cropped to 4:3 from the centre.
  *
- * - O formato decide-se pelo CONTEÚDO (os primeiros bytes), e não pelo `Content-Type`
- *   nem pelo nome: um "PNG" que não é PNG é recusado.
- * - `rotate()` sem argumentos aplica a orientação do EXIF (fotos de telemóvel ao alto).
- * - O sharp não copia metadados para a saída, a não ser que se peça: o EXIF (que pode ter
- *   a localização GPS de onde a foto foi tirada) fica para trás.
+ * - The format is decided by the CONTENT (the first bytes), not by the `Content-Type`
+ *   or the name: a "PNG" that is not a PNG is refused.
+ * - `rotate()` without arguments applies the EXIF orientation (portrait phone photos).
+ * - sharp does not copy metadata to the output unless asked: the EXIF (which may hold
+ *   the GPS location where the photo was taken) is left behind.
  *
- * É síncrono no pedido (uma fração de segundo para 5 MB). A alternativa do plano, uma
- * fila no worker, fica para quando as fotos forem maiores ou muitas de uma vez.
+ * It runs synchronously in the request (a fraction of a second for 5 MB). The plan's
+ * alternative, a worker queue, is for when images are larger or many at once.
  */
 export async function toWebpVariants(input: Buffer): Promise<Map<ImageWidth, Buffer>> {
   let format: string | undefined;

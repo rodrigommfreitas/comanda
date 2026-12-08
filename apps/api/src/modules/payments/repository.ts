@@ -3,17 +3,17 @@ import type { ProviderEvent } from './provider.ts';
 
 export type IntentStatus = 'pending' | 'succeeded' | 'failed' | 'refunded';
 
-/** Um pagamento recebido ao balcão e registado por uma pessoa com `payment:record`. */
+/** A payment received at the counter and recorded by a person with `payment:record`. */
 export interface CounterPaymentRecord {
   id: string;
   orderId: string;
   method: 'cash' | 'card' | 'mbway';
   amountCents: number;
-  /** Só em dinheiro: o que o cliente entregou, e o troco. */
+  /** Cash only: what the customer handed over, and the change. */
   tenderedCents: number | null;
   changeCents: number;
   currency: string;
-  /** Quem registou (fica como rasto, até haver o módulo de auditoria). */
+  /** Who recorded it (kept as a trail, alongside the audit log). */
   recordedBy: string;
   recordedAt: Date;
 }
@@ -28,12 +28,12 @@ export interface PaymentIntentRecord {
   amountCents: number;
   currency: string;
   status: IntentStatus;
-  /** A referência do pagamento no fornecedor (só depois de pago, e só na Stripe). */
+  /** The payment reference at the provider (only once paid, and only with Stripe). */
   providerRef: string | null;
   createdAt: Date;
 }
 
-/** Como o dinheiro volta: pelo fornecedor (online, terminal do quiosque) ou ao balcão. */
+/** How the money goes back: through the provider (online, kiosk terminal) or at the counter. */
 export type RefundVia = 'provider' | 'cash' | 'card' | 'mbway';
 
 export interface RefundRecord {
@@ -42,10 +42,10 @@ export interface RefundRecord {
   amountCents: number;
   currency: string;
   via: RefundVia;
-  /** Só pelo fornecedor: a intenção paga que se reembolsa. */
+  /** Provider only: the paid intent being refunded. */
   intentId: string | null;
   reason: string;
-  /** O id de quem decidiu (pessoa) ou do sistema. */
+  /** The id of who decided (a person) or of the system. */
   decidedBy: string;
   at: Date;
 }
@@ -57,11 +57,11 @@ export interface PaymentRepository {
   ): Promise<PaymentIntentRecord>;
   findPendingForOrder(ctx: StoreContext, orderId: string): Promise<PaymentIntentRecord | null>;
   /**
-   * Exceção ao contexto: o fornecedor só conhece o id da intenção. O inquilino vem
-   * da própria intenção, que foi criada com ele.
+   * Context exception: the provider only knows the intent id. The tenant comes from the
+   * intent itself, which was created with it.
    */
   findIntentById(intentId: string): Promise<PaymentIntentRecord | null>;
-  /** Muda o estado; com `providerRef`, guarda também a referência do fornecedor. */
+  /** Changes the status; with `providerRef`, also stores the provider reference. */
   setIntentStatus(
     ctx: StoreContext,
     intentId: string,
@@ -69,21 +69,21 @@ export interface PaymentRepository {
     providerRef?: string,
   ): Promise<void>;
   /**
-   * Regista o evento do fornecedor. LANÇA o erro de chave duplicada se já existir
-   * (webhook repetido): dentro de uma transação, um erro de escrita aborta-a, por isso
-   * não se apanha aqui, mas fora da transação.
+   * Records the provider event. THROWS the duplicate key error if it already exists
+   * (repeated webhook): inside a transaction a write error aborts it, so it is not
+   * caught here, but outside the transaction.
    */
   recordEvent(provider: string, event: ProviderEvent): Promise<void>;
   hasEvent(eventId: string): Promise<boolean>;
   /**
-   * Regista um pagamento na caixa (dentro da transação que marca o pedido pago).
-   * O índice único em `orderId` impede dois registos para o mesmo pedido.
+   * Records a counter payment (inside the transaction that marks the order paid).
+   * The unique index on `orderId` prevents two records for the same order.
    */
   recordCounterPayment(ctx: StoreContext, payment: CounterPaymentRecord): Promise<void>;
-  /** A intenção que pagou o pedido (se foi pago pelo fornecedor). */
+  /** The intent that paid the order (if it was paid through the provider). */
   findSucceededIntent(ctx: StoreContext, orderId: string): Promise<PaymentIntentRecord | null>;
-  /** O pagamento registado na caixa (se foi pago ao balcão). */
+  /** The payment recorded at the counter (if it was paid there). */
   findCounterPayment(ctx: StoreContext, orderId: string): Promise<CounterPaymentRecord | null>;
-  /** Regista um reembolso (dentro da transação que o soma ao pedido). */
+  /** Records a refund (inside the transaction that adds it to the order). */
   recordRefund(ctx: StoreContext, refund: RefundRecord): Promise<void>;
 }

@@ -6,7 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { api, errorMessage } from '@/lib/api';
 import { Field, FormError, SubmitButton } from '@/components/form';
 
-/** `next`: para onde ir depois de criar a conta (já validado por `safeNext`). */
+/** `next`: where to go after creating the account (already validated by `safeNext`). */
 export function RegisterForm({ next }: { next: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +18,7 @@ export function RegisterForm({ next }: { next: string }) {
     setPending(true);
     setError(null);
     try {
-      // O registo já abre a sessão: segue diretamente para o backoffice.
+      // Registering already opens the session: go straight to the backoffice.
       await api.register({
         name: String(data.get('name')),
         email: String(data.get('email')),

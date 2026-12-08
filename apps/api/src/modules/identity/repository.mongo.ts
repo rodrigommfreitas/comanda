@@ -16,8 +16,8 @@ type StoredUser = {
   createdAt: Date;
 };
 
-// Nunca inclui o passwordHash: mesmo que um handler devolvesse isto por engano,
-// o esquema de resposta também o filtraria.
+// Never includes the passwordHash: even if a handler returned this by mistake,
+// the response schema would filter it too.
 function toUser(doc: Omit<StoredUser, 'passwordHash'>): PublicUser {
   return { id: doc._id, email: doc.email, name: doc.name, createdAt: doc.createdAt.toISOString() };
 }
@@ -115,7 +115,7 @@ export class MongoSessionRepository implements SessionRepository {
   }
 
   async listActive(userId: string, now: Date) {
-    // Servido pelo índice { userId }.
+    // Served by the { userId } index.
     const docs = await SessionModel.find(
       { userId, expiresAt: { $gt: now } },
       { createdAt: 1, userAgent: 1 },
@@ -152,7 +152,7 @@ export class MongoSessionRepository implements SessionRepository {
 
 export class MongoPasswordResetRepository implements PasswordResetRepository {
   async replace(input: { tokenHash: string; userId: string; expiresAt: Date }) {
-    // Uma operação de cada vez: pode correr dentro de uma transação (ver CLAUDE.md).
+    // One operation at a time: it may run inside a transaction (see CLAUDE.md).
     await PasswordResetModel.deleteMany({ userId: input.userId, usedAt: { $exists: false } });
     await PasswordResetModel.create([input]);
   }

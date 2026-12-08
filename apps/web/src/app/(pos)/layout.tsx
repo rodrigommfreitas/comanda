@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-/** Caixa (POS): tablet ou PC no balcão, com atalhos de teclado. */
+/** Counter (POS): a tablet or PC at the counter, with keyboard shortcuts. */
 export default function PosLayout({ children }: { children: ReactNode }) {
   return <div className="min-h-dvh">{children}</div>;
 }

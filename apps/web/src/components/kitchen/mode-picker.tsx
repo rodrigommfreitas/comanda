@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import type { StationType } from '@comanda/contract';
 import { api, errorMessage } from '@/lib/api';
 
-/** Este KDS é uma posição (grelhador, sobremesas…) ou a montagem? */
+/** Is this KDS a station (grill, desserts…) or assembly? */
 export function ModePicker({ storeId }: { storeId: string }) {
   const [stations, setStations] = useState<StationType[] | null>(null);
   const [error, setError] = useState<string | null>(null);

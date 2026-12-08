@@ -8,7 +8,7 @@ import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { DeleteAccount } from './delete-account';
 import { MyOrders } from './my-orders';
 
-/** A conta: os meus pedidos, as sessões e apagar a conta. Sem sessão, vai ao login. */
+/** The account: my orders, the sessions and deleting the account. Without a session, it goes to login. */
 export function AccountScreen() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);

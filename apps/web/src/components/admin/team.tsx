@@ -14,15 +14,15 @@ const ROLE_LABEL: Record<OrgRole | StoreRole, string> = {
 };
 const ORG_ROLES: OrgRole[] = ['org_owner', 'menu_manager', 'analyst'];
 const STORE_ROLES: StoreRole[] = ['store_manager', 'cashier', 'kitchen'];
-/** O que um gerente de loja pode dar e tirar (o servidor volta a verificar: 403). */
+/** What a store manager can grant and remove (the server checks again: 403). */
 const BELOW_MANAGER: StoreRole[] = ['cashier', 'kitchen'];
 
 type Scope = { kind: 'org'; id: string } | { kind: 'store'; id: string };
 
 /**
- * A equipa de uma organização ou de uma loja: os membros, convidar (a ligação aparece
- * uma vez, para copiar e enviar) e remover (com confirmação num <dialog> nativo).
- * `limited`: quem vê é um gerente de loja, que só gere caixa e cozinha.
+ * An organization's or a store's team: the members, inviting (the link shows once, to
+ * copy and send) and removing (confirmed in a native <dialog>).
+ * `limited`: the viewer is a store manager, who only manages cashier and kitchen.
  */
 export function Team({ scope, limited }: { scope: Scope; limited: boolean }) {
   const [members, setMembers] = useState<Member[] | null>(null);

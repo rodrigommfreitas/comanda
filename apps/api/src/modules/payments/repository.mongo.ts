@@ -83,7 +83,7 @@ export class MongoPaymentRepository implements PaymentRepository {
   }
 
   async recordEvent(provider: string, event: ProviderEvent) {
-    // Com array, para usar a sessão da transação (AsyncLocalStorage).
+    // With an array, to use the transaction session (AsyncLocalStorage).
     await PaymentEventModel.create([
       {
         _id: event.id,
@@ -146,7 +146,7 @@ export class MongoPaymentRepository implements PaymentRepository {
 
   async recordCounterPayment(ctx: StoreContext, payment: CounterPaymentRecord) {
     const { id, tenderedCents, ...rest } = payment;
-    // Com array, para usar a sessão da transação (AsyncLocalStorage).
+    // With an array, to use the transaction session (AsyncLocalStorage).
     await CounterPaymentModel.create([
       {
         ...rest,

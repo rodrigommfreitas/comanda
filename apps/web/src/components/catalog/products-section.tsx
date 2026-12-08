@@ -13,7 +13,7 @@ import { reorder } from './reorder';
 
 const button = 'rounded-md border px-3 py-1 text-sm hover:bg-accent disabled:opacity-50';
 
-/** Os produtos do rascunho, por categoria e pela ordem, com editar, ordenar e arquivar. */
+/** The draft products, by category and in order, with edit, reorder and archive. */
 export function ProductsSection({
   orgId,
   data,
@@ -38,7 +38,7 @@ export function ProductsSection({
     }
   }
 
-  /** Os preços, em texto: "Lisboa 6,50 € · Aeroporto sem preço". */
+  /** The prices, as text: "Lisboa 6,50 € · Aeroporto sem preço". */
   const priceSummary = (product: Product) =>
     data.priceLists
       .map((list) => {
@@ -104,7 +104,7 @@ export function ProductsSection({
                       last={i === products.length - 1}
                       onMove={(delta) =>
                         void run(async () => {
-                          // O PUT substitui o produto: envia-se tudo, com a ordem nova.
+                          // The PUT replaces the product: send everything, with the new order.
                           for (const { item, sortOrder } of reorder(products, i, delta)) {
                             await api.updateProduct(orgId, item.id, toInput(item, { sortOrder }));
                           }
@@ -128,7 +128,7 @@ export function ProductsSection({
 
       {editing && (
         <ProductDialog
-          // Um diálogo novo para cada produto: o estado do formulário começa do zero.
+          // A new dialog for each product: the form state starts from scratch.
           key={editing.product?.id ?? 'new'}
           orgId={orgId}
           data={data}

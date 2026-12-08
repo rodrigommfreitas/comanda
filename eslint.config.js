@@ -27,13 +27,13 @@ export default tseslint.config(
   {
     files: ['apps/api/src/**/*.ts'],
     rules: {
-      // Regra 3: nenhum `as` em dados vindos do pedido. Proibimos todos (o `as const` continua
-      // permitido); uma exceção justifica-se com um comentário eslint-disable.
+      // Rule 3: no `as` on request data. We forbid them all (`as const` is still
+      // allowed); an exception is justified with an eslint-disable comment.
       '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
     },
   },
   {
-    // ADR 0003: um módulo só importa o `index.ts` de outro módulo, nunca o seu interior.
+    // ADR 0003: a module only imports another module's `index.ts`, never its internals.
     files: ['apps/api/src/modules/**/*.ts'],
     rules: {
       'no-restricted-imports': [
@@ -42,7 +42,7 @@ export default tseslint.config(
           patterns: [
             {
               regex: String.raw`^\.\./(?!\.\.)[^/]+/(?!index\.ts$).+`,
-              message: 'Importa só modules/<outro>/index.ts (a API pública do módulo).',
+              message: 'Import only modules/<other>/index.ts (the module public API).',
             },
           ],
         },
@@ -50,14 +50,14 @@ export default tseslint.config(
     },
   },
   {
-    // A plataforma não depende dos módulos; são os módulos que dependem dela.
+    // The platform does not depend on the modules; the modules depend on it.
     files: ['apps/api/src/platform/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
-            { regex: String.raw`/modules/`, message: 'A plataforma não importa módulos.' },
+            { regex: String.raw`/modules/`, message: 'The platform does not import modules.' },
           ],
         },
       ],
@@ -66,7 +66,7 @@ export default tseslint.config(
 
   // ---------------------------------------------------------------- Web
   {
-    // Os Web Workers e o Service Worker servidos tal como estão (sem build).
+    // Web Workers and the Service Worker are served as they are (no build).
     files: ['apps/web/public/**/*.js'],
     languageOptions: { globals: { ...globals.worker, ...globals.serviceworker } },
   },
@@ -76,7 +76,7 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
     settings: { next: { rootDir: 'apps/web' } },
     rules: {
-      // Regra 13: nunca uma <div> clicável nem interações em elementos não interativos.
+      // Rule 13: never a clickable <div> or interactions on non-interactive elements.
       'jsx-a11y/no-static-element-interactions': 'error',
       'jsx-a11y/click-events-have-key-events': 'error',
       'jsx-a11y/no-noninteractive-element-interactions': 'error',

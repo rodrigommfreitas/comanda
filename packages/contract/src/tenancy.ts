@@ -1,7 +1,7 @@
 import { Type } from 'typebox';
 import { Uuid } from './common.ts';
 
-/** Endereços públicos: `/[org]/[loja]`. */
+/** Public addresses: `/[org]/[store]`. */
 export const Slug = Type.String({
   minLength: 2,
   maxLength: 50,
@@ -20,16 +20,16 @@ export const Organization = Type.Object({
   slug: Slug,
   currency: Type.String({ pattern: '^[A-Z]{3}$' }),
   /**
-   * A política da cadeia (plano, §3): os gerentes de loja podem desativar produtos do
-   * catálogo na SUA loja (ex.: um produto que essa loja não serve). Os preços continuam a
-   * vir da tabela da loja.
+   * The chain policy (plan, §3): store managers may disable catalog products in THEIR
+   * store (e.g. a product that store does not serve). Prices still come from the store
+   * price list.
    */
   managersCanDisableProducts: Type.Boolean(),
   createdAt: Type.String({ format: 'date-time' }),
 });
 export type Organization = Type.Static<typeof Organization>;
 
-/** O dono muda o nome ou a política das lojas (o slug não muda). */
+/** The owner changes the name or the store policy (the slug does not change). */
 export const UpdateOrganization = Type.Partial(
   Type.Object({
     name: Type.String({ minLength: 1, maxLength: 100 }),
@@ -48,10 +48,10 @@ export const CreateOrganization = Type.Object(
 );
 export type CreateOrganization = Type.Static<typeof CreateOrganization>;
 
-/** Prefixo dos números do dia (A-042). */
+/** Daily number prefix (A-042). */
 const OrderPrefix = Type.String({ pattern: '^[A-Z]$' });
 
-/** Fuso IANA ("Europe/Lisbon"). Se existe mesmo, é verificado no servidor (422). */
+/** IANA time zone ("Europe/Lisbon"). Whether it really exists is checked on the server (422). */
 const TimeZone = Type.String({ minLength: 1, maxLength: 64 });
 
 const storeWritable = {
@@ -65,7 +65,7 @@ export const Store = Type.Object({
   organizationId: Uuid,
   slug: Slug,
   ...storeWritable,
-  /** A tabela de preços da loja; sem ela, a loja ainda não tem menu. */
+  /** The store price list; without it, the store has no menu yet. */
   priceListId: Type.Optional(Uuid),
   createdAt: Type.String({ format: 'date-time' }),
 });
@@ -82,7 +82,7 @@ export const CreateStore = Type.Object(
 );
 export type CreateStore = Type.Static<typeof CreateStore>;
 
-/** O slug não muda: faz parte de endereços já impressos e partilhados. */
+/** The slug does not change: it is part of addresses already printed and shared. */
 export const UpdateStore = Type.Partial(Type.Object(storeWritable), {
   additionalProperties: false,
   minProperties: 1,

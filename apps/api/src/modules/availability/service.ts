@@ -10,11 +10,11 @@ import type { AvailabilityRepository, AvailabilitySnapshot } from './repository.
 export interface AvailabilityDeps {
   availability: AvailabilityRepository;
   /**
-   * Os produtos do menu em vigor que esta loja pode servir (com preço na sua tabela), com
-   * os desativados (módulo `catalog`). `null`: a loja ainda não tem menu.
+   * The products of the active menu this store can serve (with a price in its list), with
+   * the disabled ones (`catalog` module). `null`: the store has no menu yet.
    */
   menuProducts(storeId: string): Promise<ReadonlyMap<string, string> | null>;
-  /** A política da cadeia: os gerentes podem desativar produtos? (módulo `tenancy`) */
+  /** The chain policy: may managers disable products? (`tenancy` module) */
   managersCanDisableProducts(ctx: TenantContext): Promise<boolean>;
   audit: AuditRecorder;
   bus: EventBus;
@@ -24,8 +24,8 @@ export function createAvailabilityService(deps: AvailabilityDeps) {
   const { availability, bus } = deps;
 
   /**
-   * Ativar e desativar: a permissão (`product:toggle`, do gerente) E a política da cadeia.
-   * Quem tem permissões de ORGANIZAÇÃO (o dono) não depende da política: é ele que a faz.
+   * Enabling and disabling: the permission (`product:toggle`, the manager's) AND the chain policy.
+   * Whoever has ORGANIZATION permissions (the owner) does not depend on the policy: they set it.
    */
   async function canToggle(ctx: StoreContext, permissions: ReadonlySet<Permission>) {
     if (!can(permissions, 'product:toggle')) return false;
@@ -55,7 +55,7 @@ export function createAvailabilityService(deps: AvailabilityDeps) {
     };
   }
 
-  /** O menu online e os quiosques da loja voltam a ler o menu. */
+  /** The store's online menu and kiosks read the menu again. */
   async function announce(ctx: StoreContext, productId: string, snapshot: AvailabilitySnapshot) {
     const event: ProductAvailabilityEvent = {
       type: 'product.availability',
@@ -69,7 +69,7 @@ export function createAvailabilityService(deps: AvailabilityDeps) {
   }
 
   return {
-    /** Para o `catalog` (menu e preços do pedido): esgotados, desativados e a versão. */
+    /** For `catalog` (the menu and order prices): sold out, disabled and the version. */
     snapshot(ctx: StoreContext): Promise<AvailabilitySnapshot> {
       return availability.get(ctx);
     },
@@ -78,7 +78,7 @@ export function createAvailabilityService(deps: AvailabilityDeps) {
       return view(ctx, await availability.get(ctx), permissions);
     },
 
-    /** Esgotar ou repor: o menu online e os quiosques da loja atualizam-se em direto. */
+    /** Marking sold out or restocking: the store's online menu and kiosks update live. */
     async set(
       ctx: StoreContext,
       permissions: ReadonlySet<Permission>,
@@ -92,8 +92,8 @@ export function createAvailabilityService(deps: AvailabilityDeps) {
     },
 
     /**
-     * A loja passa a servir, ou deixa de servir, um produto do catálogo (plano, §3). Fica na
-     * auditoria, na mesma transação. O preço não muda: vem sempre da tabela da loja.
+     * The store starts or stops serving a catalog product (plan, §3). It is audited in the
+     * same transaction. The price does not change: it always comes from the store price list.
      */
     async setEnabled(
       ctx: StoreContext,
@@ -117,7 +117,7 @@ export function createAvailabilityService(deps: AvailabilityDeps) {
         });
         return after;
       });
-      // Só depois do commit: nunca se anuncia o que não ficou.
+      // Only after the commit: never announce what was not kept.
       await announce(ctx, productId, snapshot);
       return view(ctx, snapshot, permissions);
     },

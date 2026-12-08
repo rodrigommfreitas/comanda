@@ -1,10 +1,10 @@
 import { Type } from 'typebox';
 import { Uuid } from './common.ts';
 
-/** Dinheiro sempre em cêntimos inteiros, com IVA incluído. */
+/** Money always in whole cents, VAT included. */
 export const Cents = Type.Integer({ minimum: 0, maximum: 1_000_000 });
 
-/** Os 14 alérgenos de declaração obrigatória na UE (Regulamento 1169/2011, anexo II). */
+/** The 14 allergens that must be declared in the EU (Regulation 1169/2011, annex II). */
 export const Allergen = Type.Union([
   Type.Literal('gluten'),
   Type.Literal('crustaceans'),
@@ -24,8 +24,8 @@ export const Allergen = Type.Union([
 export type Allergen = Type.Static<typeof Allergen>;
 
 /**
- * Como a cozinha produz o item (plano, §5): por pedido gera um ticket numa posição;
- * de stock pronto e sem cozinha só aparecem na montagem.
+ * How the kitchen produces the item (plan, §5): made to order creates a ticket at a station;
+ * ready stock and no kitchen only show up at assembly.
  */
 export const ProductionMode = Type.Union([
   Type.Literal('made_to_order'),
@@ -37,7 +37,7 @@ export type ProductionMode = Type.Static<typeof ProductionMode>;
 const Name = Type.String({ minLength: 1, maxLength: 100 });
 const SortOrder = Type.Integer({ minimum: 0, maximum: 100_000 });
 
-// ------------------------------------------------------------------ parâmetros
+// ------------------------------------------------------------------ parameters
 
 export const CategoryParams = Type.Object(
   { oid: Uuid, cid: Uuid },
@@ -56,13 +56,13 @@ export const ProductParams = Type.Object({ oid: Uuid, pid: Uuid }, { additionalP
 // ------------------------------------------------------------------ fotos
 
 /**
- * As larguras em que cada foto é guardada (WebP, 4:3). O browser escolhe pelo `srcset`:
- * um telemóvel não descarrega a de 960 px.
+ * The widths each image is stored in (WebP, 4:3). The browser picks through `srcset`:
+ * a phone does not download the 960 px one.
  */
 export const IMAGE_WIDTHS = [320, 640, 960] as const;
 export type ImageWidth = (typeof IMAGE_WIDTHS)[number];
 
-/** O endereço de uma largura de uma foto. Imutável: uma foto nova tem um id novo. */
+/** The address of one width of an image. Immutable: a new image has a new id. */
 export function imageUrl(imageId: string, width: ImageWidth): string {
   return `/api/images/${imageId}/${width}.webp`;
 }
@@ -70,7 +70,7 @@ export function imageUrl(imageId: string, width: ImageWidth): string {
 export const ImageParams = Type.Object(
   {
     imageId: Uuid,
-    // Escrito à mão (e não com `IMAGE_WIDTHS.map`) para o TypeScript ver os literais.
+    // Written by hand (not with `IMAGE_WIDTHS.map`) so TypeScript sees the literals.
     file: Type.Union([
       Type.Literal('320.webp'),
       Type.Literal('640.webp'),
@@ -81,12 +81,12 @@ export const ImageParams = Type.Object(
 );
 export type ImageParams = Type.Static<typeof ImageParams>;
 
-/** Os tipos que se aceitam no envio (o servidor confirma pelo conteúdo, não pelo cabeçalho). */
+/** The types accepted on upload (the server confirms by content, not by header). */
 export const IMAGE_UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
-/** 5 MB: uma foto de telemóvel já cortada e reduzida no browser fica muito abaixo. */
+/** 5 MB: a phone photo already cropped and resized in the browser is far below that. */
 export const IMAGE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
 
-// ------------------------------------------------------------------ categorias, posições, tabelas
+// ------------------------------------------------------------------ categories, stations, price lists
 
 export const Category = Type.Object({ id: Uuid, name: Type.String(), sortOrder: SortOrder });
 export type Category = Type.Static<typeof Category>;
@@ -102,14 +102,14 @@ export const UpdateCategory = Type.Partial(Type.Object({ name: Name, sortOrder: 
 export type UpdateCategory = Type.Static<typeof UpdateCategory>;
 export const CategoryList = Type.Object({ items: Type.Array(Category) });
 
-/** Um tipo de posição da cozinha (grelhador, sanduíches, sobremesas). */
+/** A kitchen station type (grill, sandwiches, desserts). */
 export const StationType = Type.Object({ id: Uuid, name: Type.String() });
 export type StationType = Type.Static<typeof StationType>;
 export const StationTypeInput = Type.Object({ name: Name }, { additionalProperties: false });
 export type StationTypeInput = Type.Static<typeof StationTypeInput>;
 export const StationTypeList = Type.Object({ items: Type.Array(StationType) });
 
-/** Um conjunto de preços ("Lisboa", "Aeroporto") atribuído a várias lojas. */
+/** A set of prices ("Lisboa", "Aeroporto") assigned to several stores. */
 export const PriceList = Type.Object({ id: Uuid, name: Type.String() });
 export type PriceList = Type.Static<typeof PriceList>;
 export const PriceListInput = Type.Object({ name: Name }, { additionalProperties: false });
@@ -134,7 +134,7 @@ export const Option = Type.Object({
 });
 export type Option = Type.Static<typeof Option>;
 
-/** Regras: "escolha 1 tamanho" (1..1), "até 3 extras" (0..3). Os menus compostos são grupos. */
+/** Rules: "choose 1 size" (1..1), "up to 3 extras" (0..3). Combo meals are groups. */
 export const OptionGroup = Type.Object({
   id: Uuid,
   name: Type.String(),
@@ -153,7 +153,7 @@ export const Product = Type.Object({
   allergens: Type.Array(Allergen),
   productionMode: ProductionMode,
   stationTypeId: Type.Optional(Uuid),
-  /** A foto (ver `imageUrl`). Muda-se pela rota própria, e não pelo PUT do produto. */
+  /** The image (see `imageUrl`). It changes through its own route, not the product PUT. */
   imageId: Type.Optional(Uuid),
   prices: Type.Array(PriceEntry),
   optionGroups: Type.Array(OptionGroup),
@@ -164,8 +164,8 @@ export type Product = Type.Static<typeof Product>;
 export const ProductList = Type.Object({ items: Type.Array(Product) });
 
 /**
- * O que o gestor de menu escreve: SEM preços (têm rota e permissão próprias).
- * Um grupo ou opção com `id` é um que já existe (mantém os seus preços); sem `id` é novo.
+ * What the menu manager writes: WITHOUT prices (they have their own route and permission).
+ * A group or option with an `id` is an existing one (it keeps its prices); without an `id` it is new.
  */
 const OptionInput = Type.Object(
   { id: Type.Optional(Uuid), name: Name },
@@ -196,7 +196,7 @@ export const ProductInput = Type.Object(
 );
 export type ProductInput = Type.Static<typeof ProductInput>;
 
-/** Substitui TODOS os preços do produto e das suas opções. Exige `price:edit`. */
+/** Replaces ALL prices of the product and its options. Requires `price:edit`. */
 export const ProductPrices = Type.Object(
   {
     prices: Type.Array(PriceEntry, { maxItems: 50 }),
@@ -212,11 +212,11 @@ export const ProductPrices = Type.Object(
 );
 export type ProductPrices = Type.Static<typeof ProductPrices>;
 
-// ------------------------------------------------------------------ versões do menu
+// ------------------------------------------------------------------ menu versions
 
 /**
- * O estado de uma versão: `active` (em vigor), `scheduled` (à espera da sua hora),
- * `past` (esteve em vigor, ou foi ultrapassada por uma mais recente) e `cancelled`.
+ * A version's state: `active` (in effect), `scheduled` (waiting for its time),
+ * `past` (was active, or was overtaken by a newer one) and `cancelled`.
  */
 export const MenuVersionStatus = Type.Union([
   Type.Literal('active'),
@@ -231,10 +231,10 @@ export const MenuVersionSummary = Type.Object({
   effectiveFrom: Type.String({ format: 'date-time' }),
   publishedBy: Uuid,
   productCount: Type.Integer({ minimum: 0 }),
-  /** O mesmo que `status === 'active'` (mantido para quem já o lia). */
+  /** The same as `status === 'active'` (kept for existing readers). */
   active: Type.Boolean(),
   status: MenuVersionStatus,
-  /** Uma versão reposta: a cópia de qual. */
+  /** A restored version: which one it copies. */
   restoredFrom: Type.Optional(Uuid),
   cancelledAt: Type.Optional(Type.String({ format: 'date-time' })),
 });
@@ -248,8 +248,8 @@ export const MenuVersionParams = Type.Object(
 export type MenuVersionParams = Type.Static<typeof MenuVersionParams>;
 
 /**
- * Publicar: sem `effectiveFrom` (ou com uma data que já passou), entra em vigor já. Com
- * uma data futura, fica agendada e o worker ativa-a a essa hora. Até um ano à frente.
+ * Publishing: without `effectiveFrom` (or with a date already past), it takes effect now.
+ * With a future date, it is scheduled and the worker activates it then. Up to a year ahead.
  */
 export const PublishMenu = Type.Object(
   { effectiveFrom: Type.Optional(Type.String({ format: 'date-time' })) },
@@ -257,9 +257,9 @@ export const PublishMenu = Type.Object(
 );
 export type PublishMenu = Type.Static<typeof PublishMenu>;
 
-// ------------------------------------------------------------------ comparar e pré-visualizar
+// ------------------------------------------------------------------ compare and preview
 
-/** O que se compara: `active` (a versão em vigor), `draft` (o rascunho) ou o id de uma versão. */
+/** What is compared: `active` (the version in effect), `draft` or a version id. */
 const MenuRef = Type.Union([
   Type.Literal('active'),
   Type.Literal('draft'),
@@ -272,9 +272,9 @@ export const MenuDiffQuery = Type.Object(
 );
 export type MenuDiffQuery = Type.Static<typeof MenuDiffQuery>;
 
-/** Um preço que muda numa tabela. Sem `before`: passa a ter preço; sem `after`: deixa de ter. */
+/** A price that changes in a price list. Without `before`: it gains a price; without `after`: it loses it. */
 export const PriceChange = Type.Object({
-  /** O produto, ou "Grupo: Opção". */
+  /** The product, or "Group: Option". */
   item: Type.String(),
   priceList: Type.String(),
   before: Type.Optional(Cents),
@@ -282,7 +282,7 @@ export const PriceChange = Type.Object({
 });
 export type PriceChange = Type.Static<typeof PriceChange>;
 
-/** Um campo que muda, já em texto para mostrar ("Hambúrgueres" → "Menus"). */
+/** A field that changes, already as display text ("Hambúrgueres" → "Menus"). */
 export const FieldChange = Type.Object({
   field: Type.Union([
     Type.Literal('name'),
@@ -321,7 +321,7 @@ export const MenuDiff = Type.Object({
     removed: Type.Array(Type.String()),
     renamed: Type.Array(Type.Object({ from: Type.String(), to: Type.String() })),
   }),
-  /** Nada muda (ex.: publicar o rascunho seria igual à versão em vigor). */
+  /** Nothing changes (e.g. publishing the draft would equal the active version). */
   empty: Type.Boolean(),
 });
 export type MenuDiff = Type.Static<typeof MenuDiff>;
@@ -329,14 +329,14 @@ export type MenuDiff = Type.Static<typeof MenuDiff>;
 export const MenuPreviewQuery = Type.Object(
   {
     store: Uuid,
-    /** `draft` (por omissão) ou o id de uma versão (ex.: uma agendada). */
+    /** `draft` (the default) or a version id (e.g. a scheduled one). */
     version: Type.Optional(Type.Union([Type.Literal('draft'), Type.String({ format: 'uuid' })])),
   },
   { additionalProperties: false },
 );
 export type MenuPreviewQuery = Type.Static<typeof MenuPreviewQuery>;
 
-// ------------------------------------------------------------------ menu público de uma loja
+// ------------------------------------------------------------------ a store's public menu
 
 export const MenuParams = Type.Object(
   { orgSlug: Type.String({ maxLength: 50 }), storeSlug: Type.String({ maxLength: 50 }) },
@@ -344,7 +344,7 @@ export const MenuParams = Type.Object(
 );
 export type MenuParams = Type.Static<typeof MenuParams>;
 
-/** O que o cliente vê: só o preço da tabela desta loja, e nada interno (posições, rascunho). */
+/** What the customer sees: only this store's price list price, and nothing internal (stations, draft). */
 export const StoreMenu = Type.Object({
   versionId: Uuid,
   currency: Type.String(),
@@ -362,7 +362,7 @@ export const StoreMenu = Type.Object({
           allergens: Type.Array(Allergen),
           imageId: Type.Optional(Uuid),
           priceCents: Cents,
-          /** Esgotado nesta loja agora (muda em direto pelo canal `menu`). */
+          /** Sold out in this store right now (changes live through the `menu` channel). */
           soldOut: Type.Boolean(),
           optionGroups: Type.Array(
             Type.Object({
@@ -383,8 +383,8 @@ export const StoreMenu = Type.Object({
 export type StoreMenu = Type.Static<typeof StoreMenu>;
 
 /**
- * O menu "como o cliente vê", de um rascunho ou de uma versão que ainda não está em vigor.
- * A mesma forma do menu público, mas `version` diz o que se está a ver.
+ * The menu "as the customer sees it", from a draft or a version not yet in effect.
+ * The same shape as the public menu, but `version` says what is being viewed.
  */
 export const MenuPreview = Type.Object({
   version: Type.Union([Type.Literal('draft'), Uuid]),

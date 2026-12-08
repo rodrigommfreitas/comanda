@@ -4,7 +4,7 @@ import { registerUser } from './helpers/auth.ts';
 import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { seedOrg, type SeededOrg } from './helpers/seed.ts';
 
-describe('organizações e lojas', () => {
+describe('organizations and stores', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   beforeAll(async () => {
@@ -29,13 +29,13 @@ describe('organizações e lojas', () => {
     });
 
   describe('POST /api/orgs', () => {
-    it('sem sessão → 401', async () => {
+    it('returns 401 without a session', async () => {
       expect(
         (await call('POST', '/api/orgs', undefined, { name: 'X', slug: 'xx' })).statusCode,
       ).toBe(401);
     });
 
-    it('cria e quem cria fica dono (visível no me)', async () => {
+    it('creates the organization and makes the creator its owner (visible in me)', async () => {
       const user = await registerUser(ctx.app);
       const res = await call('POST', '/api/orgs', user, {
         name: 'Burgers & Co',
@@ -53,7 +53,7 @@ describe('organizações e lojas', () => {
       ]);
     });
 
-    it('slug repetido → 409; slug inválido → 400', async () => {
+    it('returns 409 for a repeated slug and 400 for an invalid one', async () => {
       const user = await registerUser(ctx.app);
       expect(
         (await call('POST', '/api/orgs', user, { name: 'Y', slug: org.orgSlug })).statusCode,
@@ -64,8 +64,8 @@ describe('organizações e lojas', () => {
     });
   });
 
-  describe('lojas', () => {
-    it('o dono cria uma loja com os valores por omissão', async () => {
+  describe('stores', () => {
+    it('lets the owner create a store with the default values', async () => {
       const res = await call('POST', `/api/orgs/${org.orgId}/stores`, org.owner, {
         name: 'Loja Norte',
         slug: 'norte',
@@ -78,7 +78,7 @@ describe('organizações e lojas', () => {
       });
     });
 
-    it('fuso inexistente → 422; slug repetido na organização → 409', async () => {
+    it('returns 422 for an unknown time zone and 409 for a slug repeated in the organization', async () => {
       const badTz = await call('POST', `/api/orgs/${org.orgId}/stores`, org.owner, {
         name: 'X',
         slug: 'x-tz',
@@ -92,7 +92,7 @@ describe('organizações e lojas', () => {
       expect(dup.statusCode).toBe(409);
     });
 
-    it('organizationId no corpo → 400 (o inquilino vem da identidade)', async () => {
+    it('returns 400 for organizationId in the body (the tenant comes from the identity)', async () => {
       const res = await call('POST', `/api/orgs/${org.orgId}/stores`, org.owner, {
         name: 'X',
         slug: 'x-mass',
@@ -101,7 +101,7 @@ describe('organizações e lojas', () => {
       expect(res.statusCode).toBe(400);
     });
 
-    it('o gerente de loja não cria lojas → 403', async () => {
+    it('returns 403 when a store manager creates a store', async () => {
       const res = await call('POST', `/api/orgs/${org.orgId}/stores`, org.storeManager, {
         name: 'X',
         slug: 'x-gerente',
@@ -109,7 +109,7 @@ describe('organizações e lojas', () => {
       expect(res.statusCode).toBe(403);
     });
 
-    it('o gerente altera a sua loja; o caixa não → 403', async () => {
+    it('lets the manager update their store, and returns 403 to the cashier', async () => {
       const ok = await call('PATCH', `/api/stores/${org.storeId}`, org.storeManager, {
         orderPrefix: 'B',
       });
@@ -119,7 +119,7 @@ describe('organizações e lojas', () => {
       expect(denied.statusCode).toBe(403);
     });
 
-    it('o slug não se altera, e um PATCH vazio é inválido → 400', async () => {
+    it('returns 400 when changing the slug or sending an empty PATCH', async () => {
       expect(
         (await call('PATCH', `/api/stores/${org.storeId}`, org.owner, { slug: 'novo' })).statusCode,
       ).toBe(400);
@@ -128,7 +128,7 @@ describe('organizações e lojas', () => {
       );
     });
 
-    it('o caixa só vê a sua loja; o dono vê todas', async () => {
+    it('shows the cashier only their store, and the owner all of them', async () => {
       const cashierView = await call('GET', `/api/orgs/${org.orgId}/stores`, org.cashier);
       expect(cashierView.statusCode).toBe(200);
       expect(cashierView.json().items.map((s: { id: string }) => s.id)).toEqual([org.storeId]);
@@ -136,14 +136,14 @@ describe('organizações e lojas', () => {
       expect(ownerView.json().items.length).toBeGreaterThan(1);
     });
 
-    it('sem papel na loja → 404; loja inexistente → 404; id inválido → 400', async () => {
+    it('returns 404 without a role in the store or for an unknown store, and 400 for an invalid id', async () => {
       const stranger = await registerUser(ctx.app);
       expect((await call('GET', `/api/stores/${org.storeId}`, stranger)).statusCode).toBe(404);
       expect((await call('GET', `/api/stores/${randomUUID()}`, org.owner)).statusCode).toBe(404);
       expect((await call('GET', '/api/stores/nao-e-uuid', org.owner)).statusCode).toBe(400);
     });
 
-    it('uma despromoção tem efeito no pedido seguinte', async () => {
+    it('applies a demotion on the next request', async () => {
       const manager = await registerUser(ctx.app);
       const storeCtx = { organizationId: org.orgId, storeId: org.storeId };
       await ctx.modules.tenancy.service.setStoreMember(storeCtx, manager.userId, 'store_manager');

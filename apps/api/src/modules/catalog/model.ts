@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import mongoose, { Schema } from 'mongoose';
 
 /**
- * Privado ao módulo `catalog`.
+ * Private to the `catalog` module.
  *
- * `catalogs`: um documento por organização (_id = organizationId) com as listas pequenas
- * e limitadas que se leem sempre juntas: categorias, tipos de posição e tabelas de preços.
- * O plano (§7) punha-as em `organizations`, mas essa coleção é do `tenancy` (ADR 0003).
+ * `catalogs`: one document per organization (_id = organizationId) with the small, bounded
+ * lists that are always read together: categories, station types and price lists.
+ * The plan (§7) put them in `organizations`, but that collection belongs to `tenancy` (ADR 0003).
  */
 const named = { id: { type: String, required: true }, name: { type: String, required: true } };
 
@@ -45,9 +45,9 @@ const optionGroupSchema = new Schema(
 );
 
 /**
- * `products`: o RASCUNHO do catálogo. Os preços vivem dentro do produto, por tabela
- * (`prices[]`), e não numa coleção à parte: são poucas tabelas e o preço lê-se sempre
- * com o produto (ADR 0005). Numa base relacional seria `product_prices`.
+ * `products`: the catalog DRAFT. Prices live inside the product, per price list
+ * (`prices[]`), not in a separate collection: there are few lists and the price is always
+ * read with the product (ADR 0005). In a relational database it would be `product_prices`.
  */
 const productSchema = new Schema(
   {
@@ -71,13 +71,13 @@ const productSchema = new Schema(
   },
   { timestamps: true, versionKey: false },
 );
-// O editor do catálogo: os produtos de uma categoria, pela ordem.
+// The catalog editor: a category's products, in order.
 productSchema.index({ organizationId: 1, categoryId: 1, sortOrder: 1 });
 
 /**
- * `menuVersions`: fotografias IMUTÁVEIS do catálogo e de todos os preços. Lidas inteiras
- * em cada pedido de menu e limitadas (300 produtos ≈ 0,5 MB, muito abaixo dos 16 MB).
- * O `snapshot` é guardado tal como foi publicado: nunca é alterado.
+ * `menuVersions`: IMMUTABLE snapshots of the catalog and all prices. Read whole on
+ * every menu request and bounded (300 products ≈ 0.5 MB, far below 16 MB).
+ * The `snapshot` is stored as it was published: it never changes.
  */
 const menuVersionSchema = new Schema(
   {
@@ -86,22 +86,22 @@ const menuVersionSchema = new Schema(
     publishedBy: { type: String, required: true },
     effectiveFrom: { type: Date, required: true },
     /**
-     * À espera da sua hora (agendada e ainda não ativada nem cancelada). O worker só lê
-     * estas: o índice parcial tem só as pendentes, por isso fica minúsculo.
+     * Waiting for its time (scheduled and not yet activated or cancelled). The worker only
+     * reads these: the partial index holds only the pending ones, so it stays tiny.
      */
     pending: { type: Boolean, required: true, default: false },
     activatedAt: { type: Date },
     cancelledAt: { type: Date },
-    /** Uma versão reposta é uma cópia de outra (o histórico fica linear). */
+    /** A restored version is a copy of another (the history stays linear). */
     restoredFrom: { type: String },
     productCount: { type: Number, required: true },
     snapshot: { type: Schema.Types.Mixed, required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false }, versionKey: false },
 );
-// A versão em vigor e o histórico, da mais recente para a mais antiga.
+// The active version and the history, newest first.
 menuVersionSchema.index({ organizationId: 1, effectiveFrom: -1 });
-// O worker: as versões pendentes cuja hora chegou, de todas as organizações.
+// The worker: pending versions whose time has come, across all organizations.
 menuVersionSchema.index(
   { effectiveFrom: 1 },
   { name: 'pending_by_time', partialFilterExpression: { pending: true } },

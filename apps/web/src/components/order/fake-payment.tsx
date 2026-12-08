@@ -7,9 +7,9 @@ import { api, errorMessage } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 
 /**
- * A "página do fornecedor de pagamentos", simulada. Numa integração real seria a página
- * da Stripe. Aceitar aqui NÃO marca o pedido como pago: o fornecedor assina um evento e
- * entrega-o ao webhook do servidor, que é quem decide.
+ * The simulated "payment provider page". In a real integration it would be the Stripe
+ * page. Approving here does NOT mark the order paid: the provider signs an event and
+ * delivers it to the server's webhook, which is what decides.
  */
 export function FakePayment({ intentId }: { intentId: string }) {
   const router = useRouter();

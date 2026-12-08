@@ -3,7 +3,7 @@ import type { PricedMenu } from '../src/modules/catalog/index.ts';
 import { businessDate, formatOrderNumber } from '../src/modules/orders/numbering.ts';
 import { includedVat, priceOrder } from '../src/modules/orders/pricing.ts';
 
-// Ids fixos e legíveis para os testes da função pura.
+// Fixed, readable ids for the pure-function tests.
 const P = '00000000-0000-4000-8000-000000000001';
 const SIZE = '00000000-0000-4000-8000-0000000000a1';
 const SMALL = '00000000-0000-4000-8000-0000000000b1';
@@ -63,8 +63,8 @@ const menu: PricedMenu = {
   ]),
 };
 
-describe('priceOrder (função pura)', () => {
-  it('soma o produto, as opções e a quantidade', () => {
+describe('priceOrder (pure function)', () => {
+  it('adds up the product, the options and the quantity', () => {
     const result = priceOrder(menu, [{ productId: P, optionIds: [LARGE, BACON], quantity: 2 }]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -72,14 +72,14 @@ describe('priceOrder (função pura)', () => {
     expect(result.totalCents).toBe(1840);
   });
 
-  it('"escolha 1" sem escolha, ou com duas, é recusado', () => {
+  it('rejects a "choose 1" group with no choice or with two', () => {
     expect(priceOrder(menu, [{ productId: P, optionIds: [], quantity: 1 }]).ok).toBe(false);
     expect(priceOrder(menu, [{ productId: P, optionIds: [SMALL, LARGE], quantity: 1 }]).ok).toBe(
       false,
     );
   });
 
-  it('"até 1" com duas escolhas é recusado', () => {
+  it('rejects an "up to 1" group with two choices', () => {
     const result = priceOrder(menu, [
       { productId: P, optionIds: [SMALL, BACON, CHEESE], quantity: 1 },
     ]);
@@ -88,7 +88,7 @@ describe('priceOrder (função pura)', () => {
     expect(result.problems[0]?.rule).toBe('group');
   });
 
-  it('opção que não é do produto, ou produto fora do menu', () => {
+  it('rejects an option from another product, or a product not on the menu', () => {
     const other = '00000000-0000-4000-8000-0000000000ff';
     const wrongOption = priceOrder(menu, [
       { productId: P, optionIds: [SMALL, other], quantity: 1 },
@@ -98,22 +98,22 @@ describe('priceOrder (função pura)', () => {
     expect(wrongProduct.ok || wrongProduct.problems.map((p) => p.rule)).toContain('available');
   });
 
-  it('IVA incluído a 13%: 11,30 € têm 1,30 € de IVA', () => {
+  it('includes 13% VAT: 11.30 € carries 1.30 € of VAT', () => {
     expect(includedVat(1130)).toBe(130);
     expect(includedVat(0)).toBe(0);
   });
 });
 
-describe('numeração do dia', () => {
-  it('A-001 … A-999, depois B-001; depois do Z volta ao A', () => {
+describe('daily order numbers', () => {
+  it('goes A-001 … A-999, then B-001, and back to A after Z', () => {
     expect(formatOrderNumber('A', 1)).toBe('A-001');
     expect(formatOrderNumber('A', 999)).toBe('A-999');
     expect(formatOrderNumber('A', 1000)).toBe('B-001');
     expect(formatOrderNumber('Z', 1000)).toBe('A-001');
   });
 
-  it('o dia de negócio é o do fuso da loja', () => {
-    // 23:30 em Lisboa a 22 de novembro = 22:30 nos Açores, mas já 23 em Tóquio.
+  it('uses the store time zone for the business date', () => {
+    // 23:30 in Lisbon on 22 November = 22:30 in the Azores, but already the 23rd in Tokyo.
     const at = new Date('2026-11-22T23:30:00Z');
     expect(businessDate(at, 'Europe/Lisbon')).toBe('2026-11-22');
     expect(businessDate(at, 'Atlantic/Azores')).toBe('2026-11-22');

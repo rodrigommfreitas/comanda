@@ -13,19 +13,19 @@ export interface StoredObject {
 }
 
 /**
- * Onde ficam os ficheiros (as fotos dos produtos). Uma interface, como o EventBus: em
- * produção é S3 (ou compatível: R2, versitygw, MinIO), nos testes é memória. Os módulos
- * nunca sabem qual é.
+ * Where files are stored (product images). An interface, like the EventBus: in production
+ * it is S3 (or compatible: R2, versitygw, MinIO), in tests it is memory. Modules never
+ * know which.
  *
- * As chaves nunca se reescrevem: uma foto nova tem uma chave nova. Por isso as respostas
- * podem ficar em cache "para sempre" (`immutable`), e as versões já publicadas do menu
- * continuam a mostrar a foto que tinham.
+ * Keys are never rewritten: a new image has a new key. That is why responses can be cached
+ * "forever" (`immutable`), and already published menu versions keep showing the image
+ * they had.
  */
 export interface ObjectStorage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
-  /** null se a chave não existe. */
+  /** null if the key does not exist. */
   get(key: string): Promise<StoredObject | null>;
-  /** Cria o bucket se ainda não existir (no arranque). */
+  /** Creates the bucket if it does not exist yet (at startup). */
   ensureReady(): Promise<void>;
 }
 
@@ -42,7 +42,7 @@ export class MemoryObjectStorage implements ObjectStorage {
 
   async ensureReady(): Promise<void> {}
 
-  /** Para os testes. */
+  /** For tests. */
   get size(): number {
     return this.objects.size;
   }
@@ -69,8 +69,8 @@ export class S3ObjectStorage implements ObjectStorage {
         accessKeyId: settings.accessKeyId,
         secretAccessKey: settings.secretAccessKey,
       },
-      // `http://host/bucket/chave` em vez de `http://bucket.host/chave`: os serviços
-      // compatíveis em localhost não têm DNS para subdomínios.
+      // `http://host/bucket/key` instead of `http://bucket.host/key`: compatible services
+      // on localhost have no DNS for subdomains.
       forcePathStyle: true,
     });
   }
@@ -101,7 +101,7 @@ export class S3ObjectStorage implements ObjectStorage {
     try {
       await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
     } catch (error) {
-      // Já existe (de um arranque anterior): é o caso normal.
+      // It already exists (from a previous startup): the normal case.
       if (
         error instanceof S3ServiceException &&
         ['BucketAlreadyOwnedByYou', 'BucketAlreadyExists'].includes(error.name)
@@ -113,7 +113,7 @@ export class S3ObjectStorage implements ObjectStorage {
   }
 }
 
-/** S3 se houver `S3_ENDPOINT`; senão, memória (testes, ou desenvolvimento sem Docker). */
+/** S3 if there is `S3_ENDPOINT`; otherwise memory (tests, or development without Docker). */
 export function createObjectStorage(config: {
   S3_ENDPOINT?: string | undefined;
   S3_BUCKET: string;
@@ -123,7 +123,7 @@ export function createObjectStorage(config: {
 }): ObjectStorage {
   if (!config.S3_ENDPOINT) return new MemoryObjectStorage();
   if (!config.S3_ACCESS_KEY || !config.S3_SECRET_KEY) {
-    throw new Error('S3_ENDPOINT precisa de S3_ACCESS_KEY e S3_SECRET_KEY');
+    throw new Error('S3_ENDPOINT requires S3_ACCESS_KEY and S3_SECRET_KEY');
   }
   return new S3ObjectStorage({
     endpoint: config.S3_ENDPOINT,

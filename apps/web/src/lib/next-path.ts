@@ -1,7 +1,7 @@
 /**
- * Para onde ir depois de entrar (`?next=/invite/…`). Só caminhos desta app: "/algo", e
- * nunca "//outro-site" nem "https://…", senão a ligação servia para mandar alguém para
- * um site falso depois do login (open redirect).
+ * Where to go after logging in (`?next=/invite/…`). Only paths in this app: "/something",
+ * and never "//another-site" or "https://…", otherwise the link could send someone to a
+ * fake site after login (open redirect).
  */
 export function safeNext(value: string | string[] | undefined, fallback = '/admin'): string {
   const next = Array.isArray(value) ? value[0] : value;

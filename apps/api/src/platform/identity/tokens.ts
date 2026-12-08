@@ -1,12 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 /**
- * Segredos opacos: sessões e, mais tarde, credenciais de dispositivo, convites e acesso
- * ao pedido. O segredo vai para o cliente (num cookie httpOnly) e a base de dados guarda
- * só o SHA-256. Uma fuga da base de dados não dá sessões utilizáveis.
+ * Opaque secrets: sessions, device credentials, invites and order access. The secret goes
+ * to the client (in an httpOnly cookie) and the database keeps only the SHA-256. A database
+ * leak gives no usable sessions.
  *
- * SHA-256 e não scrypt: o segredo tem 256 bits aleatórios, não há dicionário a atacar,
- * e é procurado em cada pedido (tem de ser rápido e determinístico para o índice).
+ * SHA-256 rather than scrypt: the secret has 256 random bits, there is no dictionary to
+ * attack, and it is looked up on every request (it must be fast and deterministic for the index).
  */
 export function generateToken(): string {
   return randomBytes(32).toString('base64url');

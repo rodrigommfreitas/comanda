@@ -1,11 +1,11 @@
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
 
 /**
- * Palavras-passe com scrypt (só `node:crypto`, lab 06): salt por utilizador, custo alto e
- * comparação em tempo constante. Formato guardado: `scrypt$<salt hex>$<chave hex>`.
+ * Passwords with scrypt (only `node:crypto`, lab 06): a per-user salt, a high cost and
+ * constant-time comparison. Stored format: `scrypt$<salt hex>$<key hex>`.
  */
 const KEY_LENGTH = 64;
-// N=2^17, r=8 → 128 × N × r = 128 MiB de memória: acima do limite por omissão do Node.
+// N=2^17, r=8 → 128 × N × r = 128 MiB of memory: above Node's default limit.
 const COST: ScryptOptions = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
 
 function derive(plain: string, salt: Buffer): Promise<Buffer> {
@@ -26,15 +26,15 @@ export async function verifyPassword(plain: string, stored: string): Promise<boo
   const expected = Buffer.from(keyHex, 'hex');
   if (expected.length !== KEY_LENGTH) return false;
   const actual = await derive(plain, Buffer.from(saltHex, 'hex'));
-  // timingSafeEqual lança se os tamanhos forem diferentes: verificado acima.
+  // timingSafeEqual throws if the lengths differ: checked above.
   return timingSafeEqual(actual, expected);
 }
 
 let dummyHash: Promise<string> | undefined;
 
 /**
- * Um hash para comparar quando o email não existe: o login demora o mesmo tempo
- * e não revela que emails estão registados.
+ * A hash to compare against when the email does not exist: login takes the same time
+ * and does not reveal which emails are registered.
  */
 export function dummyPasswordHash(): Promise<string> {
   dummyHash ??= hashPassword('palavra-passe-que-nunca-ninguem-usa');

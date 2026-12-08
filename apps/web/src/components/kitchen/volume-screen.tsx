@@ -7,13 +7,13 @@ import { api, errorMessage } from '@/lib/api';
 import { useEventStream } from '@/lib/use-event-stream';
 import { useWorkerClock } from '@/lib/use-worker-clock';
 
-/** A janela "anda" sozinha: sem pedidos novos, os números descem. Relê a cada 30 s. */
+/** The window "moves" on its own: without new orders, the numbers go down. Rereads every 30 s. */
 const REFRESH_MS = 30_000;
 
 /**
- * A vista de volume de uma posição de stock pronto (plano, §4.4): quantas unidades de
- * cada produto se pediram nos últimos 10 minutos (o próximo lote) e na última hora (o
- * ritmo). Só leitura. Lê por REST a cada aviso `volume.changed` e a cada 30 s.
+ * The volume view of a ready-stock station (plan, §4.4): how many units of each product
+ * were ordered in the last 10 minutes (the next batch) and the last hour (the pace).
+ * Read-only. It reads over REST on each `volume.changed` notice and every 30 s.
  */
 export function VolumeScreen({ storeId, stationId }: { storeId: string; stationId: string }) {
   const [volume, setVolume] = useState<StationVolume | null>(null);
@@ -39,7 +39,7 @@ export function VolumeScreen({ storeId, stationId }: { storeId: string; stationI
     );
   }, [storeId, stationId]);
 
-  // A cada 30 s (o relógio do Web Worker, como os temporizadores do KDS).
+  // Every 30 s (the Web Worker clock, like the KDS timers).
   useEffect(() => {
     load();
   }, [load, tick]);

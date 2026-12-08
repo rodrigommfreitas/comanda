@@ -1,8 +1,8 @@
 import type { BusEvent, BusHandler, EventBus } from './event-bus.ts';
 
 /**
- * Bus em memória: só serve com UMA instância da API, porque um evento publicado
- * noutro processo (outra instância, ou o worker) nunca chega aqui.
+ * In-memory bus: only works with ONE API instance, because an event published in another
+ * process (another instance, or the worker) never arrives here.
  */
 export class MemoryEventBus implements EventBus {
   private readonly handlers = new Map<string, Set<BusHandler>>();
@@ -11,7 +11,7 @@ export class MemoryEventBus implements EventBus {
     const subscribers = this.handlers.get(channel);
     if (!subscribers) return;
     for (const handler of [...subscribers]) {
-      // Entrega assíncrona, como no Redis: quem publica nunca espera nem falha por um subscritor.
+      // Asynchronous delivery, as with Redis: the publisher never waits on or fails because of a subscriber.
       queueMicrotask(() => handler(event));
     }
   }

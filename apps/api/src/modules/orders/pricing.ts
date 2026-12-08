@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { CreateOrder, ErrorDetail, OrderItem, Ticket } from '@comanda/contract';
 import type { PricedMenu } from '../catalog/index.ts';
 
-/** IVA da restauração em Portugal continental, incluído nos preços. Por agora, uma só taxa. */
+/** Restaurant VAT in mainland Portugal, included in prices. A single rate for now. */
 export const VAT_RATE_PERCENT = 13;
 
-/** A parte do IVA dentro de um total com IVA incluído: total × 13 / 113. */
+/** The VAT share inside a VAT-inclusive total: total × 13 / 113. */
 export function includedVat(totalCents: number, ratePercent = VAT_RATE_PERCENT): number {
   return Math.round((totalCents * ratePercent) / (100 + ratePercent));
 }
@@ -14,11 +14,11 @@ export type PricingResult =
   { ok: true; items: OrderItem[]; totalCents: number } | { ok: false; problems: ErrorDetail[] };
 
 /**
- * Calcula o pedido a partir do menu ativo da loja. Função PURA (sem base de dados):
- * testa-se sozinha e é a única que sabe somar um pedido.
+ * Prices the order from the store's active menu. A PURE function (no database):
+ * tested on its own, and the only one that knows how to add up an order.
  *
- * Recusa: produtos que não estão no menu da loja, opções que não são do produto e
- * escolhas fora das regras de cada grupo ("escolha 1", "até 3").
+ * Refuses: products not on the store menu, options that are not the product's, and
+ * choices outside each group's rules ("choose 1", "up to 3").
  */
 export function priceOrder(menu: PricedMenu, lines: CreateOrder['items']): PricingResult {
   const problems: ErrorDetail[] = [];
@@ -27,7 +27,7 @@ export function priceOrder(menu: PricedMenu, lines: CreateOrder['items']): Prici
   lines.forEach((line, i) => {
     const field = `body/items/${i}`;
     const product = menu.products.get(line.productId);
-    // Desativado nesta loja: para o cliente, é como se não existisse.
+    // Disabled in this store: for the customer, it is as if it did not exist.
     if (!product || !product.enabled) {
       problems.push({
         field: `${field}/productId`,
@@ -94,8 +94,8 @@ export function priceOrder(menu: PricedMenu, lines: CreateOrder['items']): Prici
       lineTotalCents: unitPriceCents * line.quantity,
       ...(line.notes?.trim() ? { notes: line.notes.trim() } : {}),
       productionMode: product.productionMode,
-      // Feito por pedido: a posição do ticket. Stock pronto: a posição que o repõe (para a
-      // vista de volume; não gera ticket, ver `ticketsFor`).
+      // Made to order: the ticket station. Ready stock: the station that restocks it (for the
+      // volume view; it creates no ticket, see `ticketsFor`).
       ...(product.productionMode !== 'no_kitchen' && product.stationTypeId
         ? { stationTypeId: product.stationTypeId }
         : {}),
@@ -107,8 +107,8 @@ export function priceOrder(menu: PricedMenu, lines: CreateOrder['items']): Prici
 }
 
 /**
- * Os tickets de um pedido pago: um por posição, só com os itens "por pedido".
- * Os de stock pronto e sem cozinha não geram ticket: juntam-se na montagem.
+ * A paid order's tickets: one per station, only with the "made to order" items.
+ * Ready-stock and no-kitchen items create no ticket: they are gathered at assembly.
  */
 export function ticketsFor(items: OrderItem[]): Ticket[] {
   const byStation = new Map<string, string[]>();

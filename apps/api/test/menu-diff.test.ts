@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { diffSnapshots, EMPTY_SNAPSHOT } from '../src/modules/catalog/diff.ts';
 import type { MenuSnapshot } from '../src/modules/catalog/repository.ts';
 
-// Ids fixos: a comparação é por id (renomear não é "tirar e pôr").
+// Fixed ids: the diff matches by id (renaming is not "remove and add").
 const CAT = '00000000-0000-4000-8000-000000000001';
 const CAT2 = '00000000-0000-4000-8000-000000000002';
 const LIST = '00000000-0000-4000-8000-000000000010';
@@ -41,20 +41,20 @@ const base: MenuSnapshot = {
 const label = (snapshot: MenuSnapshot, l = 'draft') => ({ label: l, snapshot });
 
 describe('diffSnapshots', () => {
-  it('duas fotografias iguais → vazio', () => {
+  it('returns an empty diff for two identical snapshots', () => {
     const diff = diffSnapshots(label(base, 'v1'), label(base));
     expect(diff.empty).toBe(true);
     expect(diff.products.changed).toEqual([]);
   });
 
-  it('nada publicado ainda: tudo aparece como novo', () => {
+  it('reports everything as new when nothing is published yet', () => {
     const diff = diffSnapshots({ label: 'empty', snapshot: EMPTY_SNAPSHOT }, label(base));
     expect(diff.from).toBe('empty');
     expect(diff.products.added).toEqual([{ id: BURGER, name: 'Clássico' }]);
     expect(diff.categories.added).toEqual(['Hambúrgueres']);
   });
 
-  it('preços do produto e das opções, por tabela, com o antes e o depois', () => {
+  it('reports product and option prices per price list, with before and after', () => {
     const next: MenuSnapshot = structuredClone(base);
     const burger = next.products[0];
     if (!burger) throw new Error('fixture');
@@ -76,7 +76,7 @@ describe('diffSnapshots', () => {
     ]);
   });
 
-  it('uma tabela nova: os preços nela aparecem "sem antes"', () => {
+  it('reports prices in a new price list with no "before"', () => {
     const next: MenuSnapshot = structuredClone(base);
     next.priceLists.push({ id: LIST2, name: 'Aeroporto' });
     next.products[0]?.prices.push({ priceListId: LIST2, cents: 800 });
@@ -84,7 +84,7 @@ describe('diffSnapshots', () => {
     expect(prices).toEqual([{ item: 'Clássico', priceList: 'Aeroporto', after: 800 }]);
   });
 
-  it('renomear, mudar de categoria, alérgenos, foto e opções; produtos tirados e postos', () => {
+  it('reports renames, category, allergen, image and option changes, and removed and added products', () => {
     const next: MenuSnapshot = structuredClone(base);
     next.categories = [
       { id: CAT, name: 'Burgers', sortOrder: 0 },

@@ -2,11 +2,11 @@ import { expect, test } from '@playwright/test';
 import { expectNoSeriousA11yViolations, signedInPage } from './helpers.ts';
 
 /**
- * A demo do núcleo, com QUATRO dispositivos ao mesmo tempo: o cliente pede e paga, a
- * posição do grelhador prepara (só com o teclado), a montagem marca pronto e entrega,
- * e o ecrã de estado mostra o número. Tudo em direto (SSE), sem recarregar.
+ * The core demo, with FOUR devices at the same time: the customer orders and pays, the
+ * grill station cooks (keyboard only), assembly marks it ready and hands it over, and
+ * the status board shows the number. All live (SSE), without reloading.
  */
-test('do pedido ao levantamento, em quatro ecrãs em direto', async ({ browser, request }) => {
+test('follows an order to collection across four live screens', async ({ browser, request }) => {
   const menu = await (await request.get('/api/menus/demo/centro')).json();
   const storeId: string = menu.store.id;
 
@@ -27,7 +27,7 @@ test('do pedido ao levantamento, em quatro ecrãs em direto', async ({ browser, 
   await expectNoSeriousA11yViolations(grill);
   await expectNoSeriousA11yViolations(board);
 
-  // --- o cliente, no telemóvel: Clássico (grelhador) e batata frita (stock pronto)
+  // --- the customer, on the phone: Clássico (grill) and fries (ready stock)
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const customer = await phone.newPage();
   await customer.goto('/demo/centro');
@@ -48,17 +48,17 @@ test('do pedido ao levantamento, em quatro ecrãs em direto', async ({ browser, 
   await expect(customer.getByRole('status')).toHaveText('Pago: vai entrar na cozinha');
   const number = (await customer.getByText(/^[A-Z]-\d{3}$/).textContent()) ?? '';
 
-  // --- chega ao grelhador e ao ecrã de estado sem recarregar
+  // --- it reaches the grill and the status board without reloading
   const preparing = board.getByRole('list', { name: 'Números a preparar' });
   const readyList = board.getByRole('list', { name: 'Números prontos' });
   await expect(preparing.getByText(number, { exact: true })).toBeVisible();
   await expect(grill.getByRole('heading', { name: number, exact: true })).toBeVisible();
 
-  // A montagem ainda não pode marcar pronto: o grelhador não acabou.
+  // Assembly cannot mark it ready yet: the grill has not finished.
   const markReady = assembly.getByRole('button', { name: `Marcar pronto ${number}` });
   await expect(markReady).toBeDisabled();
 
-  // --- o grelhador só com o teclado: foco no botão e Enter (como um bump bar)
+  // --- the grill with the keyboard only: focus on the button and Enter (like a bump bar)
   await grill.getByRole('button', { name: `Começar ${number}` }).focus();
   await grill.keyboard.press('Enter');
   await expect(customer.getByRole('status')).toHaveText('Em preparação');
@@ -74,7 +74,7 @@ test('do pedido ao levantamento, em quatro ecrãs em direto', async ({ browser, 
   await expect(customer.getByRole('status')).toHaveText('Pronto para levantar');
   await expect(grill.getByRole('heading', { name: number, exact: true })).toHaveCount(0);
 
-  // --- o balcão entrega: sai do ecrã
+  // --- the counter hands it over: it leaves the board
   await assembly.getByRole('button', { name: `Entregar ${number}` }).click();
   await expect(readyList.getByText(number, { exact: true })).toHaveCount(0);
   await expect(customer.getByRole('status')).toHaveText('Entregue');

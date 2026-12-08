@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { ResetPasswordForm } from '@/components/auth/reset-password-form';
 
-// O token vai no fragmento (que nunca entra no `Referer`); `no-referrer` é uma camada a
-// mais, para esta página nunca dizer a outro site de onde se veio.
+// The token goes in the fragment (which never enters the `Referer`); `no-referrer` is an extra
+// layer, so this page never tells another site where the visitor came from.
 export const metadata: Metadata = { title: 'Nova palavra-passe', referrer: 'no-referrer' };
 
 export default function ResetPasswordPage() {

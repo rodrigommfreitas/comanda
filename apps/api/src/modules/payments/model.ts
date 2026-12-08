@@ -1,6 +1,6 @@
 import mongoose, { Schema } from 'mongoose';
 
-/** Privado ao módulo `payments`. Uma intenção = uma tentativa de pagar um pedido. */
+/** Private to the `payments` module. An intent = one attempt to pay an order. */
 const intentSchema = new Schema(
   {
     _id: { type: String, required: true },
@@ -16,17 +16,17 @@ const intentSchema = new Schema(
       required: true,
       enum: ['pending', 'succeeded', 'failed', 'refunded'],
     },
-    /** A referência do pagamento no fornecedor (Stripe: `payment_intent`), para reembolsar. */
+    /** The payment reference at the provider (Stripe: `payment_intent`), for refunds. */
     providerRef: { type: String },
   },
   { timestamps: true, versionKey: false },
 );
-// Reutilizar a intenção pendente de um pedido em vez de criar outra.
+// Reuse an order's pending intent instead of creating another.
 intentSchema.index({ orderId: 1, status: 1 });
 
 /**
- * Cada evento do fornecedor, uma vez: o `_id` É o id do evento do fornecedor, por isso
- * um webhook entregue duas vezes falha no insert e é aplicado uma só vez.
+ * Each provider event, once: the `_id` IS the provider's event id, so a webhook
+ * delivered twice fails on insert and is applied only once.
  */
 const paymentEventSchema = new Schema(
   {
@@ -41,8 +41,8 @@ const paymentEventSchema = new Schema(
 );
 
 /**
- * Um pagamento recebido na caixa (dinheiro, multibanco, MB Way). Não passa por nenhum
- * fornecedor: a pessoa que o registou é a prova, e fica guardada.
+ * A payment received at the counter (cash, card, MB Way). It goes through no provider:
+ * the person who recorded it is the proof, and is stored.
  */
 const counterPaymentSchema = new Schema(
   {
@@ -60,10 +60,10 @@ const counterPaymentSchema = new Schema(
   },
   { versionKey: false },
 );
-// Um pedido paga-se uma vez: um segundo registo (dois cliques, duas caixas) falha.
+// An order is paid once: a second record (two clicks, two counters) fails.
 counterPaymentSchema.index({ orderId: 1 }, { unique: true });
 
-/** Cada devolução de dinheiro, parcial ou total, com o motivo e quem a decidiu. */
+/** Each money return, partial or full, with the reason and who decided it. */
 const refundSchema = new Schema(
   {
     _id: { type: String, required: true },
@@ -80,7 +80,7 @@ const refundSchema = new Schema(
   },
   { versionKey: false },
 );
-// Os reembolsos de um pedido.
+// An order's refunds.
 refundSchema.index({ orderId: 1, at: 1 });
 
 export const RefundModel = mongoose.model('Refund', refundSchema);

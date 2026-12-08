@@ -3,9 +3,9 @@ import { forbidden } from '../errors.ts';
 import type { Door } from './principal.ts';
 
 /**
- * Resolve o Principal UMA vez por pedido, tentando as portas por ordem.
- * Os papéis não vêm daqui: são lidos pelas guardas, da base de dados, em cada pedido,
- * para que uma despromoção tenha efeito imediato.
+ * Resolves the Principal ONCE per request, trying the ports in order.
+ * Roles do not come from here: the guards read them from the database on every request,
+ * so that a demotion takes effect immediately.
  */
 export function registerIdentity(app: FastifyInstance, doors: readonly Door[]): void {
   app.decorateRequest('principal', null);
@@ -24,8 +24,8 @@ export function registerIdentity(app: FastifyInstance, doors: readonly Door[]): 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
- * Defesa CSRF, além do `SameSite=Lax`: uma mutação vinda de um browser noutra origem é
- * recusada. Sem cabeçalho `Origin` (curl, servidor a servidor) não há browser a enganar.
+ * CSRF defence, on top of `SameSite=Lax`: a mutation from a browser on another origin is
+ * refused. Without an `Origin` header (curl, server to server) there is no browser to trick.
  */
 export function registerOriginCheck(app: FastifyInstance, allowed: ReadonlySet<string>): void {
   app.addHook('onRequest', async (request) => {

@@ -3,7 +3,7 @@ import { PairingScreen } from '@/components/devices/pairing-screen';
 
 export const metadata: Metadata = { title: 'Emparelhar' };
 
-/** Ecrã por emparelhar: o quiosque, um KDS ou o ecrã de estado, ainda sem loja. */
+/** An unpaired screen: the kiosk, a KDS or the status board, still without a store. */
 export default function PairPage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col items-center justify-center gap-8 p-6">

@@ -4,14 +4,14 @@ import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { orderBody, seedTwoOrgs, type SeededOrg } from './helpers/seed.ts';
 
 /**
- * Isolamento entre inquilinos, GERADO a partir das rotas registadas (ADR 0002).
+ * Tenant isolation, GENERATED from the registered routes (ADR 0002).
  *
- * Cada rota da API tem de estar numa de duas listas. Uma rota nova que não esteja
- * em nenhuma faz falhar a suíte: quem a escreve tem de decidir como se isola.
+ * Every API route must be in one of two lists. A new route that is in neither fails
+ * the suite: whoever writes it has to decide how it is isolated.
  */
 type Call = { url: string; payload?: object; headers?: Record<string, string> };
 
-/** Rotas com recursos de um inquilino: como chamá-las sobre os dados da organização `victim`. */
+/** Routes with tenant resources: how to call them on the `victim` organization’s data. */
 const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
   'GET /api/orgs/:oid': (v) => ({ url: `/api/orgs/${v.orgId}` }),
   'PATCH /api/orgs/:oid': (v) => ({
@@ -29,7 +29,7 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
     payload: { name: 'Mudada' },
   }),
 
-  // catálogo
+  // catalog
   'GET /api/orgs/:oid/categories': (v) => ({ url: `/api/orgs/${v.orgId}/categories` }),
   'POST /api/orgs/:oid/categories': (v) => ({
     url: `/api/orgs/${v.orgId}/categories`,
@@ -99,7 +99,7 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
     url: `/api/orgs/${v.orgId}/products/${v.catalog.productId}/prices`,
     payload: { prices: [{ priceListId: v.catalog.priceListId, cents: 1 }], options: [] },
   }),
-  // O intruso tem 404 antes de o corpo ser lido como imagem (os bytes não interessam).
+  // The intruder gets 404 before the body is read as an image (the bytes do not matter).
   'PUT /api/orgs/:oid/products/:pid/image': (v) => ({
     url: `/api/orgs/${v.orgId}/products/${v.catalog.productId}/image`,
     payload: Buffer.from('não é uma imagem'),
@@ -110,7 +110,7 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
   }),
   'GET /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
   'POST /api/orgs/:oid/menu-versions': (v) => ({ url: `/api/orgs/${v.orgId}/menu-versions` }),
-  // A versão do seed está em vigor: o dono recebe 409 (regra), o intruso 404 (acesso).
+  // The seed version is active: the owner gets 409 (rule), the intruder 404 (access).
   'POST /api/orgs/:oid/menu-versions/:vid/cancel': (v) => ({
     url: `/api/orgs/${v.orgId}/menu-versions/${v.catalog.versionId}/cancel`,
   }),
@@ -156,7 +156,7 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
     url: `/api/orgs/${v.orgId}/invites`,
     payload: { email: 'intruso@exemplo.pt', role: 'analyst' },
   }),
-  // O próprio dono: o caso positivo dá 422 (último dono), que prova que passou a guarda.
+  // The owner themselves: the positive case gives 422 (last owner), which proves the guard passed.
   'DELETE /api/orgs/:oid/members/:uid': (v) => ({
     url: `/api/orgs/${v.orgId}/members/${v.owner.userId}`,
   }),
@@ -211,57 +211,58 @@ const TENANT_ROUTES: Record<string, (victim: SeededOrg) => Call> = {
 };
 
 /**
- * Ligações SSE: aqui só se testa o intruso (404 antes de abrir). Quem tem acesso fica
- * com uma ligação que nunca acaba, por isso o caso positivo está em realtime.test.ts.
+ * SSE connections: only the intruder is tested here (404 before opening). Whoever has access
+ * gets a connection that never ends, so the positive case is in realtime.test.ts.
  */
 const STREAM_ROUTES: Record<string, (victim: SeededOrg) => string> = {
   'GET /api/stores/:sid/stream': (v) => `/api/stores/${v.storeId}/stream?channels=board`,
   'GET /api/orders/:id/stream': (v) => `/api/orders/${v.order.id}/stream`,
 };
 
-/** Rotas sem dados de um inquilino, e porquê. */
+/** Routes without tenant data, and why. */
 const NOT_TENANT_SCOPED: Record<string, string> = {
-  'GET /api/health': 'plataforma',
-  'GET /api/ready': 'plataforma',
-  'POST /api/auth/register': 'cria uma pessoa, sem inquilino',
-  'POST /api/auth/login': 'sessão da própria pessoa',
-  'POST /api/auth/logout': 'sessão da própria pessoa',
-  'POST /api/auth/password-reset': 'só envia um link para o email indicado (sempre 202)',
+  'GET /api/health': 'platform',
+  'GET /api/ready': 'platform',
+  'POST /api/auth/register': 'creates a person, with no tenant',
+  'POST /api/auth/login': "the person's own session",
+  'POST /api/auth/logout': "the person's own session",
+  'POST /api/auth/password-reset': 'only sends a link to the given email (always 202)',
   'POST /api/auth/password-reset/confirm':
-    'só com o token do email (testado em password-reset.test.ts)',
-  'GET /api/auth/me': 'só os papéis de quem pede',
-  'POST /api/orgs': 'cria um inquilino novo',
+    'only with the emailed token (tested in password-reset.test.ts)',
+  'GET /api/auth/me': "only the requester's roles",
+  'POST /api/orgs': 'creates a new tenant',
   'GET /api/images/:imageId/:file':
-    'público: as fotos do menu publicado; o id é aleatório e não diz de que organização é',
+    'public: the published menu images; the id is random and does not reveal the organization',
   'GET /api/menus/:orgSlug/:storeSlug':
-    'público: o inquilino vem do endereço, e só sai o menu publicado',
+    'public: the tenant comes from the address, and only the published menu goes out',
   'POST /api/stores/:sid/orders':
-    'público: qualquer cliente pede em qualquer loja; o inquilino vem da loja',
+    'public: any customer orders in any store; the tenant comes from the store',
   'POST /api/orders/:id/payments':
-    'só com o cookie do próprio pedido, nunca com um papel (testado em payments.test.ts)',
+    "only with the order's own cookie, never with a role (tested in payments.test.ts)",
   'POST /api/payments/webhooks/:provider':
-    'fornecedor (simulado ou Stripe): autenticado pela assinatura HMAC sobre o corpo em bruto',
-  'GET /api/fake-provider/intents/:intentId': 'página do fornecedor simulado',
-  'POST /api/fake-provider/intents/:intentId/decision': 'página do fornecedor simulado',
-  'POST /api/devices/pairings': 'um ecrã ainda sem loja pede um código',
+    'provider (simulated or Stripe): authenticated by the HMAC signature over the raw body',
+  'GET /api/fake-provider/intents/:intentId': 'simulated provider page',
+  'POST /api/fake-provider/intents/:intentId/decision': 'simulated provider page',
+  'POST /api/devices/pairings': 'a screen with no store yet asks for a code',
   'POST /api/devices/pairings/claim':
-    'só com o segredo do próprio ecrã (testado em devices.test.ts)',
-  'GET /api/devices/me': 'só o próprio dispositivo',
+    "only with the screen's own secret (tested in devices.test.ts)",
+  'GET /api/devices/me': 'only the device itself',
   'GET /api/devices/pairings/stream':
-    'só com o segredo do próprio ecrã (testado em realtime.test.ts)',
-  'GET /api/stores/:sid/menu': 'público: o mesmo menu publicado, pelo id da loja',
-  'GET /api/me/sessions': 'só as sessões de quem pede',
+    "only with the screen's own secret (tested in realtime.test.ts)",
+  'GET /api/stores/:sid/menu': 'public: the same published menu, by store id',
+  'GET /api/me/sessions': "only the requester's sessions",
   'GET /api/me/orders':
-    'os pedidos de quem pede, em todas as cadeias: o filtro é a conta da sessão (testado em accounts.test.ts)',
-  'DELETE /api/me': 'só a conta de quem pede, com a palavra-passe',
-  'DELETE /api/me/sessions': 'só as sessões de quem pede',
-  'DELETE /api/me/sessions/:id': 'só uma sessão de quem pede (a de outro → 404, em team.test.ts)',
-  'GET /api/invites/:token': 'só com o token do convite (testado em team.test.ts)',
+    "the requester's orders, across all chains: the filter is the session account (tested in accounts.test.ts)",
+  'DELETE /api/me': "only the requester's account, with the password",
+  'DELETE /api/me/sessions': "only the requester's sessions",
+  'DELETE /api/me/sessions/:id':
+    "only one of the requester's sessions (someone else's → 404, in team.test.ts)",
+  'GET /api/invites/:token': 'only with the invite token (tested in team.test.ts)',
   'POST /api/invites/:token/accept':
-    'só com o token E a conta do email convidado (testado em team.test.ts)',
+    'only with the token AND the invited email account (tested in team.test.ts)',
 };
 
-describe('isolamento entre inquilinos', () => {
+describe('tenant isolation', () => {
   let ctx: TestContext;
   let a: SeededOrg;
   let b: SeededOrg;
@@ -276,17 +277,17 @@ describe('isolamento entre inquilinos', () => {
   const apiRoutes = () =>
     ctx.app.routeTable
       .filter((r) => r.url.startsWith('/api/') && !r.url.startsWith('/api/docs'))
-      .filter((r) => r.method !== 'HEAD') // gerados pelo Fastify para cada GET
+      .filter((r) => r.method !== 'HEAD') // generated by Fastify for each GET
       .map((r) => `${r.method} ${r.url}`);
 
-  it('todas as rotas da API estão classificadas', () => {
+  it('classifies every API route', () => {
     const unclassified = apiRoutes().filter(
       (key) => !(key in TENANT_ROUTES) && !(key in NOT_TENANT_SCOPED) && !(key in STREAM_ROUTES),
     );
     expect(unclassified, 'rotas novas sem entrada no teste de isolamento').toEqual([]);
   });
 
-  it('as listas não têm rotas que já não existem', () => {
+  it('has no routes in the lists that no longer exist', () => {
     const existing = new Set(apiRoutes());
     const stale = [
       ...Object.keys(TENANT_ROUTES),
@@ -298,7 +299,7 @@ describe('isolamento entre inquilinos', () => {
 
   describe.each(Object.entries(STREAM_ROUTES))('%s', (_key, build) => {
     for (const role of ['owner', 'storeManager', 'cashier', 'device'] as const) {
-      it(`${role} de outra organização → 404 antes de abrir`, async () => {
+      it(`returns 404 before opening to ${role} of another organization`, async () => {
         const res = await ctx.app.inject({
           method: 'GET',
           url: build(a),
@@ -318,11 +319,11 @@ describe('isolamento entre inquilinos', () => {
       method !== 'PUT' &&
       method !== 'DELETE'
     ) {
-      throw new Error(`Método sem suporte no teste: ${key}`);
+      throw new Error(`Method not supported by the test: ${key}`);
     }
 
     for (const role of ['owner', 'storeManager', 'cashier', 'device'] as const) {
-      it(`${role} de outra organização → 404, sem dados`, async () => {
+      it(`returns 404 and no data to ${role} of another organization`, async () => {
         const { url, payload, headers } = build(a);
         const res = await ctx.app.inject({
           method,
@@ -337,8 +338,8 @@ describe('isolamento entre inquilinos', () => {
       });
     }
 
-    // Corre DEPOIS dos intrusos: se mudar dados de A (ex.: arquivar), já não afeta nada.
-    it('o dono da própria organização chega lá (o 404 acima não é por acaso)', async () => {
+    // Runs AFTER the intruders: if it changes A's data (e.g. archiving), nothing else is affected.
+    it('lets the organization’s own owner through (the 404 above is not by chance)', async () => {
       const { url, payload, headers } = build(a);
       const res = await ctx.app.inject({
         method,
@@ -346,7 +347,7 @@ describe('isolamento entre inquilinos', () => {
         headers: { ...a.owner.headers, ...headers },
         ...(payload ? { payload } : {}),
       });
-      // Passou a guarda: pode ainda ser recusado por uma regra (409), mas não por acesso.
+      // It passed the guard: it may still be refused by a rule (409), but not by access.
       expect([401, 403, 404]).not.toContain(res.statusCode);
     });
   });

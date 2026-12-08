@@ -38,14 +38,14 @@ import type { OrdersService } from './service.ts';
 export const ORDER_COOKIE = 'comanda_order';
 const ORDER_ACCESS_MAX_AGE_S = 2 * 24 * 60 * 60;
 /**
- * No quiosque o cookie só serve para pagar ali mesmo: dura pouco, para o browser do
- * quiosque não acumular os cookies de centenas de clientes.
+ * At the kiosk the cookie only serves to pay right there: it is short-lived, so the kiosk
+ * browser does not pile up the cookies of hundreds of customers.
  */
 const KIOSK_ORDER_ACCESS_MAX_AGE_S = 30 * 60;
 
 /**
- * O cookie de acesso ao pedido fica preso ao caminho `/api/orders/<id>`: o browser só o
- * envia nos pedidos desse pedido, e um convidado pode ter vários pedidos, um cookie cada.
+ * The order access cookie is bound to the `/api/orders/<id>` path: the browser only sends
+ * it on that order's requests, and a guest can have several orders, one cookie each.
  */
 function setOrderCookie(
   reply: FastifyReply,
@@ -67,30 +67,30 @@ export interface OrderRouteOptions {
   guards: Guards;
   secureCookies: boolean;
   /**
-   * Anular é do módulo `payments` (num pedido pago, devolve o dinheiro), mas a ação é uma
-   * transição do pedido. Liga-se por função em `app.ts`: o `orders` não importa o
-   * `payments` (que já depende dele).
+   * Cancelling belongs to the `payments` module (on a paid order it returns the money), but
+   * the action is an order transition. It is wired by a function in `app.ts`: `orders` does
+   * not import `payments` (which already depends on it).
    */
   cancel(orderId: string, principal: Principal, who: AuditContext, reason: string): Promise<Order>;
-  /** Limites para criar pedidos (por minuto): por cliente e por organização. */
+  /** Order creation limits (per minute): per client and per organization. */
   orderRateLimit: {
     perClient: number;
     perOrganization: number;
-    /** A organização de uma loja (do `tenancy`), para a chave do limite por organização. */
+    /** A store's organization (from `tenancy`), for the per-organization limit key. */
     organizationOf(storeId: string): Promise<string | undefined>;
-    /** Onde se conta o limite por organização (Redis com várias instâncias). */
+    /** Where the per-organization limit is counted (Redis with several instances). */
     counter: HitCounter;
   };
 }
 
-/** As rotas `/stores/:sid/...` com guarda de loja têm sempre `storeId` no contexto. */
+/** `/stores/:sid/...` routes with a store guard always have `storeId` in the context. */
 function storeContext(request: Parameters<typeof accessOf>[0]): StoreContext {
   const { tenant } = accessOf(request);
-  if (tenant.storeId === undefined) throw new Error('Guarda de loja sem storeId');
+  if (tenant.storeId === undefined) throw new Error('Store guard without storeId');
   return { organizationId: tenant.organizationId, storeId: tenant.storeId };
 }
 
-/** O `sid` dos parâmetros, sem `as` (o gerador da chave do limite corre antes da validação tipada). */
+/** The `sid` from the params, without `as` (the limit key generator runs before typed validation). */
 function storeIdParam(params: unknown): string | undefined {
   return typeof params === 'object' &&
     params !== null &&
@@ -114,14 +114,14 @@ export function orderRoutes({
   const kitchenTags = ['cozinha e balcão'];
   const store = { store: 'sid' } as const;
   return async (app) => {
-    // ------------------------------------------------------------ limites para criar pedidos
-    // Dois limites na mesma rota, com os contadores no Redis (todas as instâncias contam
-    // juntas). O plugin só aplica UM limite por pedido, por isso o da organização é um
-    // contador próprio (`limitBy`). As chaves não dependem da rota: um pedido online e um
-    // da caixa gastam o mesmo limite da organização.
+    // ------------------------------------------------------------ order creation limits
+    // Two limits on the same route, with the counters in Redis (every instance counts
+    // together). The plugin applies only ONE limit per request, so the organization one is
+    // a counter of its own (`limitBy`). The keys do not depend on the route: an online order
+    // and a counter one spend the same organization limit.
     const createLimits = [
-      // Por cliente: o ecrã emparelhado, a pessoa com sessão ou, para um cliente anónimo,
-      // o IP (o real, pelo X-Forwarded-For do Caddy).
+      // Per client: the paired screen, the person with a session or, for an anonymous
+      // customer, the IP (the real one, through Caddy's X-Forwarded-For).
       app.rateLimit({
         max: orderRateLimit.perClient,
         timeWindow: '1 minute',
@@ -134,7 +134,7 @@ export function orderRoutes({
               : `order:ip:${request.ip}`;
         },
       }),
-      // Por organização ("vizinho barulhento"): o pico de uma cadeia não abranda as outras.
+      // Per organization ("noisy neighbour"): one chain's peak does not slow the others down.
       limitBy({
         counter: orderRateLimit.counter,
         max: orderRateLimit.perOrganization,
@@ -142,13 +142,13 @@ export function orderRoutes({
         key: async (request) => {
           const sid = storeIdParam(request.params);
           const organizationId = sid ? await orderRateLimit.organizationOf(sid) : undefined;
-          // Loja desconhecida: a rota responde 404 a seguir; a chave só não pode ser partilhada.
+          // Unknown store: the route answers 404 next; the key just must not be shared.
           return organizationId ? `order:org:${organizationId}` : `order:store:${sid ?? '?'}`;
         },
       }),
     ];
 
-    // ------------------------------------------------------------ filas dos ecrãs
+    // ------------------------------------------------------------ screen queues
     app.get(
       '/stores/:sid/kitchen',
       {
@@ -156,14 +156,14 @@ export function orderRoutes({
         schema: {
           tags: kitchenTags,
           security,
-          summary: 'A fila de uma posição: pedidos em curso com um ticket dela',
+          summary: 'A station queue: orders in progress with one of its tickets',
           params: StoreParams,
           querystring: StationQuery,
           response: { 200: OrderList, ...staffErrors },
         },
       },
       async (request) => {
-        // Um KDS de posição só vê a fila das SUAS posições.
+        // A station KDS only sees the queue of ITS stations.
         if (!canUseStation(accessOf(request), request.query.station)) {
           throw forbidden('Esta posição não é deste ecrã');
         }
@@ -186,7 +186,7 @@ export function orderRoutes({
         },
       },
       async (request) => {
-        // Como a fila: um KDS de posição só vê as SUAS posições.
+        // Like the queue: a station KDS only sees ITS stations.
         if (!canUseStation(accessOf(request), request.query.station)) {
           throw forbidden('Esta posição não é deste ecrã');
         }
@@ -201,7 +201,7 @@ export function orderRoutes({
         schema: {
           tags: kitchenTags,
           security,
-          summary: 'A montagem: pedidos pagos, em preparação e prontos',
+          summary: 'Assembly: paid, preparing and ready orders',
           params: StoreParams,
           response: { 200: OrderList, ...staffErrors },
         },
@@ -216,7 +216,7 @@ export function orderRoutes({
         schema: {
           tags: kitchenTags,
           security,
-          summary: 'O ecrã de estado: só números',
+          summary: 'The status board: numbers only',
           params: StoreParams,
           response: { 200: BoardView, 400: ApiError, 401: ApiError, 404: ApiError },
         },
@@ -224,7 +224,7 @@ export function orderRoutes({
       async (request) => service.board(storeContext(request)),
     );
 
-    // ------------------------------------------------------------ transições
+    // ------------------------------------------------------------ transitions
     app.post(
       '/orders/:id/tickets/:stationTypeId/transitions',
       {
@@ -232,7 +232,7 @@ export function orderRoutes({
         schema: {
           tags: kitchenTags,
           security,
-          summary: 'Avança o ticket de uma posição (start, done, undo até 60 s)',
+          summary: "Advances a station's ticket (start, done, undo within 60 s)",
           params: TicketParams,
           body: TicketTransition,
           response: { 200: Order, ...staffErrors, 409: ApiError },
@@ -282,7 +282,7 @@ export function orderRoutes({
         schema: {
           tags,
           security,
-          summary: 'Os pedidos da loja, do mais recente para o mais antigo (por cursor)',
+          summary: "The store's orders, newest first (by cursor)",
           params: StoreParams,
           querystring: OrderListQuery,
           response: { 200: OrderPage, ...staffErrors },
@@ -304,7 +304,7 @@ export function orderRoutes({
           body: CreateOrder,
           response: {
             201: Order,
-            200: Order, // a mesma Idempotency-Key: o mesmo pedido
+            200: Order, // the same Idempotency-Key: the same order
             400: ApiError,
             403: ApiError,
             404: ApiError,
@@ -331,7 +331,7 @@ export function orderRoutes({
     app.post(
       '/stores/:sid/pos/orders',
       {
-        // `order:create` também é do quiosque: a caixa exige, além disso, uma PESSOA.
+        // `order:create` also belongs to the kiosk: the counter additionally requires a PERSON.
         preHandler: [
           guards.requirePermission('order:create', store),
           guards.requireUser,
@@ -340,7 +340,7 @@ export function orderRoutes({
         schema: {
           tags: posTags,
           security,
-          summary: 'A caixa regista um pedido ao balcão (fica por pagar até se cobrar)',
+          summary: 'The counter records an order (unpaid until charged)',
           params: StoreParams,
           headers: IdempotencyHeaders,
           body: CreateOrder,
@@ -360,7 +360,7 @@ export function orderRoutes({
           request.body,
           request.headers['idempotency-key'],
         );
-        // Sem cookie do pedido: a equipa vê-o pela sua sessão (`order:view`).
+        // No order cookie: the staff sees it through their session (`order:view`).
         return reply.code(replayed ? 200 : 201).send(order);
       },
     );
@@ -372,7 +372,7 @@ export function orderRoutes({
         schema: {
           tags: posTags,
           security,
-          summary: 'As filas da caixa: a aguardar pagamento e prontos a entregar',
+          summary: 'The counter queues: awaiting payment and ready to hand over',
           params: StoreParams,
           response: { 200: PosView, ...staffErrors },
         },
@@ -387,7 +387,7 @@ export function orderRoutes({
         schema: {
           tags: ['contas e sessão'],
           security,
-          summary: 'Os meus pedidos (feitos com esta conta), em todas as cadeias, por cursor',
+          summary: 'My orders (placed with this account), across all chains, by cursor',
           querystring: MyOrdersQuery,
           response: { 200: MyOrdersPage, 400: ApiError, 401: ApiError, 403: ApiError },
         },
@@ -400,7 +400,7 @@ export function orderRoutes({
       {
         schema: {
           tags,
-          summary: 'Detalhe do pedido: o cliente que o fez, ou a equipa da loja',
+          summary: 'Order detail: the customer who placed it, or the store staff',
           params: OrderParams,
           response: { 200: Order, 400: ApiError, 404: ApiError },
         },

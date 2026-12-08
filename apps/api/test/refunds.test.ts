@@ -16,7 +16,7 @@ import {
 const TOTAL = 750;
 const REASON = 'Cliente desistiu';
 
-describe('anular e reembolsar (gerente, order:refund)', () => {
+describe('cancel and refund (manager, order:refund)', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   let other: SeededOrg;
@@ -73,8 +73,8 @@ describe('anular e reembolsar (gerente, order:refund)', () => {
     return id;
   };
 
-  describe('anular', () => {
-    it('um pedido por pagar: anulado, sem dinheiro a devolver', async () => {
+  describe('cancel', () => {
+    it('cancels an unpaid order with no money to return', async () => {
       const order = await placeOrder(ctx.app, org.storeId, org.catalog);
       const res = await cancel(order.id, org.storeManager);
       expect(res.statusCode, res.body).toBe(200);
@@ -83,7 +83,7 @@ describe('anular e reembolsar (gerente, order:refund)', () => {
       expect(res.json().refundedCents).toBe(0);
     });
 
-    it('um pedido pago online: devolve tudo, e sai da cozinha e do ecrã de estado', async () => {
+    it('refunds everything for an order paid online and removes it from the kitchen and the board', async () => {
       const order = await paidOnline();
       const published = vi.spyOn(ctx.bus, 'publish');
       const res = await cancel(order.id, org.storeManager);
@@ -102,20 +102,20 @@ describe('anular e reembolsar (gerente, order:refund)', () => {
       expect(queue.json().items.map((o: { id: string }) => o.id)).not.toContain(order.id);
     });
 
-    it('um pedido pago na caixa: devolve tudo pelo mesmo método', async () => {
+    it('refunds everything by the same method for an order paid at the counter', async () => {
       const id = await paidAtCounter();
       const res = await cancel(id, org.storeManager);
       expect(res.json().refundedCents).toBe(TOTAL);
     });
 
-    it('depois de um reembolso parcial, anular devolve só o que faltava', async () => {
+    it('returns only what was left after a partial refund', async () => {
       const order = await paidOnline();
       expect((await refund(order.id, org.storeManager, 200)).json().refundedCents).toBe(200);
       const res = await cancel(order.id, org.storeManager);
       expect(res.json().refundedCents).toBe(TOTAL);
     });
 
-    it('entregue, expirado ou já anulado → 409', async () => {
+    it('returns 409 for a collected, expired or already cancelled order', async () => {
       const order = await placeOrder(ctx.app, org.storeId, org.catalog);
       expect((await cancel(order.id, org.storeManager)).statusCode).toBe(200);
       expect((await cancel(order.id, org.storeManager)).statusCode).toBe(409);
@@ -128,7 +128,7 @@ describe('anular e reembolsar (gerente, order:refund)', () => {
       expect((await cancel(late.id, org.storeManager)).statusCode).toBe(409);
     });
 
-    it('dois gerentes ao mesmo tempo: exatamente um 200 e um 409', async () => {
+    it('returns exactly one 200 and one 409 when two managers cancel at the same time', async () => {
       const order = await paidOnline();
       const results = await Promise.all([
         cancel(order.id, org.storeManager),
@@ -137,7 +137,7 @@ describe('anular e reembolsar (gerente, order:refund)', () => {
       expect(results.map((r) => r.statusCode).sort()).toEqual([200, 409]);
     });
 
-    it('o motivo é obrigatório (400)', async () => {
+    it('returns 400 without a reason', async () => {
       const order = await placeOrder(ctx.app, org.storeId, org.catalog);
       expect((await cancel(order.id, org.storeManager, '')).statusCode).toBe(400);
       const noReason = await ctx.app.inject({
@@ -149,7 +149,7 @@ describe('anular e reembolsar (gerente, order:refund)', () => {
       expect(noReason.statusCode).toBe(400);
     });
 
-    it('a caixa e a cozinha não anulam (403); outra organização 404; sem sessão 401', async () => {
+    it('returns 403 to the cashier and the kitchen, 404 to another organization, and 401 without a session', async () => {
       const order = await paidOnline();
       expect((await cancel(order.id, org.cashier)).statusCode).toBe(403);
       expect((await cancel(order.id, kitchen)).statusCode).toBe(403);
@@ -158,8 +158,8 @@ describe('anular e reembolsar (gerente, order:refund)', () => {
     });
   });
 
-  describe('reembolso parcial', () => {
-    it('soma ao que já foi devolvido, sem mudar o estado do pedido', async () => {
+  describe('partial refund', () => {
+    it('adds to what was already refunded without changing the order status', async () => {
       const order = await paidOnline();
       const res = await refund(order.id, org.storeManager, 300);
       expect(res.statusCode, res.body).toBe(200);
@@ -167,12 +167,12 @@ describe('anular e reembolsar (gerente, order:refund)', () => {
       expect(res.json().status).toBe('paid');
     });
 
-    it('passar o que falta devolver → 422', async () => {
+    it('returns 422 when refunding more than what is left', async () => {
       const order = await paidOnline();
       expect((await refund(order.id, org.storeManager, TOTAL + 1)).statusCode).toBe(422);
     });
 
-    it('dois reembolsos em paralelo nunca passam o total: um 200 e um 422', async () => {
+    it('never exceeds the total with two refunds in parallel: one 200 and one 422', async () => {
       const order = await paidOnline();
       const results = await Promise.all([
         refund(order.id, org.storeManager, 500),
@@ -187,24 +187,24 @@ describe('anular e reembolsar (gerente, order:refund)', () => {
       expect(after.json().refundedCents).toBe(500);
     });
 
-    it('um pedido por pagar ou anulado não se reembolsa (409)', async () => {
+    it('returns 409 when refunding an unpaid or cancelled order', async () => {
       const unpaid = await placeOrder(ctx.app, org.storeId, org.catalog);
       expect((await refund(unpaid.id, org.storeManager, 100)).statusCode).toBe(409);
       await cancel(unpaid.id, org.storeManager);
       expect((await refund(unpaid.id, org.storeManager, 100)).statusCode).toBe(409);
     });
 
-    it('a caixa não reembolsa (403); valor 0 → 400', async () => {
+    it('returns 403 to the cashier and 400 for an amount of 0', async () => {
       const order = await paidOnline();
       expect((await refund(order.id, org.cashier, 100)).statusCode).toBe(403);
       expect((await refund(order.id, org.storeManager, 0)).statusCode).toBe(400);
     });
   });
 
-  describe('as filas só mostram as últimas 12 horas', () => {
-    it('um pedido pago há 13 horas sai da cozinha e do ecrã, mas fica na lista da loja', async () => {
+  describe('queues show only the last 12 hours', () => {
+    it('drops an order paid 13 hours ago from the kitchen and the board, but keeps it in the store list', async () => {
       const order = await paidOnline();
-      // Um pedido "esquecido" de ontem: recua-se a hora do pagamento.
+      // A "forgotten" order from yesterday: move the payment time back.
       await mongoose.connection
         .collection<{ _id: string; paidAt?: Date }>('orders')
         .updateOne(
@@ -225,13 +225,13 @@ describe('anular e reembolsar (gerente, order:refund)', () => {
 
       const list = await get(`/api/stores/${org.storeId}/orders?status=paid&limit=100`);
       expect(list.json().items.map((o: { id: string }) => o.id)).toContain(order.id);
-      // E o gerente resolve-o na lista: anula-o.
+      // And the manager resolves it from the list: cancels it.
       expect((await cancel(order.id, org.storeManager)).statusCode).toBe(200);
     });
   });
 
-  describe('lista de pedidos da loja', () => {
-    it('pagina por cursor, sem repetir nem saltar pedidos', async () => {
+  describe('store order list', () => {
+    it('paginates by cursor without repeating or skipping orders', async () => {
       for (let i = 0; i < 3; i += 1) await placeOrder(ctx.app, org.storeId, org.catalog);
       const get = (query: string) =>
         ctx.app.inject({
@@ -251,7 +251,7 @@ describe('anular e reembolsar (gerente, order:refund)', () => {
       expect((await get('cursor=nao-e-um-cursor')).statusCode).toBe(400);
     });
 
-    it('a cozinha (`order:view`) vê a lista; outra organização 404', async () => {
+    it('shows the list to the kitchen (`order:view`), and returns 404 to another organization', async () => {
       const url = `/api/stores/${org.storeId}/orders`;
       expect(
         (await ctx.app.inject({ method: 'GET', url, headers: kitchen.headers })).statusCode,

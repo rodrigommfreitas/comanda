@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import mongoose, { Schema } from 'mongoose';
 
-/** Quanto tempo se guarda cada evento para a retoma (plano, §7 e §8). */
+/** How long each event is kept for resuming (plan, §7 and §8). */
 export const EVENT_TTL_S = 24 * 60 * 60;
 
 /**
- * Privado ao módulo `realtime`. Os eventos recentes de cada loja, para reenviar a quem
- * religar com `Last-Event-ID`. Só de inserção; o índice TTL apaga-os ao fim de 24 h.
+ * Private to the `realtime` module. Each store's recent events, to resend to whoever
+ * reconnects with `Last-Event-ID`. Insert-only; the TTL index deletes them after 24 h.
  */
 const eventSchema = new Schema(
   {
@@ -20,12 +20,12 @@ const eventSchema = new Schema(
   },
   { versionKey: false },
 );
-// A retoma: "os eventos desta loja depois do n.º X", por ordem. Único: um seq por loja.
+// Resuming: "this store's events after no. X", in order. Unique: one seq per store.
 eventSchema.index({ storeId: 1, seq: 1 }, { unique: true });
-// TTL: o MongoDB apaga sozinho os documentos com mais de 24 h.
+// TTL: MongoDB deletes documents older than 24 h on its own.
 eventSchema.index({ createdAt: 1 }, { expireAfterSeconds: EVENT_TTL_S });
 
-/** O último seq de cada loja: `_id` = storeId, e um `$inc` atómico. */
+/** Each store's last seq: `_id` = storeId, with an atomic `$inc`. */
 const sequenceSchema = new Schema(
   { _id: { type: String, required: true }, seq: { type: Number, required: true, default: 0 } },
   { versionKey: false },

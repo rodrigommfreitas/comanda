@@ -16,23 +16,23 @@ function isBusEvent(value: unknown): value is BusEvent {
 }
 
 /**
- * Bus sobre Redis Pub/Sub: um evento publicado por QUALQUER processo (uma instância da
- * API, ou o worker) chega a todas as instâncias que tenham o canal subscrito.
+ * Bus over Redis Pub/Sub: an event published by ANY process (an API instance, or the
+ * worker) reaches every instance that has the channel subscribed.
  *
- * São precisas duas ligações: uma ligação em modo de subscrição só aceita comandos de
- * subscrição, por isso publica-se pela outra. Cada canal do Redis é subscrito uma vez
- * por processo, quando aparece o primeiro interessado, e larga-se com o último.
+ * Two connections are needed: a connection in subscriber mode only accepts subscription
+ * commands, so publishing goes through the other one. Each Redis channel is subscribed
+ * once per process, when the first listener appears, and dropped with the last one.
  *
- * As subscrições só se enviam com a ligação `ready`, e TODAS se repetem a cada `ready`
- * (arranque e cada religação). Porquê: o ioredis deixa passar um SUBSCRIBE ainda durante
- * o `connect`; a ligação entra em modo de subscrição, a verificação que o ioredis faz a
- * seguir (INFO) falha, ele religa, e como nunca chegou a `ready` não guarda as
- * subscrições para as repor. O canal `principals` ficava perdido em silêncio, e revogar
- * um ecrã deixava de fechar as ligações (apanhado pelo e2e).
+ * Subscriptions are only sent with the connection `ready`, and ALL of them are repeated on
+ * every `ready` (startup and each reconnect). Why: ioredis lets a SUBSCRIBE through while
+ * still in `connect`; the connection enters subscriber mode, the check ioredis runs next
+ * (INFO) fails, it reconnects, and since it never reached `ready` it does not keep the
+ * subscriptions to restore them. The `principals` channel was silently lost, and revoking
+ * a screen stopped closing its connections (caught by the e2e suite).
  *
- * Como no Pub/Sub do Redis, a entrega é "no máximo uma vez": um processo desligado perde
- * os eventos desse intervalo. Por isso os eventos são só avisos e os ecrãs voltam a ler
- * o estado por REST ao religar.
+ * As with Redis Pub/Sub, delivery is "at most once": a disconnected process loses the
+ * events of that interval. That is why events are only notices and the screens read the
+ * state again over REST on reconnect.
  */
 export class RedisEventBus implements EventBus {
   private readonly pub: Redis;
@@ -41,9 +41,9 @@ export class RedisEventBus implements EventBus {
 
   constructor(url: string, onError: (error: unknown) => void = defaultOnError) {
     this.pub = new Redis(url, { lazyConnect: false });
-    // Um só mecanismo de repor as subscrições: o nosso, no `ready` (ver acima).
+    // A single mechanism to restore subscriptions: ours, on `ready` (see above).
     this.sub = new Redis(url, { lazyConnect: false, autoResubscribe: false });
-    // Sem um ouvinte de `error`, o ioredis escreve "Unhandled error event". Ele religa sozinho.
+    // Without an `error` listener, ioredis prints "Unhandled error event". It reconnects on its own.
     this.pub.on('error', onError);
     this.sub.on('error', onError);
     this.sub.on('ready', () => {
@@ -74,7 +74,7 @@ export class RedisEventBus implements EventBus {
     if (!subscribers) {
       subscribers = new Set();
       this.handlers.set(channel, subscribers);
-      // Antes do `ready`, fica só no mapa: o ouvinte do `ready` subscreve-o.
+      // Before `ready`, it only goes into the map: the `ready` listener subscribes it.
       if (this.sub.status === 'ready') void this.sub.subscribe(channel).catch(() => undefined);
     }
     subscribers.add(handler);
@@ -89,7 +89,7 @@ export class RedisEventBus implements EventBus {
     };
   }
 
-  /** Espera até a ligação estar pronta e as subscrições ativas no Redis (para os testes). */
+  /** Waits until the connection is ready and the subscriptions are active in Redis (for tests). */
   async ready(): Promise<void> {
     if (this.sub.status !== 'ready') {
       await new Promise<void>((resolve) => this.sub.once('ready', () => resolve()));

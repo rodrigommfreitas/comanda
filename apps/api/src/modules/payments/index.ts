@@ -7,14 +7,14 @@ import { createPaymentsService } from './service.ts';
 import { StripePaymentProvider, type StripeApi } from './stripe-provider.ts';
 
 /**
- * API pública do módulo `payments`. O fornecedor do pedido online é a Stripe quando há
- * `stripe` (a chave de teste na config); senão, o simulado. O quiosque usa sempre o
- * simulado (faz de terminal de cartões).
+ * Public API of the `payments` module. The online order provider is Stripe when there is
+ * `stripe` (the test key in the config); otherwise, the simulator. The kiosk always uses
+ * the simulator (it plays the card terminal).
  */
 export function createPaymentsModule(deps: {
   orders: OrdersService;
   fakePaymentSecret: string;
-  /** A Stripe, se estiver configurada: o cliente da API e o "signing secret" do webhook. */
+  /** Stripe, if configured: the API client and the webhook "signing secret". */
   stripe: { api: StripeApi; webhookSecret: string; publicUrl: string } | null;
   audit: AuditRecorder;
   log: (message: string, data: object) => void;

@@ -4,9 +4,9 @@ import { expectNoSeriousA11yViolations, pairScreen, signedInPage } from './helpe
 const KIOSK = { width: 1080, height: 1920 };
 
 /*
- * UM quiosque emparelhado para o ficheiro inteiro: emparelhar tem um limite por IP
- * (contra adivinhar códigos), e um ecrã novo por teste chegava lá depressa. Os testes
- * abrem contextos novos com a credencial guardada (o cookie do dispositivo).
+ * ONE paired kiosk for the whole file: pairing has a per-IP limit (against guessing
+ * codes), and a new screen per test would reach it quickly. The tests open new
+ * contexts with the stored credential (the device cookie).
  */
 test.describe.configure({ mode: 'serial' });
 let kioskState: BrowserContextOptions['storageState'];
@@ -30,11 +30,11 @@ async function openKiosk(browser: Browser) {
 }
 
 /**
- * O plano (§12) pede este fluxo em cinco contextos ao mesmo tempo: o quiosque pede e
- * escolhe "pagar na caixa" → a caixa recebe em dinheiro e dá o troco → a posição faz →
- * a montagem marca pronto → o ecrã de estado mostra o número → a caixa entrega.
+ * The plan (§12) asks for this flow in five contexts at the same time: the kiosk orders
+ * and picks "pay at the counter" → the counter takes cash and gives change → the station
+ * cooks → assembly marks it ready → the status board shows the number → the counter hands it over.
  */
-test('quiosque → caixa → cozinha → ecrã de estado → entrega, em direto', async ({
+test('runs kiosk → counter → kitchen → status board → handover live', async ({
   browser,
   request,
 }) => {
@@ -59,7 +59,7 @@ test('quiosque → caixa → cozinha → ecrã de estado → entrega, em direto'
   }
   await expectNoSeriousA11yViolations(pos);
 
-  // --- o quiosque, em inglês, para levar, a pagar na caixa
+  // --- the kiosk, in English, take away, paying at the counter
   await expectNoSeriousA11yViolations(kiosk);
   await kiosk.getByRole('button', { name: 'English' }).click();
   await kiosk.getByRole('button', { name: 'Take away' }).click();
@@ -74,7 +74,7 @@ test('quiosque → caixa → cozinha → ecrã de estado → entrega, em direto'
   const number = ((await kiosk.getByRole('heading', { level: 1 }).textContent()) ?? '').trim();
   expect(number).toMatch(/^[A-Z]-\d{3}$/);
 
-  // --- aparece na caixa sem recarregar; cobra-se em dinheiro, com troco
+  // --- it appears at the counter without reloading; charged in cash, with change
   const awaiting = pos.getByRole('region', { name: /A aguardar pagamento/ });
   await awaiting.getByRole('button', { name: `Cobrar ${number}` }).click();
   const charge = pos.getByRole('dialog', { name: `Cobrar ${number}` });
@@ -88,16 +88,16 @@ test('quiosque → caixa → cozinha → ecrã de estado → entrega, em direto'
   await charge.getByRole('button', { name: 'Fechar' }).click();
   await expect(awaiting.getByRole('button', { name: `Cobrar ${number}` })).toHaveCount(0);
 
-  // --- a cozinha prepara, a montagem marca pronto, o ecrã mostra
+  // --- the kitchen cooks, assembly marks it ready, the board shows it
   await grill.getByRole('button', { name: `Começar ${number}` }).click();
   await grill.getByRole('button', { name: `Feito ${number}` }).click();
-  // O número do dia repete-se noutros dias: nos dados partilhados pode haver um "A-002"
-  // de ontem por acabar. O deste pedido é o que fica ativo.
+  // The daily number repeats on other days: the shared data may hold an unfinished "A-002"
+  // from yesterday. This order's one is the enabled button.
   await assembly.getByRole('button', { name: `Marcar pronto ${number}`, disabled: false }).click();
   const readyList = board.getByRole('list', { name: 'Números prontos' });
   await expect(readyList.getByText(number, { exact: true })).toBeVisible();
 
-  // --- a caixa entrega: sai do ecrã de estado
+  // --- the counter hands it over: it leaves the status board
   const ready = pos.getByRole('region', { name: /Prontos para entregar/ });
   await ready.getByRole('button', { name: `Entregar ${number}` }).click();
   await expect(readyList.getByText(number, { exact: true })).toHaveCount(0);
@@ -105,16 +105,13 @@ test('quiosque → caixa → cozinha → ecrã de estado → entrega, em direto'
   for (const page of [pos, grill, assembly, board, kiosk]) await page.context().close();
 });
 
-test('a caixa regista um pedido ao balcão e cobra-o com multibanco', async ({
-  browser,
-  request,
-}) => {
+test('records a counter order and charges it by card', async ({ browser, request }) => {
   const menu = await (await request.get('/api/menus/demo/centro')).json();
   const pos = await signedInPage(browser, 'caixa@demo.comanda');
   await pos.goto(`/pos?store=${menu.store.id}`);
   await expect(pos.getByText('Ligado em direto')).toBeVisible();
 
-  // A pesquisa: Enter abre o produto com esse nome (há também o "Menu Clássico").
+  // Search: Enter opens the product with that name (there is also the "Menu Clássico").
   await pos.getByRole('searchbox', { name: 'Procurar produto' }).fill('clássico');
   await pos.getByRole('searchbox', { name: 'Procurar produto' }).press('Enter');
   await pos
@@ -132,11 +129,9 @@ test('a caixa regista um pedido ao balcão e cobra-o com multibanco', async ({
   await pos.context().close();
 });
 
-test('o quiosque pergunta "Ainda está aí?" aos 60 s e apaga o pedido aos 75 s', async ({
-  browser,
-}) => {
+test('asks "Ainda está aí?" at 60 s and clears the kiosk order at 75 s', async ({ browser }) => {
   const kiosk = await openKiosk(browser);
-  // O relógio do Playwright: avança o tempo em vez de esperar 75 s.
+  // Playwright's clock: advances time instead of waiting 75 s.
   await kiosk.clock.install();
   await kiosk.goto('/kiosk');
 
@@ -152,12 +147,12 @@ test('o quiosque pergunta "Ainda está aí?" aos 60 s e apaga o pedido aos 75 s'
   await kiosk.clock.fastForward(61_000);
   const stillThere = kiosk.getByRole('dialog', { name: 'Ainda está aí?' });
   await expect(stillThere).toBeVisible();
-  // Continuar recomeça a contagem e mantém o pedido.
+  // Continuing restarts the countdown and keeps the order.
   await stillThere.getByRole('button', { name: 'Continuar o pedido' }).click();
   await expect(stillThere).toBeHidden();
   await expect(kiosk.getByRole('button', { name: 'Menos um: Clássico' })).toBeVisible();
 
-  // Sem resposta: aos 75 s volta ao início, sem o pedido.
+  // No answer: at 75 s it goes back to the start, without the order.
   await kiosk.clock.fastForward(76_000);
   await expect(kiosk.getByRole('button', { name: 'Português' })).toBeVisible();
   await kiosk.getByRole('button', { name: 'Português' }).click();
@@ -166,7 +161,7 @@ test('o quiosque pergunta "Ainda está aí?" aos 60 s e apaga o pedido aos 75 s'
   await kiosk.context().close();
 });
 
-test('sem rede, o quiosque fica "temporariamente indisponível" e não aceita pedidos', async ({
+test('shows the kiosk as "temporariamente indisponível" and refuses orders when offline', async ({
   browser,
 }) => {
   const kiosk = await openKiosk(browser);
@@ -182,20 +177,20 @@ test('sem rede, o quiosque fica "temporariamente indisponível" e não aceita pe
   await expect(payHere).toBeEnabled();
 
   await kiosk.context().setOffline(true);
-  // (O Next tem um `alert` seu, vazio, que anuncia as mudanças de página: filtra-se.)
+  // (Next has its own empty `alert` that announces page changes: filter it out.)
   const unavailable = kiosk
     .getByRole('alert')
     .filter({ hasText: 'Temporariamente indisponível. Peça na caixa, por favor.' });
   await expect(unavailable).toBeVisible();
   await expect(payHere).toBeDisabled();
   await expect(kiosk.getByRole('button', { name: 'Pagar na caixa' })).toBeDisabled();
-  // O menu e o carrinho continuam à vista.
+  // The menu and the cart stay visible.
   await expect(kiosk.getByRole('button', { name: /^Clássico/ })).toBeVisible();
   await expectNoSeriousA11yViolations(kiosk);
 
   await kiosk.context().setOffline(false);
-  // Se a ligação SSE também caiu, o browser só volta a ligar ao fim de uns segundos (o
-  // `retry` do EventSource), e o quiosque espera por ela: daí o prazo maior.
+  // If the SSE connection also dropped, the browser only reconnects after a few seconds
+  // (the EventSource `retry`), and the kiosk waits for it: hence the longer timeout.
   await expect(unavailable).toHaveCount(0, { timeout: 15_000 });
   await expect(payHere).toBeEnabled();
   await kiosk.context().close();

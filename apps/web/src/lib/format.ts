@@ -1,14 +1,14 @@
 import type { Allergen } from '@comanda/contract';
 
-/** Cêntimos → "6,50 €". O valor vem sempre do servidor; aqui só se formata. */
+/** Cents → "6,50 €". The value always comes from the server; this only formats it. */
 export function formatMoney(cents: number, currency: string): string {
   return new Intl.NumberFormat('pt-PT', { style: 'currency', currency }).format(cents / 100);
 }
 
 /**
- * O que o gestor escreve num campo de preço ("6,50", "6.5", "6") → cêntimos inteiros.
- * Vazio → undefined (sem preço nesta tabela); inválido → null. Sem vírgula flutuante:
- * "0,10" é 10 cêntimos, e não 0.1 × 100 = 10.000000000000002.
+ * What the manager types in a price field ("6,50", "6.5", "6") → whole cents.
+ * Empty → undefined (no price in this list); invalid → null. No floating point:
+ * "0,10" is 10 cents, not 0.1 × 100 = 10.000000000000002.
  */
 export function parseEuros(text: string): number | null | undefined {
   const value = text.trim();
@@ -19,7 +19,7 @@ export function parseEuros(text: string): number | null | undefined {
   return Number(euros) * 100 + Number(cents.padEnd(2, '0'));
 }
 
-/** Cêntimos → "6,50" (para pôr num campo de texto). */
+/** Cents → "6,50" (to put in a text field). */
 export function centsToInput(cents: number | undefined): string {
   return cents === undefined ? '' : (cents / 100).toFixed(2).replace('.', ',');
 }

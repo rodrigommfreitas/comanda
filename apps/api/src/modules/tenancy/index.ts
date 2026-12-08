@@ -11,11 +11,11 @@ import { createTeamService, type UserCard } from './team.ts';
 import { teamRoutes } from './team-routes.ts';
 
 /**
- * API pública do módulo `tenancy`: organizações, lojas, membros, convites e resolução de
- * acesso. É a única coisa que os outros módulos podem importar daqui.
+ * Public API of the `tenancy` module: organizations, stores, members, invites and access
+ * resolution. It is the only thing other modules may import from here.
  *
- * `users` e `audit` vêm de módulos criados DEPOIS deste (o `identity` depende do
- * `tenancy`): são funções, chamadas só quando chega um pedido.
+ * `users` and `audit` come from modules created AFTER this one (`identity` depends on
+ * `tenancy`): they are functions, called only when a request arrives.
  */
 export function createTenancyModule(deps: {
   users(ids: string[]): Promise<Map<string, UserCard>>;

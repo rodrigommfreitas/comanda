@@ -3,13 +3,13 @@ import type { MenuSnapshot } from './repository.ts';
 
 type SnapshotProduct = MenuSnapshot['products'][number];
 
-/** Uma fotografia com o que ela é: o rascunho, uma versão (o id) ou um menu vazio. */
+/** A snapshot with what it is: the draft, a version (the id) or an empty menu. */
 export interface LabeledSnapshot {
   label: 'draft' | 'empty' | string;
   snapshot: MenuSnapshot;
 }
 
-/** O "antes" quando ainda nada foi publicado: tudo o que há no rascunho aparece como novo. */
+/** The "before" when nothing has been published yet: everything in the draft shows as new. */
 export const EMPTY_SNAPSHOT: MenuSnapshot = {
   categories: [],
   stationTypes: [],
@@ -19,7 +19,7 @@ export const EMPTY_SNAPSHOT: MenuSnapshot = {
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'pt');
 
-/** Os grupos de opções em texto: "Tamanho (1–1): Normal, Grande; Extras (0–3): Bacon". */
+/** The option groups as text: "Size (1–1): Regular, Large; Extras (0–3): Bacon". */
 function optionsText(product: SnapshotProduct): string {
   return product.optionGroups
     .map(
@@ -33,11 +33,11 @@ const priceIn = (prices: PriceEntry[], listId: string) =>
   prices.find((p) => p.priceListId === listId)?.cents;
 
 /**
- * O que muda de `from` para `to`, em dados prontos a mostrar. Uma função PURA (sem base
- * de dados nem relógio): testa-se com duas fotografias escritas à mão.
+ * What changes from `from` to `to`, as ready-to-show data. A PURE function (no database
+ * and no clock): tested with two hand-written snapshots.
  *
- * Os produtos comparam-se pelo id (renomear não é "tirar um e pôr outro"). Os preços,
- * por tabela: do produto e de cada opção que exista numa das duas fotografias.
+ * Products are compared by id (renaming is not "removing one and adding another"). Prices,
+ * per price list: the product's and each option's that exists in either snapshot.
  */
 export function diffSnapshots(from: LabeledSnapshot, to: LabeledSnapshot): MenuDiff {
   const a = from.snapshot;
@@ -47,7 +47,7 @@ export function diffSnapshots(from: LabeledSnapshot, to: LabeledSnapshot): MenuD
   const stationName = (snapshot: MenuSnapshot, id: string | undefined) =>
     id === undefined ? undefined : (snapshot.stationTypes.find((s) => s.id === id)?.name ?? '?');
 
-  // Categorias: pelo id.
+  // Categories: by id.
   const before = new Map(a.categories.map((c) => [c.id, c]));
   const after = new Map(b.categories.map((c) => [c.id, c]));
   const categories: MenuDiff['categories'] = {
@@ -59,7 +59,7 @@ export function diffSnapshots(from: LabeledSnapshot, to: LabeledSnapshot): MenuD
     }),
   };
 
-  // As tabelas das duas fotografias (uma tabela nova só tem preços no `to`).
+  // The price lists of both snapshots (a new list only has prices in `to`).
   const priceLists = new Map([...a.priceLists, ...b.priceLists].map((l) => [l.id, l.name]));
 
   const oldProducts = new Map(a.products.map((p) => [p.id, p]));
@@ -91,7 +91,7 @@ export function diffSnapshots(from: LabeledSnapshot, to: LabeledSnapshot): MenuD
     compare('image', prev.imageId, next.imageId);
     compare('options', optionsText(prev), optionsText(next));
 
-    // Preços: o produto e cada opção (pelo id), em cada tabela.
+    // Prices: the product and each option (by id), in each price list.
     const prices: PriceChange[] = [];
     const priceRows: { item: string; before: PriceEntry[]; after: PriceEntry[] }[] = [
       { item: next.name, before: prev.prices, after: next.prices },

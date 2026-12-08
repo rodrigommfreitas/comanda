@@ -4,22 +4,22 @@ import { OrderModel } from './model.ts';
 import type { MoneyRow, SalesFacts, SalesFilter, SalesRepository } from './sales.ts';
 
 /**
- * Os índices dos relatórios, indicados com `hint`. O MongoDB escolhe o plano pelo que
- * dá os primeiros ~100 resultados mais depressa, e aí o `{ storeId, createdAt }` ganhava
- * (os pedidos recentes saem logo) — mas um relatório lê TODO o intervalo, e com ele
- * lia todos os pedidos da loja. Medido com `pnpm explain` (docs/indexes.md).
+ * The report indexes, given with `hint`. MongoDB picks the plan by whichever returns the
+ * first ~100 results fastest, and there `{ storeId, createdAt }` won (recent orders come
+ * out right away) — but a report reads the WHOLE range, and with it read every order of
+ * the store. Measured with `pnpm explain` (docs/indexes.md).
  */
 export const STORE_REPORT_INDEX = { storeId: 1, businessDate: 1, number: 1 } as const;
 export const ORG_REPORT_INDEX = { organizationId: 1, businessDate: 1 } as const;
 
-/** Os três valores de dinheiro, num `$group`. */
+/** The three money values, in a `$group`. */
 const MONEY = {
   orders: { $sum: 1 },
   grossCents: { $sum: '$totalCents' },
   refundedCents: { $sum: { $ifNull: ['$refundedCents', 0] } },
 };
 
-/** Segundos entre dois instantes, ou null se faltar um (o `$percentile` ignora null). */
+/** Seconds between two instants, or null if one is missing (`$percentile` ignores null). */
 const secondsBetween = (start: string, end: string) => ({
   $cond: [
     { $and: [{ $gt: [start, null] }, { $gt: [end, null] }] },
@@ -49,16 +49,16 @@ const pair = (values: (number | null)[]): [number, number] | null => {
 };
 
 /**
- * Os relatórios numa só agregação: `$match` primeiro (pelo índice), depois um `$facet`
- * com um ramo por bloco. O dia é o `businessDate` (o dia LOCAL da loja), por isso uma
- * loja nos Açores e outra em Lisboa contam cada uma o seu dia.
+ * The reports in a single aggregation: `$match` first (through the index), then a `$facet`
+ * with one branch per block. The day is the `businessDate` (the store's LOCAL day), so a
+ * store in the Azores and another in Lisbon each count their own day.
  *
- * Índices: na loja, `{ storeId, businessDate, number }` (o único do número do dia);
- * na cadeia, `{ organizationId, businessDate }`. Ver docs/indexes.md.
+ * Indexes: for the store, `{ storeId, businessDate, number }` (the unique daily-number one);
+ * for the chain, `{ organizationId, businessDate }`. See docs/indexes.md.
  */
 export class MongoSalesRepository implements SalesRepository {
   async facts(ctx: TenantContext, filter: SalesFilter): Promise<SalesFacts> {
-    // A hora local de cada pedido: um `$switch` com o fuso de cada loja.
+    // Each order's local hour: a `$switch` with each store's time zone.
     const timezone =
       filter.storeId !== undefined
         ? (filter.timezones.get(filter.storeId) ?? 'UTC')
@@ -78,7 +78,7 @@ export class MongoSalesRepository implements SalesRepository {
           ...(filter.storeId !== undefined
             ? { storeId: filter.storeId }
             : { organizationId: ctx.organizationId }),
-          // Sempre o inquilino, mesmo com a loja (que já é dele: defesa em profundidade).
+          // Always the tenant, even with the store (which already belongs to it: defence in depth).
           organizationId: ctx.organizationId,
           businessDate: { $gte: filter.from, $lte: filter.to },
           paidAt: { $exists: true },
@@ -100,13 +100,13 @@ export class MongoSalesRepository implements SalesRepository {
           ],
           byDay: [{ $group: { _id: '$businessDate', ...MONEY } }],
           topProducts: [
-            // Os anulados não contam como vendidos.
+            // Cancelled orders do not count as sold.
             { $match: { cancelledAt: { $exists: false } } },
             { $unwind: '$items' },
             {
               $group: {
                 _id: '$items.productId',
-                // O nome mais recente (o pedido guarda a cópia do nome de cada versão).
+                // The most recent name (the order keeps a copy of each version's name).
                 name: { $last: '$items.name' },
                 quantity: { $sum: '$items.quantity' },
                 revenueCents: { $sum: '$items.lineTotalCents' },
@@ -128,7 +128,7 @@ export class MongoSalesRepository implements SalesRepository {
               $group: {
                 _id: '$storeId',
                 measured: { $sum: 1 },
-                // MongoDB 7+: mediana e percentil 90 numa só passagem.
+                // MongoDB 7+: median and 90th percentile in a single pass.
                 prep: { $percentile: { input: '$prep', p: [0.5, 0.9], method: 'approximate' } },
                 collect: {
                   $percentile: { input: '$collect', p: [0.5, 0.9], method: 'approximate' },

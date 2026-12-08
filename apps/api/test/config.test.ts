@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig } from '../src/config.ts';
 
 describe('loadConfig', () => {
-  it('aplica os valores por omissão e converte o PORT', () => {
+  it('applies the defaults and converts PORT', () => {
     const config = loadConfig({ MONGO_URL: 'mongodb://x', PORT: '4000', PATH: '/bin' });
     expect(config).toEqual({
       NODE_ENV: 'development',
@@ -22,34 +22,34 @@ describe('loadConfig', () => {
       ORG_ORDER_RATE_LIMIT_MAX: 600,
       INSTANCE_ID: hostname(),
       FAKE_PAYMENT_SECRET: 'dev-only-fake-payment-secret-change-me-in-production',
-      // Sem S3_ENDPOINT, as fotos ficam em memória.
+      // Without S3_ENDPOINT, images are kept in memory.
       S3_BUCKET: 'comanda-images',
       S3_REGION: 'us-east-1',
     });
   });
 
-  it('falha no arranque se faltar o MONGO_URL', () => {
+  it('fails at startup when MONGO_URL is missing', () => {
     expect(() => loadConfig({})).toThrow(ConfigError);
   });
 
-  it('falha com um NODE_ENV desconhecido', () => {
+  it('fails with an unknown NODE_ENV', () => {
     expect(() => loadConfig({ MONGO_URL: 'mongodb://x', NODE_ENV: 'staging' })).toThrow(/NODE_ENV/);
   });
 
-  it('Stripe: só chaves de teste, e a chave com o segredo do webhook', () => {
+  it('accepts only Stripe test keys, and only together with the webhook secret', () => {
     const base = { MONGO_URL: 'mongodb://x' };
     const secret = { STRIPE_WEBHOOK_SECRET: 'whsec_abc123' };
     expect(
       loadConfig({ ...base, ...secret, STRIPE_SECRET_KEY: 'sk_test_abc123' }).STRIPE_SECRET_KEY,
     ).toBe('sk_test_abc123');
-    // Uma chave real (dinheiro a sério) não arranca.
+    // A live key (real money) does not start.
     expect(() => loadConfig({ ...base, ...secret, STRIPE_SECRET_KEY: 'sk_live_abc123' })).toThrow(
       /STRIPE_SECRET_KEY/,
     );
     expect(() => loadConfig({ ...base, STRIPE_SECRET_KEY: 'sk_test_abc123' })).toThrow(
       /vão juntas/,
     );
-    // Vazias no .env (`STRIPE_SECRET_KEY=`) contam como ausentes.
+    // Empty values in .env (`STRIPE_SECRET_KEY=`) count as absent.
     const empty = loadConfig({ ...base, STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '' });
     expect(empty.STRIPE_SECRET_KEY).toBeUndefined();
   });

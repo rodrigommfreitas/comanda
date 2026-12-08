@@ -4,8 +4,8 @@ import { ApiError } from '@comanda/contract';
 import { buildTestApp } from './helpers/build-test-app.ts';
 
 /**
- * O error handler é o único sítio que produz `ApiError`. Testamo-lo com rotas
- * registadas só aqui, antes de a app ficar pronta.
+ * The error handler is the only place that produces an `ApiError`. We test it with routes
+ * registered only here, before the app is ready.
  */
 describe('error handler', () => {
   let ctx: Awaited<ReturnType<typeof buildTestApp>>;
@@ -30,7 +30,7 @@ describe('error handler', () => {
     await ctx.close();
   });
 
-  it('corpo inválido → 400 com details e requestId', async () => {
+  it('returns 400 with details and requestId when the body is invalid', async () => {
     const res = await ctx.app.inject({ method: 'POST', url: '/test/closed', payload: {} });
     expect(res.statusCode).toBe(400);
     const body = res.json();
@@ -41,7 +41,7 @@ describe('error handler', () => {
     );
   });
 
-  it('propriedade a mais → 400, e não é apagada em silêncio', async () => {
+  it('returns 400 for an extra property instead of silently removing it', async () => {
     const res = await ctx.app.inject({
       method: 'POST',
       url: '/test/closed',
@@ -53,7 +53,7 @@ describe('error handler', () => {
     );
   });
 
-  it('erro inesperado → 500 genérico, sem a mensagem interna', async () => {
+  it('returns a generic 500 without the internal message on an unexpected error', async () => {
     const res = await ctx.app.inject({ method: 'GET', url: '/test/boom' });
     expect(res.statusCode).toBe(500);
     expect(res.json()).toEqual({
@@ -65,7 +65,7 @@ describe('error handler', () => {
     expect(res.body).not.toContain('segredo');
   });
 
-  it('rota inexistente → 404 no formato ApiError', async () => {
+  it('returns 404 in the ApiError format for an unknown route', async () => {
     const res = await ctx.app.inject({ method: 'GET', url: '/api/nao-existe' });
     expect(res.statusCode).toBe(404);
     expect(res.json()).toMatchObject({ statusCode: 404, error: 'Not Found' });

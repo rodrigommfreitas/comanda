@@ -1,15 +1,15 @@
-# Dois modos, que não correm ao mesmo tempo (usam as mesmas portas):
+# Two modes, which do not run at the same time (they use the same ports):
 #
-#   desenvolvimento  `pnpm infra:up` (perfil `dev`): só os serviços de dados e o Caddy;
-#                    a API, o worker e o web correm no PC com `pnpm dev`.
-#   tudo em Docker   `docker compose -f infra/docker-compose.yml --profile full up -d --build`
-#                    (ou `pnpm full:up`): duas instâncias da API, o worker e o web em
-#                    contentores, atrás do Caddy. É o modo da demo e da CI.
+#   development      `pnpm infra:up` (`dev` profile): only the data services and Caddy;
+#                    the API, the worker and the web app run on the host with `pnpm dev`.
+#   all in Docker    `docker compose -f infra/docker-compose.yml --profile full up -d --build`
+#                    (or `pnpm full:up`): two API instances, the worker and the web app in
+#                    containers, behind Caddy. It is the demo and CI mode.
 #
-# Os serviços sem perfil (mongo, redis, storage) entram nos dois.
+# The services without a profile (mongo, redis, storage) are part of both.
 name: comanda
 
-# A configuração comum às duas instâncias da API e ao worker (âncora YAML).
+# The configuration shared by the two API instances and the worker (YAML anchor).
 x-backend: &backend
   image: comanda-api
   build:
@@ -19,21 +19,21 @@ x-backend: &backend
   environment: &backend-env
     NODE_ENV: production
     LOG_LEVEL: info
-    # Dentro da rede do Docker, o membro do replica set `mongo:27017` resolve-se.
+    # Inside the Docker network, the replica set member `mongo:27017` resolves.
     MONGO_URL: mongodb://mongo:27017/comanda?replicaSet=rs0
     REDIS_URL: redis://redis:6379
     S3_ENDPOINT: http://storage:7070
     S3_BUCKET: comanda-images
     S3_ACCESS_KEY: comanda-dev
     S3_SECRET_KEY: comanda-dev-secret-change-me
-    # Valor de DEMONSTRAÇÃO (o mesmo do .env.example). Em produção vem de um segredo.
+    # DEMO value (the same as .env.example). In production it comes from a secret.
     FAKE_PAYMENT_SECRET: dev-only-fake-payment-secret-change-me-in-production
-    # Os emails saem para o Mailpit (vêem-se em http://localhost:8025), e os links levam
-    # o endereço público do site (nunca o `Host` do pedido).
+    # Emails go out to Mailpit (visible at http://localhost:8025), and the links carry
+    # the site's public address (never the request `Host`).
     SMTP_URL: smtp://mailpit:1025
     PUBLIC_URL: http://localhost:8080
-    # Stripe em modo de teste, se estiverem no .env (`--env-file .env` no `pnpm full:up`).
-    # Vazias = sem Stripe: o pedido online usa o fornecedor simulado.
+    # Stripe in test mode, if set in .env (`--env-file .env` in `pnpm full:up`).
+    # Empty = no Stripe: online orders use the simulated provider.
     STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
     STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
   depends_on:
@@ -46,14 +46,14 @@ x-backend: &backend
 services:
   mongo:
     image: mongo:9.0.8
-    # Replica set de um nó: as transações (pagamentos, publicar menu) só existem em replica set.
+    # A one-node replica set: transactions (payments, publishing the menu) only exist on a replica set.
     command: ['--replSet', 'rs0', '--bind_ip_all']
     ports:
       - '27017:27017'
     volumes:
       - mongo-data:/data/db
-    # O healthcheck também INICIA o replica set na primeira vez (rs.status() falha → rs.initiate()).
-    # O membro anuncia-se como `mongo:27017`; do PC liga-se com `directConnection=true`.
+    # The healthcheck also INITIATES the replica set the first time (rs.status() fails → rs.initiate()).
+    # The member announces itself as `mongo:27017`; from the host, connect with `directConnection=true`.
     healthcheck:
       test:
         - CMD
@@ -76,10 +76,10 @@ services:
       timeout: 3s
       retries: 10
 
-  # Armazenamento de objetos compatível com S3, para as fotos dos produtos (plano, §11).
-  # O plano dizia MinIO, mas a imagem saiu do Docker Hub: o versitygw é um gateway S3
-  # sobre um diretório (cada bucket é uma pasta). A API usa o SDK do S3, por isso
-  # trocar por S3, R2 ou outro serviço é só mudar as variáveis S3_*.
+  # S3-compatible object storage, for product images (plan, §11).
+  # The plan said MinIO, but the image left Docker Hub: versitygw is an S3 gateway
+  # over a directory (each bucket is a folder). The API uses the S3 SDK, so switching to
+  # S3, R2 or another service only means changing the S3_* variables.
   storage:
     image: versity/versitygw:v1.11.0
     command: ['--port', ':7070', 'posix', '/data']
@@ -91,15 +91,15 @@ services:
     volumes:
       - storage-data:/data
     healthcheck:
-      # Sem credenciais, o S3 responde 403: o que interessa é que responda.
+      # Without credentials, S3 answers 403: what matters is that it answers.
       test: ['CMD-SHELL', 'nc -z localhost 7070']
       interval: 5s
       timeout: 3s
       retries: 10
 
-  # Um servidor SMTP de testes: recebe os emails (recuperar a palavra-passe) e mostra-os
-  # numa página web, sem os entregar a ninguém. Para enviar a sério, basta apontar
-  # SMTP_URL a um serviço de email (muitos têm um plano gratuito).
+  # A test SMTP server: receives the emails (password reset) and shows them on a web
+  # page, without delivering them to anyone. To send for real, just point SMTP_URL
+  # at an email service (many have a free plan).
   mailpit:
     image: axllent/mailpit:v1.33.1
     ports:
@@ -111,10 +111,10 @@ services:
       timeout: 3s
       retries: 10
 
-  # --------------------------------------------------------------- desenvolvimento
-  # A Stripe CLI (perfil `stripe`, opcional): recebe os webhooks da Stripe de teste pela
-  # internet e reencaminha-os para o Caddy no PC (serve os dois modos, que usam a :8080).
-  # Sem isto, a Stripe não chega a `localhost`. `pnpm stripe:secret` mostra o segredo.
+  # --------------------------------------------------------------- development
+  # The Stripe CLI (`stripe` profile, optional): receives the test Stripe webhooks over
+  # the internet and forwards them to Caddy on the host (it serves both modes, which use :8080).
+  # Without it, Stripe cannot reach `localhost`. `pnpm stripe:secret` shows the secret.
   stripe:
     image: stripe/stripe-cli:v1.55.8
     profiles: [stripe]
@@ -139,13 +139,13 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
-    # Em desenvolvimento a API (3001) e o web (3000) correm no PC, fora do Docker.
+    # In development the API (3001) and the web app (3000) run on the host, outside Docker.
     extra_hosts:
       - 'host.docker.internal:host-gateway'
 
-  # --------------------------------------------------------------- tudo em Docker
-  # Duas instâncias com nome (e não `replicas: 2`): o Caddyfile nomeia-as, e na demo
-  # pode parar-se uma (`docker compose stop api-2`) para mostrar que a outra continua.
+  # --------------------------------------------------------------- all in Docker
+  # Two named instances (not `replicas: 2`): the Caddyfile names them, and in the demo
+  # one can be stopped (`docker compose stop api-2`) to show the other keeps going.
   api-1:
     <<: *backend
     depends_on:
@@ -153,12 +153,12 @@ services:
       redis: { condition: service_healthy }
       storage: { condition: service_healthy }
       mailpit: { condition: service_healthy }
-      # Os dados de demonstração existem antes de a primeira instância servir.
+      # The demo data exists before the first instance serves.
       seed: { condition: service_completed_successfully }
     environment:
       <<: *backend-env
       INSTANCE_ID: api-1
-    # Só esta fica exposta no PC: o e2e da rede fala com a API diretamente com o Caddy parado.
+    # Only this one is exposed on the host: the network e2e talks to the API directly while Caddy is stopped.
     ports:
       - '3001:3001'
 
@@ -174,11 +174,11 @@ services:
     environment:
       <<: *backend-env
       INSTANCE_ID: worker
-    # O worker não tem HTTP: o HEALTHCHECK da imagem (que pergunta à API) não se aplica.
+    # The worker has no HTTP: the image HEALTHCHECK (which asks the API) does not apply.
     healthcheck:
       disable: true
 
-  # Corre uma vez e sai: os dados de demonstração num clone limpo (idempotente).
+  # Runs once and exits: the demo data in a clean clone (idempotent).
   seed:
     <<: *backend
     command: ['node_modules/.bin/tsx', 'scripts/seed.ts']
@@ -193,8 +193,8 @@ services:
       dockerfile: apps/web/Dockerfile
     profiles: [full]
     environment:
-      # Os server components (o menu online) vão à API pela rede interna, pelo Caddy,
-      # para também serem repartidos pelas duas instâncias.
+      # Server components (the online menu) reach the API over the internal network, through
+      # Caddy, so they are also spread across both instances.
       API_INTERNAL_URL: http://caddy-full:8080
     restart: unless-stopped
 
@@ -208,7 +208,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     environment:
-      # Os dois endereços numa variável: o Caddy reparte os pedidos entre eles.
+      # Both addresses in one variable: Caddy spreads requests between them.
       API_UPSTREAM: api-1:3001 api-2:3001
       WEB_UPSTREAM: web:3000
     depends_on:

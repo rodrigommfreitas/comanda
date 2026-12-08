@@ -7,8 +7,8 @@ import { ProductCard } from '@/components/menu/product-card';
 import { fetchStoreMenu } from '@/lib/server-api';
 
 /**
- * Menu online de uma loja. Server component: o HTML chega já com o menu, e a primeira
- * pintura não espera por JavaScript. Só o detalhe do produto é interativo.
+ * A store's online menu. Server component: the HTML arrives with the menu already, and the
+ * first paint does not wait for JavaScript. Only the product detail is interactive.
  */
 export async function generateMetadata({ params }: PageProps<'/[org]/[store]'>): Promise<Metadata> {
   const { org, store } = await params;

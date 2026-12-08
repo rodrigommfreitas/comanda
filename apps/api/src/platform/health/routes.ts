@@ -6,8 +6,8 @@ export interface HealthProbes {
 }
 
 /**
- * `/health`: o processo responde (usado pelo Docker para reiniciar).
- * `/ready`: as dependências estão acessíveis (usado pelo proxy para escolher instâncias).
+ * `/health`: the process answers (used by Docker to restart it).
+ * `/ready`: the dependencies are reachable (used by the proxy to pick instances).
  */
 export function healthRoutes(probes: HealthProbes): FastifyPluginAsyncTypebox {
   return async (app) => {
@@ -16,7 +16,7 @@ export function healthRoutes(probes: HealthProbes): FastifyPluginAsyncTypebox {
       {
         schema: {
           tags: ['plataforma'],
-          summary: 'O processo está vivo',
+          summary: 'The process is alive',
           response: { 200: Health, 500: ApiError },
         },
       },
@@ -28,7 +28,7 @@ export function healthRoutes(probes: HealthProbes): FastifyPluginAsyncTypebox {
       {
         schema: {
           tags: ['plataforma'],
-          summary: 'As dependências estão acessíveis',
+          summary: 'The dependencies are reachable',
           response: { 200: Readiness, 503: Readiness, 500: ApiError },
         },
       },

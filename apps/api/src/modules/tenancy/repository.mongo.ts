@@ -19,13 +19,13 @@ import type {
   StoreRepository,
 } from './repository.ts';
 
-// A forma como os documentos saem do `.lean()`. Nenhum destes tipos sai do repositório.
+// The shape documents come out of `.lean()`. None of these types leaves the repository.
 type StoredOrganization = {
   _id: string;
   name: string;
   slug: string;
   currency: string;
-  /** Ausente nos documentos de antes da política: conta como `false`. */
+  /** Missing in documents from before the policy: counts as `false`. */
   managersCanDisableProducts?: boolean;
   members: { userId: string; role: OrgRole }[];
   createdAt: Date;
@@ -43,7 +43,7 @@ type StoredStore = {
   createdAt: Date;
 };
 
-// _id → id e Date → ISO na fronteira. Os membros nunca saem por aqui.
+// _id → id and Date → ISO at the boundary. Members never leave through here.
 function toOrganization(doc: StoredOrganization): Organization {
   return {
     id: doc._id,
@@ -118,7 +118,7 @@ export class MongoOrganizationRepository implements OrganizationRepository {
   }
 
   async roleOf(organizationId: string, userId: string) {
-    // `members.$` devolve só o membro que bateu no filtro, e não a lista toda.
+    // `members.$` returns only the member that matched the filter, not the whole list.
     const doc = await OrganizationModel.findOne(
       { _id: organizationId, 'members.userId': userId },
       { 'members.$': 1 },
@@ -140,7 +140,7 @@ export class MongoOrganizationRepository implements OrganizationRepository {
   }
 
   async setMember(ctx: TenantContext, userId: string, role: OrgRole) {
-    // Primeiro tenta mudar o papel de um membro existente; se não houver, acrescenta.
+    // First try to change an existing member's role; if there is none, add one.
     const updated = await OrganizationModel.updateOne(
       { _id: ctx.organizationId, 'members.userId': userId },
       { $set: { 'members.$.role': role } },
@@ -165,9 +165,9 @@ export class MongoOrganizationRepository implements OrganizationRepository {
       {
         _id: ctx.organizationId,
         $or: [
-          // ou não é dono…
+          // either not an owner…
           { members: { $elemMatch: { userId, role: { $ne: 'org_owner' } } } },
-          // …ou é, mas fica outro dono.
+          // …or an owner, but another owner remains.
           {
             'members.userId': userId,
             members: { $elemMatch: { role: 'org_owner', userId: { $ne: userId } } },
@@ -183,7 +183,7 @@ export class MongoOrganizationRepository implements OrganizationRepository {
   }
 
   async soleOwnerOf(userId: string) {
-    // Dona aqui, e nenhum outro membro é dono.
+    // Owner here, and no other member is an owner.
     const docs = await OrganizationModel.find(
       {
         members: { $elemMatch: { userId, role: 'org_owner' } },
@@ -195,7 +195,7 @@ export class MongoOrganizationRepository implements OrganizationRepository {
   }
 
   async leaveAll(userId: string) {
-    // A mesma condição do `removeMember`, no filtro: nunca deixa uma organização sem dono.
+    // The same condition as `removeMember`, in the filter: never leaves an organization without an owner.
     await OrganizationModel.updateMany(
       {
         $or: [
@@ -271,7 +271,7 @@ export class MongoStoreRepository implements StoreRepository {
   async accessRecord(storeId: string, userId: string): Promise<StoreAccessRecord | null> {
     const doc = await StoreModel.findById(storeId, {
       organizationId: 1,
-      // $elemMatch na projeção: só o membro desta pessoa, se existir.
+      // $elemMatch in the projection: only this person's member entry, if any.
       members: { $elemMatch: { userId } },
     }).lean<Pick<StoredStore, 'organizationId' | 'members'>>();
     if (!doc) return null;
@@ -391,9 +391,9 @@ const toInvite = ({ _id, storeId, usedAt, ...rest }: StoredInvite): InviteRecord
 export class MongoInviteRepository implements InviteRepository {
   async create(input: Omit<InviteRecord, 'id' | 'usedAt'> & { tokenHash: string }) {
     const { storeId, ...rest } = input;
-    // Com array, para usar a sessão da transação (AsyncLocalStorage).
+    // With an array, to use the transaction session (AsyncLocalStorage).
     const [doc] = await InviteModel.create([{ ...rest, ...(storeId ? { storeId } : {}) }]);
-    if (!doc) throw new Error('Convite não criado');
+    if (!doc) throw new Error('Invite not created');
     return toInvite(doc.toObject<StoredInvite>());
   }
 
@@ -403,7 +403,7 @@ export class MongoInviteRepository implements InviteRepository {
   }
 
   async markUsed(id: string, userId: string, now: Date) {
-    // O estado de origem no filtro: dois cliques em "Aceitar" → só um ganha.
+    // The source state in the filter: two clicks on "Accept" → only one wins.
     const res = await InviteModel.updateOne(
       { _id: id, usedAt: { $exists: false }, expiresAt: { $gt: now } },
       { $set: { usedAt: now, usedBy: userId } },

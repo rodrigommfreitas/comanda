@@ -11,7 +11,7 @@ import { goToPayment } from '@/lib/payment-redirect';
 import { useEventStream } from '@/lib/use-event-stream';
 import { ReadyNotification } from './ready-notification';
 
-/** Os estados em que ainda faz sentido pedir o aviso "pronto". */
+/** The states in which asking for the "ready" notification still makes sense. */
 const WAITING = new Set<Order['status']>(['awaiting_payment', 'paid', 'preparing']);
 
 type State =
@@ -21,8 +21,8 @@ type State =
   | { kind: 'ready'; order: Order };
 
 /**
- * Acompanhar o pedido. O browser envia sozinho o cookie de acesso ao pedido (httpOnly,
- * preso a /api/orders/<id>). O estado chega em direto pelo SSE (canal `order:<id>`).
+ * Following the order. The browser sends the order access cookie on its own (httpOnly,
+ * bound to /api/orders/<id>). The status arrives live over SSE (`order:<id>` channel).
  */
 export function OrderTracking({ orderId }: { orderId: string }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
@@ -44,15 +44,15 @@ export function OrderTracking({ orderId }: { orderId: string }) {
     };
   }, [orderId, version]);
 
-  // O estado em direto: cada aviso do canal do pedido faz voltar a ler o pedido.
+  // The live status: each notice on the order channel rereads the order.
   useEventStream(
     state.kind === 'not-found' ? null : `/api/orders/${orderId}/stream`,
     refresh,
     refresh,
   );
 
-  // O aviso "pronto": só na MUDANÇA para pronto (abrir um pedido que já estava pronto não
-  // avisa), e só com a página escondida (à vista, o estado já muda no ecrã).
+  // The "ready" notification: only on the CHANGE to ready (opening an order that was already
+  // ready does not notify), and only with the page hidden (when visible, the status already changes on screen).
   const status = state.kind === 'ready' ? state.order.status : null;
   const number = state.kind === 'ready' ? state.order.number : null;
   const previous = useRef<string | null>(null);
@@ -127,9 +127,9 @@ export function OrderTracking({ orderId }: { orderId: string }) {
 }
 
 /**
- * O cliente voltou da página de pagamento sem pagar (cancelou, ou fechou o separador):
- * pode tentar outra vez. Se acabou de pagar, o estado muda sozinho quando chega a
- * confirmação do fornecedor (o webhook), e este botão desaparece.
+ * The customer came back from the payment page without paying (cancelled, or closed the
+ * tab): they can try again. If they just paid, the status changes on its own when the
+ * provider confirmation (the webhook) arrives, and this button disappears.
  */
 function PayAgain({ orderId }: { orderId: string }) {
   const router = useRouter();

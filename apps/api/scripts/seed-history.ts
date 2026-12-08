@@ -7,17 +7,17 @@ import { connectMongo, disconnectMongo } from '../src/platform/db/mongo.ts';
 import { MemoryEventBus } from '../src/platform/eventbus/index.ts';
 
 /**
- * Histórico de demonstração para os relatórios: 30 dias de pedidos já levantados nas
- * duas lojas da organização "demo", com os produtos e preços do menu em vigor.
+ * Demo history for the reports: 30 days of collected orders in the two stores of the
+ * "demo" organization, with the products and prices of the active menu.
  *
- *   pnpm seed:history     (depois de `pnpm seed`)
+ *   pnpm seed:history     (after `pnpm seed`)
  *
- * - Distribuição realista: picos ao almoço (12–14 h) e ao jantar (19–21 h), mais
- *   movimento ao fim de semana, o Aeroporto com menos pedidos e mais quiosque.
- * - Pseudoaleatório com semente fixa: corre-se duas vezes e dá os mesmos números.
- * - Idempotente: um dia que já tem histórico (números "H-…") não se repete.
- * - Escreve diretamente na coleção (é uma ferramenta de desenvolvimento, como o seed):
- *   estes pedidos nunca passaram pelo pagamento nem pela cozinha.
+ * - Realistic distribution: peaks at lunch (12–14 h) and dinner (19–21 h), more traffic
+ *   at the weekend, the Airport with fewer orders and more kiosk.
+ * - Pseudo-random with a fixed seed: run it twice and get the same numbers.
+ * - Idempotent: a day that already has history ("H-…" numbers) is not repeated.
+ * - Writes directly to the collection (it is a development tool, like the seed):
+ *   these orders never went through payment or the kitchen.
  */
 const DAYS = 30;
 const VAT_RATE = 0.13;
@@ -28,13 +28,13 @@ const { tenancy, catalog } = createModules({ bus: new MemoryEventBus(), config }
 
 const found = await tenancy.service.findPublicStore('demo', 'centro');
 if (!found) {
-  console.error('Sem a organização "demo": corra primeiro `pnpm seed`.');
+  console.error('No "demo" organization: run `pnpm seed` first.');
   process.exit(1);
 }
 const orgCtx = { organizationId: found.organization.id };
 const stores = await tenancy.service.storesOf(orgCtx);
 
-/** Mulberry32: pequeno, rápido e determinístico (a mesma semente, a mesma sequência). */
+/** Mulberry32: small, fast and deterministic (the same seed, the same sequence). */
 function prng(seed: number) {
   let a = seed;
   return () => {
@@ -45,7 +45,7 @@ function prng(seed: number) {
   };
 }
 
-/** A hora do pedido (local): sobretudo ao almoço e ao jantar. */
+/** The order hour (local): mostly at lunch and dinner. */
 const HOUR_WEIGHTS = [0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 3, 6, 12, 14, 8, 3, 3, 4, 6, 11, 12, 8, 3, 1];
 const HOUR_TOTAL = HOUR_WEIGHTS.reduce((x, y) => x + y, 0);
 
@@ -58,7 +58,7 @@ function pickHour(random: () => number): number {
   return 12;
 }
 
-/** "Esta data e esta hora LOCAL" → o instante (UTC), pelo desvio do fuso nesse dia. */
+/** "This date and this LOCAL hour" → the instant (UTC), by the time zone offset on that day. */
 function localInstant(day: string, hour: number, minute: number, timeZone: string): Date {
   const guess = new Date(
     `${day}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00Z`,
@@ -77,7 +77,7 @@ let inserted = 0;
 for (const store of stores) {
   const menu = await catalog.service.pricedMenu(store.id);
   if (!menu) {
-    console.warn(`  ${store.name}: sem menu em vigor, saltada.`);
+    console.warn(`  ${store.name}: no active menu, skipped.`);
     continue;
   }
   const products: PricedProduct[] = [...menu.products.values()].filter((p) => !p.soldOut);
@@ -97,8 +97,8 @@ for (const store of stores) {
     for (let n = 1; n <= count; n++) {
       const items = Array.from({ length: 1 + Math.floor(random() * 3) }, () => {
         const product = products[Math.floor(random() * products.length)] ?? products[0];
-        if (!product) throw new Error('Menu sem produtos');
-        // Escolhe a primeira opção de cada grupo obrigatório (ex.: o tamanho).
+        if (!product) throw new Error('Menu without products');
+        // Picks the first option of each required group (e.g. the size).
         const options = product.groups
           .filter((g) => g.minSelect > 0)
           .flatMap((g) => (g.options[0] ? [{ ...g.options[0], group: g.name }] : []));
@@ -125,7 +125,7 @@ for (const store of stores) {
       const r = random();
       const channel = r < kioskShare ? 'kiosk' : r < kioskShare + 0.3 ? 'online' : 'pos';
       const paidAt = localInstant(day, pickHour(random), Math.floor(random() * 60), store.timezone);
-      // A cozinha demora mais nas horas de ponta; o levantamento é rápido.
+      // The kitchen takes longer at peak hours; collection is quick.
       const prepSeconds = 180 + Math.floor(random() * 420);
       const readyAt = new Date(paidAt.getTime() + prepSeconds * 1000);
       const collectedAt = new Date(readyAt.getTime() + (20 + Math.floor(random() * 200)) * 1000);
@@ -162,8 +162,8 @@ for (const store of stores) {
     await OrderModel.insertMany(docs, { timestamps: false });
     inserted += docs.length;
   }
-  console.log(`  ${store.name}: histórico até ontem.`);
+  console.log(`  ${store.name}: history up to yesterday.`);
 }
 
-console.log(`Histórico de demonstração: ${inserted} pedidos novos.`);
+console.log(`Demo history: ${inserted} new orders.`);
 await disconnectMongo();

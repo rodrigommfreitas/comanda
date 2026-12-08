@@ -3,7 +3,7 @@ import { registerUser, type LoggedIn } from './helpers/auth.ts';
 import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { payOrder, placeOrder, seedOrg, type SeededOrder, type SeededOrg } from './helpers/seed.ts';
 
-describe('cozinha: tickets, montagem e ecrã de estado', () => {
+describe('kitchen: tickets, assembly and status board', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   let kitchen: LoggedIn;
@@ -43,7 +43,7 @@ describe('cozinha: tickets, montagem e ecrã de estado', () => {
     return order;
   };
 
-  it('pagar cria um ticket por posição, só com os itens "por pedido"', async () => {
+  it('creates one ticket per station on payment, only with "made to order" items', async () => {
     const order = await paidOrder();
     const res = await ctx.app.inject({
       method: 'GET',
@@ -56,7 +56,7 @@ describe('cozinha: tickets, montagem e ecrã de estado', () => {
     });
   });
 
-  it('o ciclo completo: começar → feito → pronto → entregue', async () => {
+  it('runs the full cycle: start → done → ready → collected', async () => {
     const order = await paidOrder();
     const started = await ticket(order, 'start');
     expect(started.statusCode, started.body).toBe(200);
@@ -65,7 +65,7 @@ describe('cozinha: tickets, montagem e ecrã de estado', () => {
       tickets: [{ status: 'in_progress' }],
     });
 
-    // Pronto antes de a posição acabar → 409 (o servidor volta a verificar o botão).
+    // Ready before the station is done → 409 (the server re-checks the button).
     expect((await orderAction(order, 'ready')).statusCode).toBe(409);
 
     expect((await ticket(order, 'done')).json().tickets[0].status).toBe('done');
@@ -73,7 +73,7 @@ describe('cozinha: tickets, montagem e ecrã de estado', () => {
     expect(ready.statusCode).toBe(200);
     expect(ready.json().status).toBe('ready');
 
-    // A cozinha não entrega (order:collect é do balcão); o caixa sim.
+    // The kitchen does not hand over (order:collect belongs to the counter); the cashier does.
     expect((await orderAction(order, 'collect')).statusCode).toBe(403);
     const collected = await orderAction(order, 'collect', org.cashier);
     expect(collected.json().status).toBe('collected');
@@ -86,7 +86,7 @@ describe('cozinha: tickets, montagem e ecrã de estado', () => {
     ]);
   });
 
-  it('desfazer um "feito" dentro de 60 s volta a "em preparação"; depois de pronto, não', async () => {
+  it('undoes a "done" within 60 s back to "preparing", but not after ready', async () => {
     const order = await paidOrder();
     await ticket(order, 'start');
     await ticket(order, 'done');
@@ -96,14 +96,14 @@ describe('cozinha: tickets, montagem e ecrã de estado', () => {
     expect((await ticket(order, 'undo')).statusCode).toBe(409);
   });
 
-  it('dois "feito" em paralelo: exatamente um 200 e um 409', async () => {
+  it('returns exactly one 200 and one 409 when two "done" run in parallel', async () => {
     const order = await paidOrder();
     await ticket(order, 'start');
     const results = await Promise.all([ticket(order, 'done'), ticket(order, 'done')]);
     expect(results.map((r) => r.statusCode).sort()).toEqual([200, 409]);
   });
 
-  it('o caixa não avança tickets (403); quem não é da loja → 404', async () => {
+  it('returns 403 to a cashier advancing tickets, and 404 to someone outside the store', async () => {
     const order = await paidOrder();
     expect((await ticket(order, 'start', org.cashier)).statusCode).toBe(403);
     const stranger = await registerUser(ctx.app);
@@ -113,12 +113,12 @@ describe('cozinha: tickets, montagem e ecrã de estado', () => {
     ).toBe(401);
   });
 
-  it('um pedido por pagar não tem tickets para avançar (404)', async () => {
+  it('returns 404 for tickets of an unpaid order', async () => {
     const order = await placeOrder(ctx.app, org.storeId, org.catalog);
     expect((await ticket(order, 'start')).statusCode).toBe(404);
   });
 
-  it('as filas: posição, montagem e ecrã de estado (este só com números)', async () => {
+  it('serves the station, assembly and status board queues (the board only with numbers)', async () => {
     const order = await paidOrder();
     const get = (url: string) => ctx.app.inject({ method: 'GET', url, headers: kitchen.headers });
 
@@ -140,7 +140,7 @@ describe('cozinha: tickets, montagem e ecrã de estado', () => {
     expect(queueAfter.json().items.map((o: { id: string }) => o.id)).not.toContain(order.id);
   });
 
-  it('as posições da loja, para o KDS escolher a sua', async () => {
+  it('lists the store stations for the KDS to pick from', async () => {
     const res = await ctx.app.inject({
       method: 'GET',
       url: `/api/stores/${org.storeId}/stations`,

@@ -5,9 +5,9 @@ import { Type } from 'typebox';
 import { Value } from 'typebox/value';
 
 /**
- * O carrinho vive no `localStorage`, um por loja, para sobreviver a um recarregar
- * (regra 12: no localStorage só o carrinho e o idioma). Guarda os preços SÓ para
- * mostrar: o servidor recalcula tudo, e se o total mudar responde 409.
+ * The cart lives in `localStorage`, one per store, to survive a reload (rule 12: only
+ * the cart and the language in localStorage). It keeps prices ONLY for display: the
+ * server recalculates everything, and if the total changes it answers 409.
  */
 const CartLine = Type.Object({
   key: Type.String(),
@@ -26,7 +26,7 @@ const EVENT = 'comanda-cart';
 const EMPTY: CartLine[] = [];
 const storageKey = (storeId: string) => `comanda:cart:${storeId}`;
 
-// useSyncExternalStore exige o MESMO objeto enquanto nada muda: guarda-se por texto.
+// useSyncExternalStore requires the SAME object while nothing changes: it is kept by its text.
 const cache = new Map<string, { raw: string | null; value: CartLine[] }>();
 
 function read(storeId: string): CartLine[] {
@@ -34,7 +34,7 @@ function read(storeId: string): CartLine[] {
   try {
     raw = window.localStorage.getItem(storageKey(storeId));
   } catch {
-    return EMPTY; // localStorage bloqueado (modo privado, definições do browser)
+    return EMPTY; // localStorage blocked (private mode, browser settings)
   }
   const cached = cache.get(storeId);
   if (cached && cached.raw === raw) return cached.value;
@@ -42,7 +42,7 @@ function read(storeId: string): CartLine[] {
   if (raw) {
     try {
       const parsed: unknown = JSON.parse(raw);
-      // O localStorage é input como outro qualquer: valida-se antes de usar.
+      // localStorage is input like any other: it is validated before use.
       if (Value.Check(Cart, parsed)) value = parsed;
     } catch {
       value = EMPTY;
@@ -57,13 +57,13 @@ function write(storeId: string, lines: CartLine[]): void {
     if (lines.length === 0) window.localStorage.removeItem(storageKey(storeId));
     else window.localStorage.setItem(storageKey(storeId), JSON.stringify(lines));
   } catch {
-    // Sem armazenamento o carrinho só vive nesta página; não é motivo para falhar.
+    // Without storage the cart only lives on this page; that is no reason to fail.
   }
   window.dispatchEvent(new Event(EVENT));
 }
 
 function subscribe(onChange: () => void): () => void {
-  // `storage` avisa das mudanças feitas noutros separadores; o evento próprio, deste.
+  // `storage` reports changes made in other tabs; our own event, those in this one.
   window.addEventListener('storage', onChange);
   window.addEventListener(EVENT, onChange);
   return () => {
@@ -72,7 +72,7 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-/** Junta linhas ao carrinho de uma loja sem estar no seu menu (ex.: "repetir pedido"). */
+/** Adds lines to a store cart without being on its menu (e.g. "reorder"). */
 export function addToCart(storeId: string, lines: Omit<CartLine, 'key'>[]): void {
   write(storeId, [
     ...read(storeId),
@@ -84,7 +84,7 @@ export function useCart(storeId: string) {
   const lines = useSyncExternalStore(
     subscribe,
     () => read(storeId),
-    () => EMPTY, // no servidor não há localStorage
+    () => EMPTY, // there is no localStorage on the server
   );
 
   const add = useCallback(

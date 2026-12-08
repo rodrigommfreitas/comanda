@@ -46,14 +46,14 @@ import type { CatalogService } from './service.ts';
 
 const security = [{ sessionCookie: [] }];
 const NoContent = Type.Null();
-/** Uma resposta que não é JSON (os bytes da imagem): o Fastify não serializa Buffers. */
+/** A response that is not JSON (the image bytes): Fastify does not serialize Buffers. */
 const Binary = Type.Unsafe<Buffer>({ type: 'string', format: 'binary' });
-/** Um ano: as fotos nunca mudam no mesmo endereço (uma nova tem um id novo). */
+/** One year: images never change at the same address (a new one has a new id). */
 const IMMUTABLE = 'public, max-age=31536000, immutable';
-// Respostas de erro comuns a todas as rotas protegidas de uma organização.
+// Error responses shared by every protected organization route.
 const guarded = { 400: ApiError, 401: ApiError, 403: ApiError, 404: ApiError } as const;
 
-/** Só transporte: o esquema valida, a guarda autoriza, o serviço decide. */
+/** Transport only: the schema validates, the guard authorizes, the service decides. */
 export function catalogRoutes(service: CatalogService, guards: Guards): FastifyPluginAsyncTypebox {
   const org = { org: 'oid' } as const;
   const tenant = (request: Parameters<typeof accessOf>[0]) => accessOf(request).tenant;
@@ -114,7 +114,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           tags: categoryTags,
           security,
           params: CategoryParams,
-          summary: 'Só se não tiver produtos ativos',
+          summary: 'Only if it has no active products',
           response: { 204: NoContent, ...guarded, 409: ApiError },
         },
       },
@@ -124,7 +124,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
       },
     );
 
-    // ------------------------------------------------------------ posições da cozinha
+    // ------------------------------------------------------------ kitchen stations
     const stationTags = ['catálogo'];
     app.get(
       '/orgs/:oid/station-types',
@@ -180,7 +180,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           tags: stationTags,
           security,
           params: StationTypeParams,
-          summary: 'Só se não tiver produtos ativos',
+          summary: 'Only if it has no active products',
           response: { 204: NoContent, ...guarded, 409: ApiError },
         },
       },
@@ -193,20 +193,20 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
     app.get(
       '/stores/:sid/stations',
       {
-        // Para o KDS escolher a sua posição: só os nomes, para quem trabalha na cozinha.
+        // For the KDS to pick its station: names only, for kitchen staff.
         preHandler: guards.requirePermission('ticket:advance', { store: 'sid' }),
         schema: {
           tags: stationTags,
           security,
           params: StoreParams,
-          summary: 'As posições da cozinha, para o KDS da loja',
+          summary: 'The kitchen stations, for the store KDS',
           response: { 200: StationTypeList, ...guarded },
         },
       },
       async (request) => ({ items: await service.listStationTypes(tenant(request)) }),
     );
 
-    // ------------------------------------------------------------ tabelas de preços (price:edit)
+    // ------------------------------------------------------------ price lists (price:edit)
     const priceTags = ['preços'];
     app.get(
       '/orgs/:oid/price-lists',
@@ -257,14 +257,14 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
     app.put(
       '/stores/:sid/price-list',
       {
-        // Só a sede: o gerente de loja não tem `price:edit` (ADR 0005).
+        // Headquarters only: the store manager lacks `price:edit` (ADR 0005).
         preHandler: guards.requirePermission('price:edit', { store: 'sid' }),
         schema: {
           tags: priceTags,
           security,
           params: StoreParams,
           body: AssignPriceList,
-          summary: 'Atribui uma tabela de preços à loja',
+          summary: 'Assigns a price list to the store',
           response: { 200: Store, ...guarded, 422: ApiError },
         },
       },
@@ -304,7 +304,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           security,
           params: OrgParams,
           body: ProductInput,
-          summary: 'Cria um produto (sem preços: ver PUT …/prices)',
+          summary: 'Creates a product (without prices: see PUT …/prices)',
           response: { 201: Product, ...guarded, 422: ApiError },
         },
       },
@@ -335,7 +335,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           security,
           params: ProductParams,
           body: ProductInput,
-          summary: 'Substitui o produto; os preços mantêm-se',
+          summary: 'Replaces the product; prices are kept',
           response: { 200: Product, ...guarded, 422: ApiError },
         },
       },
@@ -350,7 +350,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           tags: productTags,
           security,
           params: ProductParams,
-          summary: 'Arquiva (as versões já publicadas não mudam)',
+          summary: 'Archives it (already published versions do not change)',
           response: { 204: NoContent, ...guarded },
         },
       },
@@ -369,7 +369,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           security,
           params: ProductParams,
           body: ProductPrices,
-          summary: 'Substitui os preços do produto e das opções, por tabela',
+          summary: 'Replaces the product and option prices, per price list',
           response: { 200: Product, ...guarded, 422: ApiError },
         },
       },
@@ -382,11 +382,11 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
         ),
     );
 
-    // ------------------------------------------------------------ fotos dos produtos
-    // O corpo é a imagem em bruto (`Content-Type: image/jpeg`…), e não multipart: só há
-    // um ficheiro e nenhum outro campo. O parser em bruto e o limite de tamanho ficam só
-    // neste âmbito encapsulado; o resto da API continua a aceitar só JSON pequeno.
-    // Tipado como plugin TypeBox: um `async (upload) => …` solto perdia os tipos dos params.
+    // ------------------------------------------------------------ product images
+    // The body is the raw image (`Content-Type: image/jpeg`…), not multipart: there is only
+    // one file and no other field. The raw parser and the size limit stay only in this
+    // encapsulated scope; the rest of the API keeps accepting only small JSON.
+    // Typed as a TypeBox plugin: a loose `async (upload) => …` lost the params types.
     const uploadRoutes: FastifyPluginAsyncTypebox = async (upload) => {
       upload.addContentTypeParser(
         [...IMAGE_UPLOAD_TYPES],
@@ -403,14 +403,14 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
             security,
             params: ProductParams,
             consumes: [...IMAGE_UPLOAD_TYPES],
-            summary: 'Põe ou troca a foto (JPEG, PNG ou WebP até 5 MB, no corpo em bruto)',
+            summary: 'Sets or replaces the image (JPEG, PNG or WebP up to 5 MB, as the raw body)',
             description:
               'Guardada em WebP 4:3 em três larguras, sem metadados. Chega às lojas ao publicar.',
             response: { 200: Product, ...guarded, 413: ApiError, 415: ApiError },
           },
         },
         async (request) => {
-          // Um corpo JSON (o parser por omissão) também chega aqui: não é uma imagem.
+          // A JSON body (the default parser) also arrives here: it is not an image.
           if (!Buffer.isBuffer(request.body)) throw unsupportedMediaType('Envie a imagem em bruto');
           return service.setProductImage(
             tenant(request),
@@ -431,7 +431,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           tags: productTags,
           security,
           params: ProductParams,
-          summary: 'Tira a foto do rascunho (as versões publicadas mantêm a sua)',
+          summary: 'Removes the image from the draft (published versions keep theirs)',
           response: { 200: Product, ...guarded },
         },
       },
@@ -444,7 +444,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
       {
         schema: {
           tags: ['menu público'],
-          summary: 'Uma largura de uma foto (WebP), com cache de um ano',
+          summary: 'One width of an image (WebP), cached for a year',
           produces: ['image/webp', 'application/json'],
           params: ImageParams,
           response: {
@@ -466,7 +466,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
       },
     );
 
-    // ------------------------------------------------------------ versões do menu
+    // ------------------------------------------------------------ menu versions
     const versionTags = ['versões do menu'];
     app.get(
       '/orgs/:oid/menu-versions',
@@ -476,7 +476,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           tags: versionTags,
           security,
           params: OrgParams,
-          summary: 'As 50 versões mais recentes',
+          summary: 'The 50 most recent versions',
           response: { 200: MenuVersionList, ...guarded },
         },
       },
@@ -486,8 +486,8 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
     app.post(
       '/orgs/:oid/menu-versions',
       {
-        // O corpo é opcional ("publicar já"), mas o Fastify valida-o mesmo ausente
-        // (`undefined` não é um objeto): sem corpo, conta como `{}`.
+        // The body is optional ("publish now"), but Fastify validates it even when absent
+        // (`undefined` is not an object): without a body, it counts as `{}`.
         preValidation: async (request) => {
           request.body ??= {};
         },
@@ -497,7 +497,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           security,
           params: OrgParams,
           body: PublishMenu,
-          summary: 'Publica o rascunho como versão imutável: já, ou agendada (effectiveFrom)',
+          summary: 'Publishes the draft as an immutable version: now, or scheduled (effectiveFrom)',
           response: { 201: MenuVersionSummary, ...guarded, 422: ApiError },
         },
       },
@@ -522,7 +522,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           tags: versionTags,
           security,
           params: MenuVersionParams,
-          summary: 'Cancela uma versão agendada (antes da hora; depois, 409)',
+          summary: 'Cancels a scheduled version (before its time; afterwards, 409)',
           response: { 200: MenuVersionSummary, ...guarded, 409: ApiError },
         },
       },
@@ -538,7 +538,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           tags: versionTags,
           security,
           params: MenuVersionParams,
-          summary: 'Repõe uma versão que já esteve em vigor (publica uma cópia, em vigor já)',
+          summary: 'Restores a version that was once active (publishes a copy, active now)',
           response: { 201: MenuVersionSummary, ...guarded, 409: ApiError },
         },
       },
@@ -581,7 +581,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
           security,
           params: OrgParams,
           querystring: MenuPreviewQuery,
-          summary: 'O menu "como o cliente vê" numa loja, do rascunho ou de uma versão',
+          summary: 'The menu "as the customer sees it" in a store, from the draft or a version',
           response: { 200: MenuPreview, ...guarded, 422: ApiError },
         },
       },
@@ -589,13 +589,13 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
         service.preview(tenant(request), request.query.store, request.query.version ?? 'draft'),
     );
 
-    // ------------------------------------------------------------ menu público
+    // ------------------------------------------------------------ public menu
     app.get(
       '/stores/:sid/menu',
       {
         schema: {
           tags: ['menu público'],
-          summary: 'O mesmo menu, pelo id da loja (quiosque, caixa, KDS), com ETag e 304',
+          summary: 'The same menu, by store id (kiosk, counter, KDS), with ETag and 304',
           params: StoreParams,
           response: { 200: StoreMenu, 304: NoContent, 400: ApiError, 404: ApiError },
         },
@@ -614,7 +614,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
       {
         schema: {
           tags: ['menu público'],
-          summary: 'Menu ativo da loja, com os preços da sua tabela (ETag e 304)',
+          summary: "The store's active menu, with its price list prices (ETag and 304)",
           params: MenuParams,
           response: { 200: StoreMenu, 304: NoContent, 400: ApiError, 404: ApiError },
         },
@@ -622,7 +622,7 @@ export function catalogRoutes(service: CatalogService, guards: Guards): FastifyP
       async (request, reply) => {
         const result = await service.storeMenu(request.params.orgSlug, request.params.storeSlug);
         if (!result) throw notFound('Esta loja não existe ou ainda não tem menu');
-        // `no-cache` = guardar, mas confirmar sempre com o ETag (a resposta 304 não traz corpo).
+        // `no-cache` = store, but always revalidate with the ETag (the 304 response has no body).
         reply.header('etag', result.etag).header('cache-control', 'public, no-cache');
         if (request.headers['if-none-match'] === result.etag) return reply.code(304).send(null);
         return result.menu;

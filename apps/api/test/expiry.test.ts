@@ -8,10 +8,10 @@ import { orderBody, placeOrder, seedOrg, type SeededOrg } from './helpers/seed.t
 const MINUTE = 60 * 1000;
 
 /**
- * O worker com um relógio simulado: em vez de esperar 15 minutos, dá-se ao job um
- * `now()` no futuro. A base de dados é a mesma dos testes da API.
+ * The worker with a simulated clock: instead of waiting 15 minutes, the job gets a
+ * `now()` in the future. The database is the same as in the API tests.
  */
-describe('worker: expirar os pedidos por pagar', () => {
+describe('worker: expiring unpaid orders', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   let kiosk: PairedDevice;
@@ -45,7 +45,7 @@ describe('worker: expirar os pedidos por pagar', () => {
     return res.json().id as string;
   };
 
-  it('o online expira aos 15 minutos, e não antes', async () => {
+  it('expires an online order at 15 minutes, and not before', async () => {
     const order = await placeOrder(ctx.app, org.storeId, org.catalog);
     const now = Date.now();
     await jobsAt(new Date(now + 14 * MINUTE)).expireUnpaid();
@@ -54,7 +54,7 @@ describe('worker: expirar os pedidos por pagar', () => {
     expect(await statusOf(order.id)).toBe('expired');
   });
 
-  it('o do quiosque expira aos 10 minutos, e sai da fila da caixa com um aviso', async () => {
+  it('expires a kiosk order at 10 minutes and removes it from the counter queue with a notice', async () => {
     const orderId = await kioskOrder();
     const published = vi.spyOn(ctx.bus, 'publish');
     await jobsAt(new Date(Date.now() + 11 * MINUTE)).expireUnpaid();
@@ -76,13 +76,13 @@ describe('worker: expirar os pedidos por pagar', () => {
     expect(queue.json().awaitingPayment.map((o: { id: string }) => o.id)).not.toContain(orderId);
   });
 
-  it('um pedido pago nunca expira', async () => {
-    // O pedido do seed já está pago.
+  it('never expires a paid order', async () => {
+    // The seed order is already paid.
     await jobsAt(new Date(Date.now() + 60 * MINUTE)).expireUnpaid();
     expect(await statusOf(org.order.id)).not.toBe('expired');
   });
 
-  it('duas cópias do worker ao mesmo tempo: cada pedido expira UMA vez, sem lock', async () => {
+  it('expires each order ONCE when two worker copies run at the same time, without a lock', async () => {
     const ids = await Promise.all([1, 2, 3, 4, 5].map(() => kioskOrder()));
     const at = new Date(Date.now() + 11 * MINUTE);
     const published = vi.spyOn(ctx.bus, 'publish');
@@ -90,9 +90,9 @@ describe('worker: expirar os pedidos por pagar', () => {
       jobsAt(at).expireUnpaid(),
       jobsAt(at).expireUnpaid(),
     ]);
-    // Entre as duas, os 5 (e só esses, porque os anteriores já expiraram).
+    // Between the two, the 5 (and only those, since the earlier ones already expired).
     expect(first + second).toBe(5);
-    // Um só aviso por pedido: só quem ganhou o findOneAndUpdate publica.
+    // A single notice per order: only whoever won the findOneAndUpdate publishes.
     for (const orderId of ids) {
       const notices = published.mock.calls.filter(
         ([channel]) => channel === `order:${org.storeId}:${orderId}`,
@@ -111,7 +111,7 @@ describe('worker: expirar os pedidos por pagar', () => {
     published.mockRestore();
   });
 
-  it('um pagamento que chega depois de expirar é reembolsado, e o pedido continua expirado', async () => {
+  it('refunds a payment that arrives after expiry, and the order stays expired', async () => {
     const order = await placeOrder(ctx.app, org.storeId, org.catalog);
     const started = await ctx.app.inject({
       method: 'POST',
@@ -121,7 +121,7 @@ describe('worker: expirar os pedidos por pagar', () => {
     expect(started.statusCode).toBe(200);
     await jobsAt(new Date(Date.now() + 16 * MINUTE)).expireUnpaid();
 
-    // O cliente demorou: só agora aprova no fornecedor.
+    // The customer took too long: only now do they approve at the provider.
     const decided = await ctx.app.inject({
       method: 'POST',
       url: `/api/fake-provider/intents/${started.json().intentId}/decision`,
@@ -131,7 +131,7 @@ describe('worker: expirar os pedidos por pagar', () => {
     expect(await statusOf(order.id)).toBe('expired');
   });
 
-  it('a caixa não cobra um pedido expirado (409)', async () => {
+  it('returns 409 when the counter charges an expired order', async () => {
     const orderId = await kioskOrder();
     await jobsAt(new Date(Date.now() + 11 * MINUTE)).expireUnpaid();
     const res = await ctx.app.inject({

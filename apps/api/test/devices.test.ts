@@ -4,7 +4,7 @@ import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { pairDevice, startPairing } from './helpers/devices.ts';
 import { seedOrg, type SeededOrg } from './helpers/seed.ts';
 
-describe('dispositivos emparelhados', () => {
+describe('paired devices', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   beforeAll(async () => {
@@ -24,8 +24,8 @@ describe('dispositivos emparelhados', () => {
       ...(headers ? { headers } : {}),
     });
 
-  describe('emparelhar', () => {
-    it('o ecrã recebe um código de 6 dígitos e um cookie preso ao emparelhamento', async () => {
+  describe('pairing', () => {
+    it('gives the screen a 6-digit code and a cookie bound to the pairing', async () => {
       const res = await ctx.app.inject({ method: 'POST', url: '/api/devices/pairings' });
       expect(res.statusCode).toBe(201);
       expect(res.json().userCode).toMatch(/^\d{6}$/);
@@ -35,9 +35,9 @@ describe('dispositivos emparelhados', () => {
       });
     });
 
-    it('aprovar → reclamar dá a credencial ao PRÓPRIO ecrã, uma só vez', async () => {
+    it('gives the credential to the SAME screen, once, after approve → claim', async () => {
       const screen = await startPairing(ctx.app);
-      expect((await claim(screen.pairingHeaders)).statusCode).toBe(409); // ainda não aprovado
+      expect((await claim(screen.pairingHeaders)).statusCode).toBe(409); // not approved yet
       const approved = await approve({
         userCode: screen.userCode,
         kind: 'board',
@@ -45,7 +45,7 @@ describe('dispositivos emparelhados', () => {
       });
       expect(approved.statusCode).toBe(201);
       expect(approved.json()).toMatchObject({ kind: 'board', name: 'TV da sala', claimed: false });
-      // A resposta ao gerente não leva credencial nenhuma.
+      // The response to the manager carries no credential.
       expect(approved.cookies.find((c) => c.name === 'comanda_device')).toBeUndefined();
 
       const claimed = await claim(screen.pairingHeaders);
@@ -54,11 +54,11 @@ describe('dispositivos emparelhados', () => {
         httpOnly: true,
         path: '/',
       });
-      expect((await claim(screen.pairingHeaders)).statusCode).toBe(410); // uso único
-      expect((await claim()).statusCode).toBe(404); // sem o segredo do ecrã
+      expect((await claim(screen.pairingHeaders)).statusCode).toBe(410); // single use
+      expect((await claim()).statusCode).toBe(404); // without the screen secret
     });
 
-    it('na base de dados só ficam hashes do código, do segredo e da credencial', async () => {
+    it('stores only hashes of the code, the secret and the credential in the database', async () => {
       const screen = await startPairing(ctx.app);
       const db = mongoose.connection.db;
       const raw = JSON.stringify(await db?.collection('pairings').find().toArray());
@@ -70,7 +70,7 @@ describe('dispositivos emparelhados', () => {
       );
     });
 
-    it('código inválido → 404; expirado → 410', async () => {
+    it('returns 404 for an invalid code and 410 for an expired one', async () => {
       expect((await approve({ userCode: '000000', kind: 'board', name: 'X' })).statusCode).toBe(
         404,
       );
@@ -86,7 +86,7 @@ describe('dispositivos emparelhados', () => {
       ).toBe(410);
     });
 
-    it('KDS de posição sem posições, ou de outra organização → 422; posições num ecrã de estado → 422', async () => {
+    it('returns 422 for a station KDS with no stations or another organization’s, and for stations on a status board', async () => {
       const other = await seedOrg(ctx.app, ctx.modules, 'DevOut');
       const s1 = await startPairing(ctx.app);
       expect(
@@ -114,7 +114,7 @@ describe('dispositivos emparelhados', () => {
       ).toBe(422);
     });
 
-    it('o caixa não emparelha ecrãs (403)', async () => {
+    it('returns 403 when the cashier pairs screens', async () => {
       const screen = await startPairing(ctx.app);
       expect(
         (
@@ -127,8 +127,8 @@ describe('dispositivos emparelhados', () => {
     });
   });
 
-  describe('a porta do dispositivo', () => {
-    it('o ecrã sabe o que é; uma pessoa recebe 404 em /devices/me', async () => {
+  describe('the device port', () => {
+    it('tells the screen what it is, and returns 404 to a person on /devices/me', async () => {
       const device = await pairDevice(ctx.app, org.owner, org.storeId, 'kds_station', [
         org.catalog.stationTypeId,
       ]);
@@ -153,7 +153,7 @@ describe('dispositivos emparelhados', () => {
       ).toBe(404);
     });
 
-    it('um ecrã de estado vê o quadro da sua loja e nada mais', async () => {
+    it('lets a status board see its store board and nothing else', async () => {
       const get = (url: string) =>
         ctx.app.inject({ method: 'GET', url, headers: org.device.headers });
       expect((await get(`/api/stores/${org.storeId}/board`)).statusCode).toBe(200);
@@ -169,7 +169,7 @@ describe('dispositivos emparelhados', () => {
       expect(createOrg.statusCode).toBe(403);
     });
 
-    it('um KDS de posição só vê e avança as SUAS posições', async () => {
+    it('lets a station KDS see and advance only ITS stations', async () => {
       const other = await ctx.app.inject({
         method: 'POST',
         url: `/api/orgs/${org.orgId}/station-types`,
@@ -197,7 +197,7 @@ describe('dispositivos emparelhados', () => {
       expect(start.statusCode, start.body).toBe(200);
     });
 
-    it('revogar: a credencial deixa de valer no pedido seguinte', async () => {
+    it('invalidates the credential on the next request after revoking', async () => {
       const device = await pairDevice(ctx.app, org.owner, org.storeId, 'board');
       const me = () =>
         ctx.app.inject({ method: 'GET', url: '/api/devices/me', headers: device.headers });

@@ -8,10 +8,10 @@ import { seedOrg, type SeededOrg } from './helpers/seed.ts';
 
 const MINUTE = 60 * 1000;
 
-describe('vista de volume das posições de stock pronto', () => {
+describe('volume view of ready-stock stations', () => {
   let ctx: TestContext;
   let org: SeededOrg;
-  /** A fritadeira: uma posição de stock pronto, com as batatas. */
+  /** The fryer: a ready-stock station, with the fries. */
   let fryer: string;
   let fries: string;
   let fryerKds: PairedDevice;
@@ -71,7 +71,7 @@ describe('vista de volume das posições de stock pronto', () => {
     await ctx.close();
   });
 
-  /** Um pedido pago na caixa: `fries` batatas e um hambúrguer (que vai para o grelhador). */
+  /** An order paid at the counter: `fries` fries and a burger (which goes to the grill). */
   async function paidOrder(quantity: number) {
     const created = await ctx.app.inject({
       method: 'POST',
@@ -83,7 +83,7 @@ describe('vista de volume das posições de stock pronto', () => {
           { productId: org.catalog.productId, optionIds: [], quantity: 1 },
         ],
         fulfillment: 'take_away',
-        // O que o ecrã mostrou (o servidor recalcula e confere): 2,50 € cada + 7,50 €.
+        // What the screen showed (the server recalculates and checks): 2.50 € each + 7.50 €.
         expectedTotalCents: 250 * quantity + 750,
       },
     });
@@ -101,7 +101,7 @@ describe('vista de volume das posições de stock pronto', () => {
   const volume = (headers: { cookie: string }, station = fryer) =>
     ctx.app.inject({ url: `/api/stores/${org.storeId}/volume?station=${station}`, headers });
 
-  it('as batatas ficam com a posição no item, mas sem ticket (não vão para a fila)', async () => {
+  it('keeps the station on the fries item but creates no ticket (they skip the queue)', async () => {
     const order = await paidOrder(1);
     expect(order.items[0]?.stationTypeId).toBe(fryer);
     const queue = await ctx.app.inject({
@@ -111,7 +111,7 @@ describe('vista de volume das posições de stock pronto', () => {
     expect(queue.json().items.map((o: { id: string }) => o.id)).not.toContain(order.id);
   });
 
-  it('conta as unidades pagas nos últimos 10 e 60 minutos; os anulados não contam', async () => {
+  it('counts the units paid in the last 10 and 60 minutes, excluding cancelled orders', async () => {
     const before = (await volume(fryerKds.headers)).json();
     const base = before.items[0]?.recent ?? 0;
 
@@ -126,7 +126,7 @@ describe('vista de volume das posições de stock pronto', () => {
     const old = await paidOrder(5);
     const cancelled = await paidOrder(7);
 
-    // Um pedido pago há 30 minutos: conta na hora, mas não nos 10 minutos.
+    // An order paid 30 minutes ago: counts in the hour, but not in the 10 minutes.
     await OrderModel.collection.updateOne({ _id: old.id } as never, {
       $set: { paidAt: new Date(Date.now() - 30 * MINUTE) },
     });
@@ -147,7 +147,7 @@ describe('vista de volume das posições de stock pronto', () => {
     ]);
   });
 
-  it('um pedido SÓ de batatas (passa logo a "a preparar") também avisa', async () => {
+  it('notifies the fryer for a fries-ONLY order (which goes straight to "preparing")', async () => {
     const handler = vi.fn();
     ctx.bus.subscribe(`position:${org.storeId}:${fryer}`, handler);
     const created = await ctx.app.inject({
@@ -173,7 +173,7 @@ describe('vista de volume das posições de stock pronto', () => {
         expect.objectContaining({ type: 'volume.changed', payload: { stationTypeId: fryer } }),
       ),
     );
-    // Avançar outro pedido (um ticket do grelhador) não avisa a fritadeira.
+    // Advancing another order (a grill ticket) does not notify the fryer.
     handler.mockClear();
     const other = await paidOrder(1);
     handler.mockClear();
@@ -188,12 +188,12 @@ describe('vista de volume das posições de stock pronto', () => {
     expect(handler).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'volume.changed' }));
   });
 
-  it('o grelhador não tem stock: a lista vem vazia', async () => {
+  it('returns an empty list for the grill, which has no stock', async () => {
     const res = await volume(org.owner.headers, org.catalog.stationTypeId);
     expect(res.json().items).toEqual([]);
   });
 
-  it('um KDS de outra posição → 403; a caixa (sem cozinha) → 403; outra loja → 404', async () => {
+  it('returns 403 to a KDS of another station and to the cashier, and 404 to another store', async () => {
     const grill = await pairDevice(ctx.app, org.owner, org.storeId, 'kds_station', [
       org.catalog.stationTypeId,
     ]);
@@ -203,7 +203,7 @@ describe('vista de volume das posições de stock pronto', () => {
     expect((await volume(other.owner.headers)).statusCode).toBe(404);
   });
 
-  it('o catálogo aceita a posição num produto de stock, e recusa-a num sem cozinha', async () => {
+  it('returns 422 for a station on a no-kitchen product (stock products accept one)', async () => {
     const res = await ctx.app.inject({
       method: 'POST',
       url: `/api/orgs/${org.orgId}/products`,

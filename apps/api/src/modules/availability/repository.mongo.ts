@@ -26,11 +26,11 @@ export class MongoAvailabilityRepository implements AvailabilityRepository {
   }
 
   async setEnabled(ctx: StoreContext, productId: string, enabled: boolean) {
-    // Desativar = entrar na lista `disabled`.
+    // Disabling = joining the `disabled` list.
     return this.toggle(ctx, 'disabled', productId, !enabled);
   }
 
-  /** Põe ou tira o produto de uma das listas, e sobe a versão (entra no ETag do menu). */
+  /** Adds or removes the product from one of the lists, and bumps the version (part of the menu ETag). */
   private async toggle(
     ctx: StoreContext,
     list: 'soldOut' | 'disabled',
@@ -40,7 +40,7 @@ export class MongoAvailabilityRepository implements AvailabilityRepository {
     const doc = await AvailabilityModel.findOneAndUpdate(
       { _id: ctx.storeId, organizationId: ctx.organizationId },
       {
-        // $addToSet não repete; $pull tira. O documento nasce com a primeira mudança.
+        // $addToSet does not repeat; $pull removes. The document is born with the first change.
         ...(inList ? { $addToSet: { [list]: productId } } : { $pull: { [list]: productId } }),
         $inc: { version: 1 },
       },

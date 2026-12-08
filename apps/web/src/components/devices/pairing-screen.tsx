@@ -9,11 +9,11 @@ import { useEventStream } from '@/lib/use-event-stream';
 import { useWorkerClock } from '@/lib/use-worker-clock';
 
 /**
- * O pedido de código em curso, partilhado. Pedir um código NÃO é idempotente: cada
- * pedido cria um emparelhamento e troca o cookie. Em desenvolvimento, o StrictMode do
- * React monta o ecrã duas vezes; com dois pedidos, o cookie podia ficar com um
- * emparelhamento e o ecrã mostrar o código do outro (o gerente aprovava um código que
- * este ecrã nunca reclamaria). Partilhando o pedido em curso, há um só.
+ * The code request in progress, shared. Asking for a code is NOT idempotent: each request
+ * creates a pairing and swaps the cookie. In development, React's StrictMode mounts the
+ * screen twice; with two requests, the cookie could end up with one pairing and the
+ * screen show the other's code (the manager would approve a code this screen would never
+ * claim). Sharing the request in progress, there is only one.
  */
 let inFlight: ReturnType<typeof api.startPairing> | null = null;
 function startPairingOnce() {
@@ -30,8 +30,8 @@ type State =
   | { kind: 'error'; message: string };
 
 /**
- * Um ecrã por emparelhar (plano, §3): mostra o código em grande e espera, em direto,
- * que o gerente o aprove. Depois reclama a SUA credencial e vai para o ecrã certo.
+ * An unpaired screen (plan, §3): shows the code in large type and waits, live, for the
+ * manager to approve it. Then it claims ITS credential and goes to the right screen.
  */
 export function PairingScreen() {
   const router = useRouter();
@@ -47,14 +47,14 @@ export function PairingScreen() {
   }, []);
 
   useEffect(() => {
-    // Já é um ecrã emparelhado? Então não precisa de código.
+    // Already a paired screen? Then it needs no code.
     api.deviceMe().then(
       (device) => setState({ kind: 'paired', device }),
       () => newCode(),
     );
   }, [newCode]);
 
-  /** Tenta reclamar a credencial. 409 = ainda não aprovado: continua à espera. */
+  /** Tries to claim the credential. 409 = not approved yet: keep waiting. */
   const tryClaim = useCallback(() => {
     api.claimPairing().then(
       (device) => router.replace(screenUrl(device)),
@@ -72,10 +72,10 @@ export function PairingScreen() {
     [tryClaim],
   );
   const waiting = state.kind === 'waiting';
-  // Ao (re)ligar também se tenta: se o gerente aprovou ANTES de a ligação abrir, o
-  // evento perdeu-se, mas a aprovação está lá (o padrão "estado por REST ao ligar").
-  // O canal do emparelhamento não se guarda no servidor (não há retoma): a cada
-  // (re)ligação tenta-se reclamar, para não perder uma aprovação feita entretanto.
+  // It also tries on (re)connect: if the manager approved BEFORE the connection opened, the
+  // event was lost, but the approval is there (the "state over REST on connect" pattern).
+  // The pairing channel is not stored on the server (no resume): on every (re)connect
+  // it tries to claim, so as not to miss an approval made meanwhile.
   useEventStream(waiting ? '/api/devices/pairings/stream' : null, onEvent, tryClaim, {
     reloadOnReconnect: true,
   });

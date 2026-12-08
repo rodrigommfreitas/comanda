@@ -3,10 +3,10 @@
 import { requestNotificationPermission, useNotificationPermission } from '@/lib/notifications';
 
 /**
- * "Avisar-me quando estiver pronto". O aviso só aparece com a página escondida (outro
- * separador, ecrã bloqueado): com ela à vista, o estado já muda no ecrã. Funciona enquanto
- * a página estiver aberta, porque o aviso vem do SSE da página; com o separador fechado
- * seria preciso Web Push (fica de fora: ver `docs/plano.md`).
+ * "Avisar-me quando estiver pronto". The notification only shows with the page hidden
+ * (another tab, locked screen): when visible, the status already changes on screen. It works
+ * while the page is open, because the notice comes from the page's SSE; with the tab closed
+ * it would take Web Push (left out: see `docs/plano.md`).
  */
 export function ReadyNotification() {
   const permission = useNotificationPermission();

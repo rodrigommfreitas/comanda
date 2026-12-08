@@ -15,7 +15,7 @@ const METHOD_LABEL: Record<Method, string> = {
 
 const METHODS: readonly Method[] = ['cash', 'card', 'mbway'];
 
-/** "12,5" ou "12.50" → 1250 cêntimos; null se não for um valor. */
+/** "12,5" or "12.50" → 1250 cents; null if it is not an amount. */
 function parseEuros(text: string): number | null {
   const normalized = text.trim().replace(',', '.');
   if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
@@ -23,9 +23,9 @@ function parseEuros(text: string): number | null {
 }
 
 /**
- * Cobrar um pedido na caixa. Um <dialog> NATIVO (`showModal()` prende o foco, Esc fecha e
- * o foco volta ao botão que o abriu). O troco mostrado é só uma ajuda: o servidor volta a
- * calculá-lo e recusa (422) um valor entregue abaixo do total.
+ * Charging an order at the counter. A NATIVE <dialog> (`showModal()` traps focus, Esc
+ * closes it and focus returns to the button that opened it). The change shown is only a
+ * help: the server calculates it again and refuses (422) an amount below the total.
  */
 export function ChargeDialog({
   order,

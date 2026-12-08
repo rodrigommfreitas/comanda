@@ -1,23 +1,23 @@
 import type { ErrorDetail } from '@comanda/contract';
 import type { Permission } from '../../platform/permissions.ts';
 
-/** O que é preciso para abrir um canal: nada (público), qualquer papel na loja, ou uma permissão. */
+/** What it takes to open a channel: nothing (public), any role in the store, or a permission. */
 export type ChannelRequirement =
   { kind: 'public' } | { kind: 'member' } | { kind: 'permission'; permission: Permission };
 
 export interface ChannelSpec {
-  /** O nome no EventBus, já com a loja: o cliente nunca escolhe a loja de outro canal. */
+  /** The EventBus name, with the store already: the client never picks another channel's store. */
   busChannel: string;
   requirement: ChannelRequirement;
-  /** Nos canais de posição: qual (um KDS de posição só abre as suas). */
+  /** On station channels: which one (a station KDS only opens its own). */
   stationTypeId?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Os canais de uma loja (plano, §8) e quem os pode abrir. O pedido diz só o TIPO de
- * canal (`board`, `position:<id>`): a loja vem do endereço e entra aqui.
+ * A store's channels (plan, §8) and who may open them. The request names only the channel
+ * TYPE (`board`, `position:<id>`): the store comes from the address and is added here.
  */
 export function parseChannels(raw: string, storeId: string): ChannelSpec[] | ErrorDetail {
   const names = [

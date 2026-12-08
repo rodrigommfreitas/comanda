@@ -13,14 +13,14 @@ import {
 import { identityRoutes, SESSION_COOKIE, setSessionCookie } from './routes.ts';
 import { createIdentityService, type MembershipSource } from './service.ts';
 
-/** API pública do módulo `identity`: contas, sessões e a porta da sessão de pessoa. */
+/** Public API of the `identity` module: accounts, sessions and the person session port. */
 export function createIdentityModule(deps: {
   memberships: MembershipSource;
   bus: EventBus;
   mailer: Mailer;
   publicUrl: string;
   log: (message: string, data: object) => void;
-  /** O que os outros módulos guardam sobre a pessoa (para apagar a conta). */
+  /** What other modules keep about the person (for account deletion). */
   accountData: AccountData;
 }) {
   const users = new MongoUserRepository();
@@ -46,7 +46,7 @@ export function createIdentityModule(deps: {
   const sessionDoor: Door = (request: FastifyRequest) =>
     service.principalFromToken(request.cookies[SESSION_COOKIE]);
 
-  /** Depois de aceitar um convite: sessão nova no cookie, e o `me` com os papéis novos. */
+  /** After accepting an invite: a new session in the cookie, and `me` with the new roles. */
   async function renewSession(
     request: FastifyRequest,
     reply: FastifyReply,

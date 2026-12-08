@@ -11,7 +11,7 @@ import type {
 } from '@comanda/contract';
 import type { TenantContext } from '../../platform/tenancy-context.ts';
 
-/** As listas da organização. Uma organização sem catálogo ainda tem listas vazias. */
+/** The organization lists. An organization without a catalog still has empty lists. */
 export interface CatalogData {
   categories: Category[];
   stationTypes: StationType[];
@@ -31,8 +31,8 @@ export interface CatalogRepository {
   renamePriceList(ctx: TenantContext, id: string, name: string): Promise<PriceList | null>;
   setActiveVersion(ctx: TenantContext, versionId: string): Promise<void>;
   /**
-   * Troca a versão em vigor só se ainda for `expected` (compare-and-swap). Duas cópias
-   * do worker: só uma ganha, e só essa avisa as lojas.
+   * Swaps the active version only if it is still `expected` (compare-and-swap). Two worker
+   * copies: only one wins, and only that one notifies the stores.
    */
   swapActiveVersion(
     ctx: TenantContext,
@@ -41,7 +41,7 @@ export interface CatalogRepository {
   ): Promise<boolean>;
 }
 
-/** Um produto tal como se grava (sem id, datas nem estado de arquivo). */
+/** A product as stored (without id, dates or archive state). */
 export interface ProductData {
   categoryId: string;
   name: string;
@@ -67,7 +67,7 @@ export interface ProductRepository {
   ): Promise<number>;
 }
 
-/** A fotografia publicada. Tem os preços de TODAS as tabelas; cada loja usa a sua. */
+/** The published snapshot. It has the prices of ALL price lists; each store uses its own. */
 export interface MenuSnapshot {
   categories: Category[];
   stationTypes: StationType[];
@@ -93,7 +93,7 @@ export interface MenuVersionRepository {
       snapshot: MenuSnapshot;
       publishedBy: string;
       effectiveFrom: Date;
-      /** true: agendada (o worker ativa-a); false: já em vigor (`activatedAt` = agora). */
+      /** true: scheduled (the worker activates it); false: already active (`activatedAt` = now). */
       pending: boolean;
       restoredFrom?: string;
     },
@@ -101,15 +101,15 @@ export interface MenuVersionRepository {
   findSnapshot(ctx: TenantContext, id: string): Promise<MenuSnapshot | null>;
   findRecord(ctx: TenantContext, id: string): Promise<MenuVersionRecord | null>;
   list(ctx: TenantContext, limit: number): Promise<MenuVersionRecord[]>;
-  /** Cancela uma versão AINDA pendente (atómico: false se já foi ativada ou cancelada). */
+  /** Cancels a STILL pending version (atomic: false if already activated or cancelled). */
   cancel(ctx: TenantContext, id: string, at: Date): Promise<boolean>;
-  /** As pendentes desta organização cuja hora chegou, da mais recente para a mais antiga. */
+  /** This organization's pending versions whose time has come, newest first. */
   duePending(ctx: TenantContext, now: Date): Promise<MenuVersionRecord[]>;
-  /** Deixam de estar pendentes (a mais recente entrou em vigor; as outras foram ultrapassadas). */
+  /** They stop being pending (the newest became active; the others were overtaken). */
   markActivated(ctx: TenantContext, ids: string[], at: Date): Promise<void>;
   /**
-   * TAREFA DO SISTEMA (sem inquilino, como o `expireOneDue`): a organização da pendente
-   * mais antiga cuja hora chegou, ou null. O worker trata uma organização de cada vez.
+   * SYSTEM TASK (no tenant, like `expireOneDue`): the organization of the oldest pending
+   * version whose time has come, or null. The worker handles one organization at a time.
    */
   nextDueOrganization(now: Date): Promise<string | null>;
 }

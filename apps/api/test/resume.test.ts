@@ -10,10 +10,10 @@ import { orderBody, payOrder, placeOrder, seedOrg, type SeededOrg } from './help
 import { openStream, type TestStream } from './helpers/sse.ts';
 
 /**
- * Retomar o SSE com `Last-Event-ID` (plano, §8): cada evento de uma loja tem um número,
- * fica guardado 24 h, e quem religa recebe o que perdeu, ou `resync`.
+ * Resuming SSE with `Last-Event-ID` (plan, §8): each store event has a number, is kept
+ * for 24 h, and a reconnecting client receives what it missed, or `resync`.
  */
-describe('tempo real: retoma com Last-Event-ID', () => {
+describe('real time: resuming with Last-Event-ID', () => {
   let ctx: TestContext;
   let base: string;
   let a: SeededOrg;
@@ -41,7 +41,7 @@ describe('tempo real: retoma com Last-Event-ID', () => {
       ...who.headers,
       ...(lastEventId === undefined ? {} : { 'last-event-id': lastEventId }),
     });
-  /** Publica como os módulos publicam: pelo bus com registo. */
+  /** Publishes the way modules publish: through the recording bus. */
   const notice = (n: number, storeId = a.storeId, channel = 'board') =>
     ctx.modules.bus.publish(`${channel}:${storeId}`, {
       type: 'board.update',
@@ -50,7 +50,7 @@ describe('tempo real: retoma com Last-Event-ID', () => {
   const numbers = (s: TestStream) =>
     s.events.filter((e) => e.type === 'board.update').map((e) => e.payload.number);
 
-  it('cada evento leva um id (o seq da loja), sempre a crescer', async () => {
+  it('gives every event an id (the store seq), always increasing', async () => {
     const s = await board(a.cashier);
     await notice(1);
     await notice(2);
@@ -58,22 +58,22 @@ describe('tempo real: retoma com Last-Event-ID', () => {
     const ids = s.ids.map(Number);
     expect(ids.every((id) => Number.isInteger(id) && id > 0)).toBe(true);
     expect(ids[1]).toBeGreaterThan(ids[0] ?? Infinity);
-    // O seq não vai no `data:`: o evento continua a ser o do contrato.
+    // The seq is not in `data:`: the event is still the contract one.
     expect(s.raw()).not.toContain('"seq"');
     s.close();
   });
 
-  it('religar recebe só o que faltou, por ordem: nem outros canais, nem outra loja', async () => {
+  it('delivers only what was missed, in order, on reconnect: no other channels or stores', async () => {
     const first = await board(a.cashier);
     await notice(10);
     await first.waitFor((e) => e.payload.number === 'T-10');
     const lastId = first.ids.at(-1) ?? '';
     first.close();
 
-    // Enquanto o ecrã está desligado:
+    // While the screen is disconnected:
     await notice(11);
-    await notice(12, a.storeId, 'pos'); // outro canal, que esta ligação não abriu
-    await notice(13, b.storeId); // outra loja
+    await notice(12, a.storeId, 'pos'); // another channel, which this connection did not open
+    await notice(13, b.storeId); // another store
     await notice(14);
 
     const again = await board(a.cashier, lastId);
@@ -82,7 +82,7 @@ describe('tempo real: retoma com Last-Event-ID', () => {
     expect(again.ids.map(Number)).toEqual([...again.ids.map(Number)].sort((x, y) => x - y));
   });
 
-  it('um evento publicado durante a retoma chega uma vez: nem perdido, nem repetido', async () => {
+  it('delivers an event published during the resume exactly once: neither lost nor repeated', async () => {
     const first = await board(a.cashier);
     await notice(20);
     await first.waitFor((e) => e.payload.number === 'T-20');
@@ -90,7 +90,7 @@ describe('tempo real: retoma com Last-Event-ID', () => {
     first.close();
     for (let i = 21; i <= 60; i += 1) await notice(i); // 40 a reenviar
 
-    // Religa e publica logo, sem esperar: os avisos ao vivo cruzam-se com a leitura.
+    // Reconnect and publish right away, without waiting: live notices cross the read.
     const reconnecting = board(a.cashier, lastId);
     const live = Promise.all([61, 62, 63].map((n) => notice(n)));
     const again = await reconnecting;
@@ -103,33 +103,33 @@ describe('tempo real: retoma com Last-Event-ID', () => {
     for (let i = 21; i <= 63; i += 1) expect(got).toContain(`T-${i}`); // nenhum perdido
   });
 
-  it('o intervalo já não está guardado (TTL) → resync', async () => {
+  it('sends resync when the range is no longer stored (TTL)', async () => {
     const first = await board(a.cashier);
     await notice(70);
     await first.waitFor((e) => e.payload.number === 'T-70');
     const lastId = first.ids.at(-1) ?? '';
     first.close();
     await notice(71);
-    // O TTL apagou os eventos desta loja (aqui, à mão).
+    // The TTL deleted this store's events (here, by hand).
     await mongoose.connection.collection('events').deleteMany({ storeId: a.storeId });
     await notice(72);
 
     const again = await board(a.cashier, lastId);
     await again.waitFor((e) => e.type === 'resync');
     expect(again.events[0]?.type).toBe('resync');
-    // Depois do resync, os avisos ao vivo continuam a chegar.
+    // After the resync, live notices keep arriving.
     await notice(73);
     await again.waitFor((e) => e.payload.number === 'T-73');
   });
 
-  it('um id "do futuro" (outra base de dados) → resync, e os avisos seguintes chegam', async () => {
+  it('sends resync for an id "from the future" (another database), and later notices arrive', async () => {
     const again = await board(a.cashier, '999999999');
     await again.waitFor((e) => e.type === 'resync');
     await notice(80);
     await again.waitFor((e) => e.payload.number === 'T-80');
   });
 
-  it('um Last-Event-ID que não é um número é ignorado: ligação nova, sem retoma', async () => {
+  it('ignores a Last-Event-ID that is not a number: a new connection, without resuming', async () => {
     const s = await board(a.cashier, 'abc');
     expect(s.status).toBe(200);
     await notice(90);
@@ -137,7 +137,7 @@ describe('tempo real: retoma com Last-Event-ID', () => {
     expect(s.events.some((e) => e.type === 'resync')).toBe(false);
   });
 
-  it('o aviso de outro processo (o worker) também se retoma, mesmo sem chegar ao vivo', async () => {
+  it('resumes a notice from another process (the worker), even when it never arrives live', async () => {
     const pos = await stream(`/api/stores/${a.storeId}/stream?channels=pos`, a.cashier.headers);
     await notice(100, a.storeId, 'pos');
     await pos.waitFor((e) => e.payload.number === 'T-100');
@@ -151,8 +151,8 @@ describe('tempo real: retoma com Last-Event-ID', () => {
       payload: orderBody(a.catalog),
     });
     const orderId: string = created.json().id;
-    // O worker é outro processo: outro bus (aqui sem Redis, por isso o aviso NÃO chega
-    // às ligações desta API), mas com o mesmo registo na base de dados.
+    // The worker is another process: another bus (here without Redis, so the notice does NOT
+    // reach this API's connections), but the same record in the database.
     const worker = createOrdersJobs({
       bus: createRecordingBus(new MemoryEventBus(), () => {}),
       now: () => new Date(Date.now() + 11 * 60 * 1000),
@@ -171,22 +171,22 @@ describe('tempo real: retoma com Last-Event-ID', () => {
     );
   });
 
-  it('o acompanhamento de um pedido (cookie do convidado) também retoma', async () => {
+  it('also resumes the tracking of an order (guest cookie)', async () => {
     const order = await placeOrder(ctx.app, a.storeId, a.catalog);
-    // O último id que o telemóvel viu (o seq é da loja: serve qualquer canal dela).
+    // The last id the phone saw (the seq belongs to the store: it works for any of its channels).
     const probe = await board(a.cashier);
     await notice(110);
     await probe.waitFor((e) => e.payload.number === 'T-110');
     const lastId = probe.ids.at(-1) ?? '';
     probe.close();
-    // Pago enquanto o telemóvel estava sem rede.
+    // Paid while the phone was offline.
     await payOrder(ctx.app, order);
     const again = await stream(`/api/orders/${order.id}/stream`, {
       ...order.guestHeaders,
       'last-event-id': lastId,
     });
     await again.waitFor((e) => e.type === 'order.status' && e.payload.status === 'paid');
-    // E nunca recebe os eventos de outros pedidos da mesma loja.
+    // And it never receives events of other orders in the same store.
     expect(again.events.every((e) => e.payload.orderId === order.id)).toBe(true);
   });
 });

@@ -1,41 +1,41 @@
 import type { BusEvent } from '../../platform/eventbus/index.ts';
 import { StreamEventModel, StreamSequenceModel } from './model.ts';
 
-/** Um evento guardado, já com o seu número na loja. */
+/** A stored event, with its number within the store. */
 export interface LoggedEvent {
   seq: number;
   channel: string;
   event: BusEvent;
 }
 
-/** Os canais que pertencem a uma loja (o segundo segmento é a loja). */
+/** The channels that belong to a store (the second segment is the store). */
 const STORE_CHANNELS = new Set(['position', 'assembly', 'board', 'pos', 'menu', 'order']);
 
 /**
- * A loja de um canal, ou null se o canal não se guarda (`pairing:<id>`, `principals`):
- * o emparelhamento recupera sozinho (`tryClaim` ao abrir) e a revogação é interna.
+ * A channel's store, or null if the channel is not stored (`pairing:<id>`, `principals`):
+ * pairing recovers on its own (`tryClaim` on open) and revocation is internal.
  */
 export function storeOfChannel(channel: string): string | null {
   const [kind, storeId] = channel.split(':');
   return kind && storeId && STORE_CHANNELS.has(kind) ? storeId : null;
 }
 
-/** Quantos eventos se reenviam, no máximo. Mais do que isto: é mais barato recarregar. */
+/** The maximum number of events resent. Beyond this, reloading is cheaper. */
 export const MAX_REPLAY = 500;
 
 /**
- * O registo dos eventos recentes de cada loja (coleção `events`). Repositório do módulo
- * `realtime`: só ele o lê e escreve.
+ * The log of each store's recent events (`events` collection). The `realtime` module's
+ * repository: only it reads and writes it.
  */
 export class EventLog {
-  /** Dá o próximo número da loja e guarda o evento com ele. */
+  /** Takes the store's next number and stores the event with it. */
   async append(storeId: string, channel: string, event: BusEvent, at: Date): Promise<number> {
     const counter = await StreamSequenceModel.findOneAndUpdate(
       { _id: storeId },
       { $inc: { seq: 1 } },
       { upsert: true, returnDocument: 'after' },
     ).lean<{ seq: number }>();
-    if (!counter) throw new Error('Contador de eventos não devolvido');
+    if (!counter) throw new Error('Event counter not returned');
     await StreamEventModel.create({
       storeId,
       seq: counter.seq,
@@ -48,8 +48,8 @@ export class EventLog {
   }
 
   /**
-   * O que é preciso para retomar depois do evento `after`: os eventos destes canais que
-   * vieram a seguir, ou `gap` se o intervalo já não está todo guardado.
+   * What it takes to resume after event `after`: the events of these channels that came
+   * next, or `gap` if the range is no longer fully stored.
    */
   async since(
     storeId: string,
@@ -61,10 +61,10 @@ export class EventLog {
       StreamEventModel.findOne({ storeId }, { seq: 1 }).sort({ seq: 1 }).lean<{ seq: number }>(),
     ]);
     const latest = counter?.seq ?? 0;
-    // Um id do "futuro": o browser vem de outra base de dados (ou o contador recomeçou).
+    // An id "from the future": the browser comes from another database (or the counter restarted).
     if (after > latest) return { gap: true };
     if (after === latest) return { gap: false, events: [] };
-    // Os eventos a seguir a `after` já foram apagados pelo TTL (ou nunca ficaram).
+    // The events after `after` were already deleted by the TTL (or never stored).
     if (!oldest || oldest.seq > after + 1) return { gap: true };
 
     const docs = await StreamEventModel.find(

@@ -15,11 +15,11 @@ import { StreamEventModel } from '../src/modules/realtime/model.ts';
 import { connectMongo, disconnectMongo, ensureIndexes } from '../src/platform/db/mongo.ts';
 
 /**
- * `pnpm explain`: as consultas mais importantes, com e sem o seu índice, e o resultado
- * em docs/indexes.md. Numa base de dados À PARTE (`comanda-explain`), que se apaga no
- * fim: cria um volume realista, corre cada consulta duas vezes — a forçar uma leitura
- * da coleção inteira (`hint: { $natural: 1 }`) e com o índice que o MongoDB escolhe — e
- * escreve o que o `explain('executionStats')` diz. Os números saem daqui, não à mão.
+ * `pnpm explain`: the most important queries, with and without their index, and the result
+ * in docs/indexes.md. In a SEPARATE database (`comanda-explain`), deleted at the end:
+ * it creates a realistic volume, runs each query twice — forcing a full collection read
+ * (`hint: { $natural: 1 }`) and with the index MongoDB picks — and writes what
+ * `explain('executionStats')` says. The numbers come from here, not by hand.
  */
 const ORDERS = 50_000;
 const EVENTS = 50_000;
@@ -36,7 +36,7 @@ await ensureIndexes();
 
 // ------------------------------------------------------------------ dados
 
-/** 3 organizações com 5, 3 e 2 lojas: a que se consulta é a primeira loja da maior. */
+/** 3 organizations with 5, 3 and 2 stores: the one queried is the first store of the largest. */
 const orgs = [5, 3, 2].map((count) => ({
   id: randomUUID(),
   stores: Array.from({ length: count }, () => randomUUID()),
@@ -44,7 +44,7 @@ const orgs = [5, 3, 2].map((count) => ({
 const allStores = orgs.flatMap((o) => o.stores.map((s) => ({ org: o.id, store: s })));
 const target = { org: orgs[0]?.id ?? '', store: orgs[0]?.stores[0] ?? '' };
 const now = Date.now();
-/** A conta com pedidos em várias lojas e organizações ("Os meus pedidos"). */
+/** The account with orders in several stores and organizations ("My orders"). */
 const CUSTOMER = randomUUID();
 const today = new Date(now).toISOString().slice(0, 10);
 const dayOf = (back: number) => new Date(now - back * DAY_MS).toISOString().slice(0, 10);
@@ -60,7 +60,7 @@ const orders = Array.from({ length: ORDERS }, (_, i) => {
   const { org, store } = allStores[i % allStores.length] ?? { org: '', store: '' };
   const back = Math.floor((i / ORDERS) * DAYS);
   const createdAt = new Date(now - back * DAY_MS - (i % 600) * 60_000);
-  // Quase todos levantados; nas últimas horas, alguns na cozinha e alguns por pagar.
+  // Almost all collected; in the last hours, some in the kitchen and some unpaid.
   const recent = back === 0 && i % 7 === 0;
   const status = recent
     ? i % 2
@@ -92,7 +92,7 @@ const orders = Array.from({ length: ORDERS }, (_, i) => {
     refundedCents: 0,
     idempotencyKey: key,
     createdAt,
-    // Online: nome e email (dados pessoais); um em cada 25 feito com a conta-alvo.
+    // Online: name and email (personal data); one in 25 placed with the target account.
     customer: i % 3 === 0 ? { name: 'Cliente', email: 'cliente@exemplo.pt' } : { name: '' },
     ...(i % 25 === 0 ? { customerUserId: CUSTOMER } : {}),
     ...(status === 'awaiting_payment'
@@ -177,9 +177,9 @@ interface Stats {
 }
 
 /**
- * O que interessa do explain, nos dois formatos (motor clássico e SBE; find e aggregate).
- * Os estágios e o índice vêm SÓ do plano vencedor (`winningPlan`): os `rejectedPlans`
- * também têm estágios, e confundiam a leitura.
+ * What matters from explain, in both formats (classic engine and SBE; find and aggregate).
+ * The stages and the index come ONLY from the winning plan (`winningPlan`): `rejectedPlans`
+ * also have stages, and confused the reading.
  */
 function summarize(explain: unknown): Stats {
   const find = (node: unknown, key: string): Record<string, unknown> | undefined => {
@@ -240,8 +240,8 @@ interface Case {
 }
 
 const since = new Date(now - 12 * 60 * 60 * 1000);
-// O prazo real do RGPD: com 60 dias de dados, não há nada a anonimizar (o caso de todas
-// as horas), e o que interessa é quanto custa descobri-lo.
+// The real GDPR deadline: with 60 days of data there is nothing to anonymize (the hourly
+// case), and what matters is how much it costs to find that out.
 const guestCutoff = new Date(now - 90 * DAY_MS);
 const cases: Case[] = [
   {
@@ -447,7 +447,7 @@ for (const c of cases) {
   console.log(`${c.index}: ${before.docs} → ${after.docs} documentos examinados`);
 }
 
-// O relatório da cadeia inteiro (o $facet com todos os blocos), com o índice: tempo médio.
+// The whole chain report (the $facet with every block), with the index: average time.
 const sales = new MongoSalesRepository();
 const timezones = new Map(allStores.map((s) => [s.store, 'Europe/Lisbon']));
 const runs = 5;
@@ -501,4 +501,4 @@ const lines = [
 ];
 const target_ = fileURLToPath(new URL('../../../docs/indexes.md', import.meta.url));
 writeFileSync(target_, lines.join('\n'));
-console.log(`Escrito ${target_} (relatório da cadeia: ${reportMs} ms)`);
+console.log(`Wrote ${target_} (chain report: ${reportMs} ms)`);

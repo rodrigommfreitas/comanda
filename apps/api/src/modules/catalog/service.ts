@@ -36,12 +36,12 @@ import type {
 import { diffSnapshots, EMPTY_SNAPSHOT, type LabeledSnapshot } from './diff.ts';
 import { imageKey, toWebpVariants, UnsupportedImageError } from './images.ts';
 
-/** Agendar até um ano à frente (mais do que isso é quase de certeza um engano na data). */
+/** Scheduling up to a year ahead (beyond that is almost certainly a date mistake). */
 const MAX_SCHEDULE_MS = 366 * 24 * 60 * 60 * 1000;
-/** Quantas organizações o worker trata numa passagem (a seguinte continua). */
+/** How many organizations the worker handles per pass (the next pass continues). */
 const MAX_ACTIVATIONS_PER_RUN = 100;
 
-/** O estado de uma versão, visto da versão em vigor da organização. */
+/** A version's state, seen from the organization's active version. */
 function summaryOf(record: MenuVersionRecord, activeId: string | undefined): MenuVersionSummary {
   const status = record.cancelledAt
     ? 'cancelled'
@@ -62,7 +62,7 @@ function summaryOf(record: MenuVersionRecord, activeId: string | undefined): Men
   };
 }
 
-/** O que o `catalog` precisa do `tenancy`, sem conhecer a sua coleção. */
+/** What `catalog` needs from `tenancy`, without knowing its collection. */
 export interface StoreDirectory {
   getStore(ctx: StoreContext): Promise<Store>;
   setStorePriceList(ctx: StoreContext, priceListId: string): Promise<void>;
@@ -80,16 +80,16 @@ export interface StoreDirectory {
   } | null>;
 }
 
-/** Um produto pronto a ser pedido: só o preço desta loja, e o que a cozinha precisa. */
+/** A product ready to be ordered: only this store's price, and what the kitchen needs. */
 export interface PricedProduct {
   id: string;
   name: string;
   priceCents: number;
   productionMode: Product['productionMode'];
   stationTypeId: string | undefined;
-  /** Esgotado nesta loja agora: um pedido com ele é recusado (422). */
+  /** Sold out in this store right now: an order with it is refused (422). */
   soldOut: boolean;
-  /** A loja serve-o? Desativado, não aparece no menu, e um pedido com ele é recusado (422). */
+  /** Does the store serve it? Disabled, it is not on the menu, and an order with it is refused (422). */
   enabled: boolean;
   groups: {
     id: string;
@@ -100,7 +100,7 @@ export interface PricedProduct {
   }[];
 }
 
-/** O menu ativo de uma loja, na forma que o módulo `orders` usa para calcular preços. */
+/** A store's active menu, in the shape the `orders` module uses to compute prices. */
 export interface PricedMenu {
   organizationId: string;
   store: Store;
@@ -115,8 +115,8 @@ export interface CatalogDeps {
   versions: MenuVersionRepository;
   stores: StoreDirectory;
   /**
-   * O que está esgotado e o que a loja não serve (módulo `availability`), e a versão para
-   * o ETag.
+   * What is sold out and what the store does not serve (`availability` module), and the
+   * version for the ETag.
    */
   availability(ctx: StoreContext): Promise<{
     soldOut: ReadonlySet<string>;
@@ -124,14 +124,14 @@ export interface CatalogDeps {
     version: number;
   }>;
   bus: EventBus;
-  /** Onde ficam as fotos (S3 ou memória). */
+  /** Where images are stored (S3 or memory). */
   storage: ObjectStorage;
-  /** Preços e versões do menu são ações sensíveis: ficam na auditoria (módulo `audit`). */
+  /** Prices and menu versions are sensitive actions: they are audited (`audit` module). */
   audit: AuditRecorder;
   now?: () => Date;
 }
 
-/** Mensagens para regras que o JSON Schema não consegue exprimir (relações entre campos). */
+/** Messages for rules JSON Schema cannot express (relations between fields). */
 function rule(field: string, ruleName: string, message: string): ErrorDetail {
   return { field, rule: ruleName, message };
 }
@@ -140,9 +140,9 @@ export function createCatalogService(deps: CatalogDeps) {
   const { catalogs, products, versions, stores, bus } = deps;
   const now = deps.now ?? (() => new Date());
 
-  // ---------------------------------------------------------------- validação de produtos
+  // ---------------------------------------------------------------- product validation
 
-  /** Regras de um produto que dependem do catálogo da organização (→ 422). */
+  /** Product rules that depend on the organization catalog (→ 422). */
   function validateProduct(input: ProductInput, catalog: CatalogData): ErrorDetail[] {
     const problems: ErrorDetail[] = [];
     if (!catalog.categories.some((c) => c.id === input.categoryId)) {
@@ -163,8 +163,8 @@ export function createCatalogService(deps: CatalogDeps) {
         );
       }
     } else if (input.productionMode === 'ready_stock') {
-      // Opcional: a posição que repõe o stock (as batatas → a fritadeira). Não gera ticket;
-      // conta para a vista de volume dessa posição (plano, §5).
+      // Optional: the station that restocks it (fries → the fryer). It creates no ticket;
+      // it counts for that station's volume view (plan, §5).
       if (input.stationTypeId && !catalog.stationTypes.some((s) => s.id === input.stationTypeId)) {
         problems.push(
           rule('body/stationTypeId', 'exists', 'Posição inexistente nesta organização'),
@@ -195,8 +195,8 @@ export function createCatalogService(deps: CatalogDeps) {
   }
 
   /**
-   * Converte o que o gestor escreveu nos grupos guardados. Um grupo/opção com `id`
-   * tem de existir no produto atual, e mantém os preços que já tinha.
+   * Turns what the manager wrote into the stored groups. A group/option with an `id`
+   * must exist in the current product, and keeps the prices it had.
    */
   function mergeGroups(
     input: ProductInput['optionGroups'],
@@ -263,9 +263,9 @@ export function createCatalogService(deps: CatalogDeps) {
     return product;
   }
 
-  // ---------------------------------------------------------------- publicação
+  // ---------------------------------------------------------------- publishing
 
-  /** Tudo o que falta para publicar: cada produto e opção ativos com preço em cada tabela. */
+  /** Everything missing before publishing: every active product and option with a price in each list. */
   function missingPrices(catalog: CatalogData, active: Product[]): ErrorDetail[] {
     const problems: ErrorDetail[] = [];
     for (const list of catalog.priceLists) {
@@ -295,7 +295,7 @@ export function createCatalogService(deps: CatalogDeps) {
     return problems;
   }
 
-  /** O menu de uma loja: a fotografia com os preços da SUA tabela. */
+  /** A store's menu: the snapshot with ITS price list prices. */
   function menuForStore(
     snapshot: MenuSnapshot,
     versionId: string,
@@ -310,13 +310,13 @@ export function createCatalogService(deps: CatalogDeps) {
       id: category.id,
       name: category.name,
       products: snapshot.products
-        // Os que esta loja não serve não aparecem (nem esgotados: não são desta loja).
+        // Products this store does not serve do not appear (not even as sold out: they are not this store's).
         .filter((p) => p.categoryId === category.id && !availability.disabled.has(p.id))
         .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'pt'))
         .flatMap((product) => {
           const priceCents = priceIn(product.prices);
-          // Uma tabela criada depois da publicação ainda não tem preços nesta versão:
-          // o produto não aparece, em vez de aparecer sem preço.
+          // A price list created after publishing has no prices in this version yet:
+          // the product does not appear, rather than appearing without a price.
           if (priceCents === undefined) return [];
           return [
             {
@@ -364,7 +364,7 @@ export function createCatalogService(deps: CatalogDeps) {
       const category = {
         id: randomUUID(),
         name: input.name.trim(),
-        // Por omissão vai para o fim.
+        // By default it goes to the end.
         sortOrder: input.sortOrder ?? (categories.at(-1)?.sortOrder ?? -10) + 10,
       };
       await catalogs.addCategory(ctx, category);
@@ -387,7 +387,7 @@ export function createCatalogService(deps: CatalogDeps) {
       if (!(await catalogs.removeCategory(ctx, id))) throw notFound();
     },
 
-    // ---------------------------------------------------------------- posições
+    // ---------------------------------------------------------------- stations
 
     async listStationTypes(ctx: TenantContext) {
       return (await catalogs.get(ctx)).stationTypes;
@@ -412,7 +412,7 @@ export function createCatalogService(deps: CatalogDeps) {
       if (!(await catalogs.removeStationType(ctx, id))) throw notFound();
     },
 
-    // ---------------------------------------------------------------- tabelas de preços
+    // ---------------------------------------------------------------- price lists
 
     async listPriceLists(ctx: TenantContext) {
       return (await catalogs.get(ctx)).priceLists;
@@ -438,7 +438,7 @@ export function createCatalogService(deps: CatalogDeps) {
           rule('body/priceListId', 'exists', 'Não existe nesta organização'),
         ]);
       }
-      // A mudança e o seu registo na auditoria: os dois ou nenhum.
+      // The change and its audit entry: both or neither.
       await inTransaction(async () => {
         await stores.setStorePriceList(ctx, priceListId);
         await deps.audit(ctx, who, {
@@ -484,7 +484,7 @@ export function createCatalogService(deps: CatalogDeps) {
       if (!(await products.archive(ctx, id))) throw notFound();
     },
 
-    /** Substitui todos os preços do produto e das opções. Só com `price:edit`. */
+    /** Replaces every product and option price. Only with `price:edit`. */
     async setProductPrices(
       ctx: TenantContext,
       id: string,
@@ -532,7 +532,7 @@ export function createCatalogService(deps: CatalogDeps) {
           optionGroups,
         });
         if (!replaced) throw notFound();
-        // O antes e o depois: a auditoria mostra exatamente que preço mudou, e quem mudou.
+        // The before and after: the audit log shows exactly which price changed, and who changed it.
         await deps.audit(ctx, who, {
           action: 'price.update',
           target: { type: 'product', id, label: current.name },
@@ -552,11 +552,11 @@ export function createCatalogService(deps: CatalogDeps) {
     // ---------------------------------------------------------------- fotos
 
     /**
-     * Põe (ou troca) a foto de um produto do rascunho. Primeiro guarda as três larguras
-     * com um id NOVO; depois aponta o produto para ele, com a auditoria, numa transação.
-     * A foto antiga NÃO se apaga: as versões já publicadas do menu ainda a mostram. Se a
-     * transação falhar, ficam objetos órfãos no armazenamento (inofensivos: ninguém os
-     * aponta), que uma limpeza periódica pode apagar.
+     * Sets (or replaces) the image of a draft product. First it stores the three widths
+     * with a NEW id; then it points the product at it, with the audit entry, in a transaction.
+     * The old image is NOT deleted: already published menu versions still show it. If the
+     * transaction fails, orphan objects remain in storage (harmless: nothing points at
+     * them), which a periodic cleanup can delete.
      */
     async setProductImage(
       ctx: TenantContext,
@@ -579,20 +579,20 @@ export function createCatalogService(deps: CatalogDeps) {
       return changeImage(ctx, current, imageId, who);
     },
 
-    /** Tira a foto do rascunho (as versões publicadas continuam com a sua). */
+    /** Removes the image from the draft (published versions keep theirs). */
     async removeProductImage(ctx: TenantContext, id: string, who: AuditContext) {
       const current = await requireProduct(ctx, id);
       if (!current.imageId) return current;
       return changeImage(ctx, current, undefined, who);
     },
 
-    /** Uma largura de uma foto, para servir. null se não existe. */
+    /** One width of an image, to serve. null if it does not exist. */
     async image(imageId: string, width: ImageWidth): Promise<StoredObject | null> {
       if (!IMAGE_WIDTHS.includes(width)) return null;
       return deps.storage.get(imageKey(imageId, width));
     },
 
-    // ---------------------------------------------------------------- versões do menu
+    // ---------------------------------------------------------------- menu versions
 
     async listVersions(ctx: TenantContext): Promise<MenuVersionSummary[]> {
       const [records, catalog] = await Promise.all([versions.list(ctx, 50), catalogs.get(ctx)]);
@@ -600,11 +600,11 @@ export function createCatalogService(deps: CatalogDeps) {
     },
 
     /**
-     * Publica o rascunho como uma versão imutável. Sem data (ou com uma que já passou),
-     * entra em vigor já: criar a versão e ativá-la acontecem numa TRANSAÇÃO (nunca fica
-     * uma versão ativa que não existe, nem uma criada que devia estar ativa e não está).
-     * Com uma data futura, fica AGENDADA: as lojas continuam com a atual, e o worker
-     * ativa-a a essa hora (`activateDue`).
+     * Publishes the draft as an immutable version. Without a date (or with one already past),
+     * it takes effect now: creating the version and activating it happen in a TRANSACTION
+     * (there is never an active version that does not exist, nor a created one that should be active and is not).
+     * With a future date, it is SCHEDULED: the stores keep the current one, and the worker
+     * activates it at that time (`activateDue`).
      */
     async publish(
       ctx: TenantContext,
@@ -644,12 +644,12 @@ export function createCatalogService(deps: CatalogDeps) {
         return created;
       });
 
-      // Depois do commit: avisar todas as lojas (quiosques e menus online recarregam).
+      // After the commit: notify every store (kiosks and online menus reload).
       if (!scheduled) await announceVersion(ctx, record.id);
       return summaryOf(record, scheduled ? catalog.activeMenuVersionId : record.id);
     },
 
-    /** Cancela uma versão agendada, antes da hora. Depois de entrar em vigor: 409. */
+    /** Cancels a scheduled version, before its time. Once active: 409. */
     async cancelVersion(ctx: TenantContext, versionId: string, who: AuditContext) {
       const record = await versions.findRecord(ctx, versionId);
       if (!record) throw notFound();
@@ -659,7 +659,7 @@ export function createCatalogService(deps: CatalogDeps) {
         );
       }
       await inTransaction(async () => {
-        // Atómico: o worker pode estar a ativá-la neste instante; só um dos dois ganha.
+        // Atomic: the worker may be activating it right now; only one of the two wins.
         if (!(await versions.cancel(ctx, versionId, now()))) {
           throw conflict('Esta versão acabou de entrar em vigor');
         }
@@ -676,9 +676,9 @@ export function createCatalogService(deps: CatalogDeps) {
     },
 
     /**
-     * Repõe uma versão que já esteve em vigor: publica uma CÓPIA dela, em vigor já, com
-     * `restoredFrom`. O histórico fica linear ("Z, reposta a partir de X") e a regra
-     * "em vigor = a mais recente cuja hora chegou" não tem exceções (ADR 0005, nota).
+     * Restores a version that was once active: publishes a COPY of it, active now, with
+     * `restoredFrom`. The history stays linear ("Z, restored from X") and the rule
+     * "active = the newest whose time has come" has no exceptions (ADR 0005, note).
      */
     async restoreVersion(
       ctx: TenantContext,
@@ -716,11 +716,11 @@ export function createCatalogService(deps: CatalogDeps) {
     },
 
     /**
-     * TAREFA DO WORKER: põe em vigor as versões agendadas cuja hora chegou. Uma
-     * organização de cada vez: a pendente mais recente ganha; as mais antigas (que nunca
-     * chegaram a estar em vigor, ex.: duas agendadas para antes desta passagem) ficam
-     * "ultrapassadas". Sem lock: a troca é um compare-and-swap, e só quem ganha avisa.
-     * Devolve quantas versões pôs em vigor.
+     * WORKER TASK: activates the scheduled versions whose time has come. One organization
+     * at a time: the newest pending version wins; the older ones (which were never active,
+     * e.g. two scheduled before this pass) are "overtaken". No lock: the swap is a
+     * compare-and-swap, and only the winner notifies.
+     * Returns how many versions it activated.
      */
     async activateDue(): Promise<number> {
       let activated = 0;
@@ -736,7 +736,7 @@ export function createCatalogService(deps: CatalogDeps) {
         const current = catalog.activeMenuVersionId
           ? await versions.findRecord(ctx, catalog.activeMenuVersionId)
           : null;
-        // Uma publicação imediata MAIS RECENTE já está em vigor: a agendada ficou para trás.
+        // A NEWER immediate publish is already active: the scheduled one was left behind.
         const superseded = current !== null && current.effectiveFrom > newest.effectiveFrom;
         const won = await inTransaction(async () => {
           const swapped =
@@ -766,15 +766,15 @@ export function createCatalogService(deps: CatalogDeps) {
     },
 
     /**
-     * O menu "como o cliente vê" numa loja, de um rascunho ou de uma versão que ainda
-     * não está em vigor (ex.: uma agendada). Com o que está esgotado agora na loja.
+     * The menu "as the customer sees it" in a store, from a draft or a version that is not
+     * active yet (e.g. a scheduled one). With what is sold out in the store right now.
      */
     async preview(
       ctx: TenantContext,
       storeId: string,
       version: 'draft' | string,
     ): Promise<MenuPreview> {
-      // A loja tem de ser desta organização (senão 404, como qualquer recurso de outro inquilino).
+      // The store must belong to this organization (otherwise 404, like any other tenant's resource).
       const store = await stores.getStore({ ...ctx, storeId });
       const found = await stores.findPublicStoreById(storeId);
       if (!found || found.organization.id !== ctx.organizationId) throw notFound();
@@ -799,8 +799,8 @@ export function createCatalogService(deps: CatalogDeps) {
     },
 
     /**
-     * O que muda entre duas fotografias do menu: por omissão, da versão em vigor para o
-     * rascunho ("o que muda se publicar"). A comparação é a função pura `diffSnapshots`.
+     * What changes between two menu snapshots: by default, from the active version to the
+     * draft ("what changes if I publish"). The comparison is the pure function `diffSnapshots`.
      */
     async diff(ctx: TenantContext, query: MenuDiffQuery): Promise<MenuDiff> {
       const from = await resolveSnapshot(ctx, query.from ?? 'active');
@@ -808,11 +808,11 @@ export function createCatalogService(deps: CatalogDeps) {
       return diffSnapshots(from, to);
     },
 
-    // ---------------------------------------------------------------- para os pedidos
+    // ---------------------------------------------------------------- for orders
 
     /**
-     * O menu ativo da loja com os preços da sua tabela, para o `orders` calcular o
-     * pedido. É a ÚNICA fonte de preços de um pedido: o browser nunca envia preços.
+     * The store's active menu with its price list prices, for `orders` to price the order.
+     * It is the ONLY source of an order's prices: the browser never sends prices.
      */
     async pricedMenu(storeId: string): Promise<PricedMenu | null> {
       const found = await stores.findPublicStoreById(storeId);
@@ -841,7 +841,7 @@ export function createCatalogService(deps: CatalogDeps) {
           productionMode: product.productionMode,
           stationTypeId: product.stationTypeId,
           soldOut: soldOut.has(product.id),
-          // Fica no mapa (para o `availability` o poder voltar a ativar), marcado.
+          // It stays in the map (so `availability` can re-enable it), flagged.
           enabled: !disabled.has(product.id),
           groups: product.optionGroups.map((group) => ({
             id: group.id,
@@ -866,12 +866,12 @@ export function createCatalogService(deps: CatalogDeps) {
       };
     },
 
-    // ---------------------------------------------------------------- menu público
+    // ---------------------------------------------------------------- public menu
 
     /**
-     * null = esta loja não tem menu (não existe, sem tabela de preços ou nada publicado).
-     * O `etag` muda quando muda a versão, a tabela da loja ou o que está esgotado:
-     * é a chave de cache.
+     * null = this store has no menu (it does not exist, has no price list or nothing is published).
+     * The `etag` changes when the version, the store price list or what is sold out changes:
+     * it is the cache key.
      */
     async storeMenu(
       orgSlug: string,
@@ -880,13 +880,13 @@ export function createCatalogService(deps: CatalogDeps) {
       return menuOf(await stores.findPublicStore(orgSlug, storeSlug));
     },
 
-    /** O mesmo menu, pelo id da loja (o quiosque, a caixa e o KDS só conhecem o id). */
+    /** The same menu, by store id (the kiosk, the counter and the KDS only know the id). */
     async storeMenuById(storeId: string): Promise<{ menu: StoreMenu; etag: string } | null> {
       return menuOf(await stores.findPublicStoreById(storeId));
     },
   };
 
-  /** O rascunho como fotografia (produtos ativos), sem validar se está completo. */
+  /** The draft as a snapshot (active products), without checking it is complete. */
   async function draftSnapshot(ctx: TenantContext) {
     const catalog = await catalogs.get(ctx);
     const active = await products.list(ctx, { includeArchived: false });
@@ -899,7 +899,7 @@ export function createCatalogService(deps: CatalogDeps) {
     return { catalog, active, snapshot };
   }
 
-  /** O rascunho, se puder ser publicado: com tabelas, com produtos e com todos os preços. */
+  /** The draft, if it can be published: with price lists, products and every price. */
   async function publishableSnapshot(ctx: TenantContext) {
     const { catalog, active, snapshot } = await draftSnapshot(ctx);
     if (catalog.priceLists.length === 0) {
@@ -911,18 +911,18 @@ export function createCatalogService(deps: CatalogDeps) {
     return { catalog, snapshot };
   }
 
-  /** A versão em vigor, o rascunho ou uma versão pelo id, para comparar. */
+  /** The active version, the draft or a version by id, for comparing. */
   async function resolveSnapshot(ctx: TenantContext, ref: string): Promise<LabeledSnapshot> {
     if (ref === 'draft') return { label: 'draft', snapshot: (await draftSnapshot(ctx)).snapshot };
     const id = ref === 'active' ? (await catalogs.get(ctx)).activeMenuVersionId : ref;
-    // Nada publicado ainda: compara-se com um menu vazio (tudo aparece como novo).
+    // Nothing published yet: compare against an empty menu (everything shows as new).
     if (id === undefined) return { label: 'empty', snapshot: EMPTY_SNAPSHOT };
     const snapshot = await versions.findSnapshot(ctx, id);
     if (!snapshot) throw notFound('Versão do menu não encontrada');
     return { label: id, snapshot };
   }
 
-  /** Depois do commit: todas as lojas da organização recarregam o menu. */
+  /** After the commit: every store of the organization reloads the menu. */
   async function announceVersion(ctx: TenantContext, versionId: string) {
     const event: MenuPublishedEvent = { type: 'menu.published', payload: { versionId } };
     for (const storeId of await stores.storeIdsOf(ctx)) {
@@ -930,7 +930,7 @@ export function createCatalogService(deps: CatalogDeps) {
     }
   }
 
-  /** Aponta o produto para outra foto (ou nenhuma), com a auditoria, numa transação. */
+  /** Points the product at another image (or none), with the audit entry, in a transaction. */
   async function changeImage(
     ctx: TenantContext,
     current: Product,
@@ -952,9 +952,9 @@ export function createCatalogService(deps: CatalogDeps) {
   }
 
   /**
-   * O menu público de uma loja já encontrada (pelo endereço ou pelo id): a versão ativa,
-   * com os preços da tabela da loja e o que está esgotado. Declarada depois do `return`,
-   * mas as declarações de função são içadas (hoisting).
+   * The public menu of an already found store (by address or by id): the active version,
+   * with the store price list prices and what is sold out. Declared after the `return`,
+   * but function declarations are hoisted.
    */
   async function menuOf(
     found: Awaited<ReturnType<StoreDirectory['findPublicStore']>>,

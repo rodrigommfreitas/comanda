@@ -6,12 +6,12 @@ import { connectMongo, disconnectMongo } from '../src/platform/db/mongo.ts';
 import { HttpError } from '../src/platform/errors.ts';
 import { MemoryEventBus } from '../src/platform/eventbus/index.ts';
 
-/** O seed não é um pedido HTTP: na auditoria, as suas ações aparecem como do sistema. */
+/** The seed is not an HTTP request: in the audit log, its actions appear as the system's. */
 const seedAudit = systemAuditContext('seed', `seed-${new Date().toISOString()}`);
 
 /**
- * Dados de demonstração: uma organização com duas lojas e uma pessoa por papel.
- * Idempotente: pode correr-se várias vezes. As palavras-passe são valores de teste.
+ * Demo data: an organization with two stores and one person per role.
+ * Idempotent: it can run several times. The passwords are test values.
  *
  *   pnpm seed
  */
@@ -90,7 +90,7 @@ await tenancy.service.setStoreMember(centroCtx, ids.manager, 'store_manager');
 await tenancy.service.setStoreMember(centroCtx, ids.cashier, 'cashier');
 await tenancy.service.setStoreMember(centroCtx, ids.kitchen, 'kitchen');
 
-// ------------------------------------------------------------------ menu de demonstração
+// ------------------------------------------------------------------ demo menu
 
 type Opt = { name: string; cents: number };
 type Group = { name: string; min: number; max: number; options: Opt[] };
@@ -101,7 +101,7 @@ type DemoProduct = {
   cents: number;
   allergens: Allergen[];
   mode: ProductionMode;
-  /** Por pedido: a posição do ticket. Stock pronto: a que o repõe (vista de volume). */
+  /** Made to order: the ticket station. Ready stock: the one that restocks it (volume view). */
   station?: 'Grelhador' | 'Sobremesas' | 'Fritadeira';
   groups?: Group[];
 };
@@ -268,7 +268,7 @@ const DEMO_MENU: DemoProduct[] = [
   },
 ];
 
-/** O aeroporto é 20% mais caro, arredondado aos 10 cêntimos. */
+/** The airport is 20% more expensive, rounded to 10 cents. */
 const airport = (cents: number) => Math.round((cents * 1.2) / 10) * 10;
 
 if ((await catalog.service.listProducts(orgCtx)).length === 0) {
@@ -303,7 +303,7 @@ if ((await catalog.service.listProducts(orgCtx)).length === 0) {
         options: g.options.map((o) => ({ name: o.name })),
       })),
     });
-    // As opções voltam pela mesma ordem: casam-se com os preços da definição.
+    // The options come back in the same order: they are matched with the definition prices.
     const demoOptions = (item.groups ?? []).flatMap((g) => g.options);
     const createdOptions = product.optionGroups.flatMap((g) => g.options);
     await catalog.service.setProductPrices(
@@ -331,12 +331,12 @@ if ((await catalog.service.listProducts(orgCtx)).length === 0) {
     seedAudit,
   );
   await catalog.service.publish(orgCtx, ids.owner, seedAudit);
-  console.log('Menu de demonstração criado e publicado.');
+  console.log('Demo menu created and published.');
 }
 
-// Atualização de uma base de dados de demonstração ANTERIOR à vista de volume: a posição
-// "Fritadeira" e os produtos de stock pronto que ela repõe. Idempotente: só corre se a
-// posição ainda não existir; publica uma versão nova do menu para os pedidos a levarem.
+// Upgrade of a demo database from BEFORE the volume view: the "Fritadeira" station and
+// the ready-stock products it restocks. Idempotent: it only runs if the station does not
+// exist yet; it publishes a new menu version so orders carry it.
 if (!(await catalog.service.listStationTypes(orgCtx)).some((s) => s.name === 'Fritadeira')) {
   const fryer = await catalog.service.createStationType(orgCtx, 'Fritadeira');
   const stocked = new Set(DEMO_MENU.filter((p) => p.station === 'Fritadeira').map((p) => p.name));
@@ -350,7 +350,7 @@ if (!(await catalog.service.listStationTypes(orgCtx)).some((s) => s.name === 'Fr
       allergens: product.allergens,
       productionMode: product.productionMode,
       stationTypeId: fryer.id,
-      // Com os ids: as opções (e os seus preços) mantêm-se.
+      // With the ids: the options (and their prices) are kept.
       optionGroups: product.optionGroups.map((g) => ({
         id: g.id,
         name: g.name,
@@ -361,9 +361,9 @@ if (!(await catalog.service.listStationTypes(orgCtx)).some((s) => s.name === 'Fr
     });
   }
   await catalog.service.publish(orgCtx, ids.owner, seedAudit);
-  console.log('Posição "Fritadeira" criada (vista de volume) e menu publicado.');
+  console.log('"Fritadeira" station created (volume view) and menu published.');
 }
 
-console.log('Seed concluído. Contas (palavra-passe "%s"):', DEMO_PASSWORD);
+console.log('Seed done. Accounts (password "%s"):', DEMO_PASSWORD);
 for (const user of Object.values(DEMO_USERS)) console.log(`  ${user.email}  ${user.name}`);
 await disconnectMongo();

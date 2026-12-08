@@ -6,7 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { api, errorMessage } from '@/lib/api';
 import { Field, FormError, SubmitButton } from '@/components/form';
 
-/** `next`: para onde ir depois de entrar (já validado por `safeNext`). */
+/** `next`: where to go after logging in (already validated by `safeNext`). */
 export function LoginForm({ next }: { next: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);

@@ -10,7 +10,7 @@ import { openStream } from './helpers/sse.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 
-describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD', () => {
+describe('customer accounts: orders on the account, history, account deletion and GDPR', () => {
   let ctx: TestContext;
   let base: string;
   let a: SeededOrg;
@@ -19,13 +19,13 @@ describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD
   beforeAll(async () => {
     ctx = await buildTestApp();
     ({ a, b } = await seedTwoOrgs(ctx.app, ctx.modules));
-    base = await ctx.app.listen({ port: 0, host: '127.0.0.1' }); // para o SSE
+    base = await ctx.app.listen({ port: 0, host: '127.0.0.1' }); // for SSE
   });
   afterAll(async () => {
     await ctx.close();
   });
 
-  /** Um pedido online, com a sessão de `who` (ou como convidado, sem ela). */
+  /** An online order, with `who`'s session (or as a guest, without it). */
   async function place(org: SeededOrg, who?: LoggedIn) {
     const res = await ctx.app.inject({
       method: 'POST',
@@ -40,29 +40,29 @@ describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD
   const myOrders = (who: LoggedIn, query = '') =>
     ctx.app.inject({ url: `/api/me/orders${query}`, headers: who.headers });
 
-  it('os pedidos feitos com sessão ficam na conta, em todas as cadeias', async () => {
+  it('keeps orders placed with a session on the account, across chains', async () => {
     const rita = await registerUser(ctx.app, 'Rita');
     const first = await place(a, rita);
-    const second = await place(b, rita); // outra cadeia
-    await place(a); // convidado: não é de ninguém
+    const second = await place(b, rita); // another chain
+    await place(a); // guest: belongs to nobody
 
     const res = await myOrders(rita);
     expect(res.statusCode, res.body).toBe(200);
     const { items } = res.json();
-    // Do mais recente para o mais antigo, com a loja e a cadeia de cada um.
+    // Newest first, with each order's store and chain.
     expect(items.map((i: { order: { id: string } }) => i.order.id)).toEqual([second.id, first.id]);
     expect(items[0].organization).toEqual({ name: b.orgName, slug: b.orgSlug });
     expect(items[1].store).toEqual({ name: a.storeName, slug: 'centro' });
-    // A conta nunca sai pela API.
+    // The account never leaves through the API.
     expect(res.body).not.toContain(rita.userId);
 
-    // Outra pessoa não vê nada; sem sessão, 401.
+    // Another person sees nothing; without a session, 401.
     const stranger = await registerUser(ctx.app);
     expect((await myOrders(stranger)).json().items).toEqual([]);
     expect((await ctx.app.inject({ url: '/api/me/orders' })).statusCode).toBe(401);
   });
 
-  it('histórico por cursor; um cursor estragado dá 400', async () => {
+  it('paginates the history by cursor, and returns 400 for a broken cursor', async () => {
     const person = await registerUser(ctx.app);
     const ids = [];
     for (let i = 0; i < 3; i += 1) ids.push((await place(a, person)).id);
@@ -79,17 +79,17 @@ describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD
     expect((await myOrders(person, '?cursor=estragado')).statusCode).toBe(400);
   });
 
-  it('a conta vê o pedido noutro aparelho (REST e SSE), sem o cookie do pedido', async () => {
+  it('shows the order to the account on another device (REST and SSE), without the order cookie', async () => {
     const rita = await registerUser(ctx.app);
     const order = await place(a, rita);
-    // Só a sessão (outro aparelho): sem o cookie `comanda_order`.
+    // Only the session (another device): no `comanda_order` cookie.
     const view = await ctx.app.inject({ url: `/api/orders/${order.id}`, headers: rita.headers });
     expect(view.statusCode, view.body).toBe(200);
     const stream = await openStream(`${base}/api/orders/${order.id}/stream`, rita.headers);
     expect(stream.status).toBe(200);
     stream.close();
 
-    // Outra pessoa, ou ninguém: 404 (não se confirma que o pedido existe).
+    // Another person, or nobody: 404 (it does not confirm the order exists).
     const stranger = await registerUser(ctx.app);
     expect(
       (await ctx.app.inject({ url: `/api/orders/${order.id}`, headers: stranger.headers }))
@@ -103,7 +103,7 @@ describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD
     expect(strangerStream.status).toBe(404);
   });
 
-  it('apagar a conta: palavra-passe outra vez, pedidos anónimos, sessões e ligações fechadas', async () => {
+  it('deletes the account after the password again: anonymous orders, sessions and connections closed', async () => {
     const rita = await registerUser(ctx.app, 'Rita');
     const order = await place(a, rita);
     const stream = await openStream(`${base}/api/orders/${order.id}/stream`, rita.headers);
@@ -124,7 +124,7 @@ describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD
     expect(res.statusCode, res.body).toBe(204);
     expect(res.cookies.find((c) => c.name === 'comanda_session')?.value).toBe('');
 
-    // A sessão já não vale, a ligação SSE fechou, e a conta não entra.
+    // The session no longer works, the SSE connection closed, and the account cannot log in.
     expect((await ctx.app.inject({ url: '/api/auth/me', headers: rita.headers })).statusCode).toBe(
       401,
     );
@@ -136,7 +136,7 @@ describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD
     });
     expect(login.statusCode).toBe(401);
 
-    // O pedido ficou (as contas da loja precisam dele), mas sem nome, email nem conta.
+    // The order stays (the store accounts need it), but with no name, email or account.
     const stored = await OrderModel.collection.findOne({ _id: order.id } as never);
     expect(stored?.customer).toEqual({ name: '' });
     expect(stored?.customerUserId).toBeUndefined();
@@ -147,7 +147,7 @@ describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD
     const listed = list.json().items.find((o: { id: string }) => o.id === order.id);
     expect(listed.customerName).toBe('');
 
-    // O email fica livre: uma conta nova não herda nada.
+    // The email is free again: a new account inherits nothing.
     const again = await ctx.app.inject({
       method: 'POST',
       url: '/api/auth/register',
@@ -156,7 +156,7 @@ describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD
     expect(again.statusCode).toBe(201);
   });
 
-  it('a única dona de uma organização não pode apagar a conta (409); com outra dona, pode', async () => {
+  it('returns 409 when the only owner of an organization deletes the account, and allows it with another owner', async () => {
     const remove = (who: LoggedIn) =>
       ctx.app.inject({
         method: 'DELETE',
@@ -167,12 +167,12 @@ describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD
     const refused = await remove(a.owner);
     expect(refused.statusCode).toBe(409);
     expect(refused.json().message).toContain(a.orgName);
-    // Nada mudou: a sessão e o papel continuam.
+    // Nothing changed: the session and the role remain.
     expect(
       (await ctx.app.inject({ url: '/api/auth/me', headers: a.owner.headers })).statusCode,
     ).toBe(200);
 
-    // Uma segunda dona, que também trabalha numa loja: apaga a conta e sai de tudo.
+    // A second owner who also works in a store: deletes the account and leaves everything.
     const coOwner = await registerUser(ctx.app);
     await ctx.modules.tenancy.service.setOrganizationMember(
       { organizationId: a.orgId },
@@ -196,12 +196,12 @@ describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD
     );
   });
 
-  it('worker: os convidados com mais de 90 dias perdem o nome e o email (idempotente)', async () => {
+  it('removes the name and email of guests older than 90 days in the worker (idempotent)', async () => {
     const withAccount = await registerUser(ctx.app);
     const oldGuest = await place(a);
     const recentGuest = await place(a);
     const oldWithAccount = await place(a, withAccount);
-    // Recuar a data de criação diretamente (o Mongoose não deixa mudar o `createdAt`).
+    // Move the creation date back directly (Mongoose does not allow changing `createdAt`).
     const longAgo = new Date(Date.now() - 91 * DAY);
     for (const id of [oldGuest.id, oldWithAccount.id]) {
       await OrderModel.collection.updateOne({ _id: id } as never, { $set: { createdAt: longAgo } });
@@ -213,7 +213,7 @@ describe('contas de cliente: pedidos na conta, histórico, apagar a conta e RGPD
       (await OrderModel.collection.findOne({ _id: id } as never))?.customer;
     expect(await customerOf(oldGuest.id)).toEqual({ name: '' });
     expect(await customerOf(recentGuest.id)).toEqual({ name: 'Rita', email: 'rita@exemplo.pt' });
-    // Com conta: a pessoa decide (apagando a conta), não o prazo.
+    // With an account: the person decides (by deleting the account), not the deadline.
     expect(await customerOf(oldWithAccount.id)).toEqual({ name: 'Rita', email: 'rita@exemplo.pt' });
     expect(await jobs.anonymizeOldGuests()).toBe(0);
   });

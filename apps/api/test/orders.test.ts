@@ -4,7 +4,7 @@ import { registerUser } from './helpers/auth.ts';
 import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { orderBody, seedOrg, type SeededOrg } from './helpers/seed.ts';
 
-describe('pedidos', () => {
+describe('orders', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   beforeAll(async () => {
@@ -23,7 +23,7 @@ describe('pedidos', () => {
       payload,
     });
 
-  it('cria por pagar, com os preços do servidor, número do dia e cookie preso ao pedido', async () => {
+  it('creates an unpaid order with server prices, a daily number and a cookie bound to the order', async () => {
     const res = await create(
       orderBody(org.catalog, {
         items: [
@@ -49,7 +49,7 @@ describe('pedidos', () => {
       productionMode: 'made_to_order',
     });
     expect(res.body).not.toContain('accessTokenHash');
-    expect(res.body).not.toContain('cliente@exemplo.pt'); // o email não sai na resposta
+    expect(res.body).not.toContain('cliente@exemplo.pt'); // the email is not in the response
     const cookie = res.cookies.find((c) => c.name === 'comanda_order');
     expect(cookie).toMatchObject({
       httpOnly: true,
@@ -58,13 +58,13 @@ describe('pedidos', () => {
     });
   });
 
-  it('os números seguem-se na loja', async () => {
+  it('numbers orders consecutively in the store', async () => {
     const first = (await create(orderBody(org.catalog))).json().number;
     const second = (await create(orderBody(org.catalog))).json().number;
     expect(Number(second.slice(2))).toBe(Number(first.slice(2)) + 1);
   });
 
-  it('o mesmo Idempotency-Key devolve o mesmo pedido (200), sem criar outro', async () => {
+  it('returns the same order (200) for the same Idempotency-Key, without creating another', async () => {
     const key = randomUUID();
     const first = await create(orderBody(org.catalog), key);
     const again = await create(orderBody(org.catalog), key);
@@ -73,7 +73,7 @@ describe('pedidos', () => {
     expect(again.json().id).toBe(first.json().id);
   });
 
-  it('dois pedidos em paralelo com a mesma chave dão um só pedido', async () => {
+  it('creates a single order when two requests with the same key run in parallel', async () => {
     const key = randomUUID();
     const [a, b] = await Promise.all([
       create(orderBody(org.catalog), key),
@@ -83,7 +83,7 @@ describe('pedidos', () => {
     expect([a.statusCode, b.statusCode].sort()).toEqual([200, 201]);
   });
 
-  it('a mesma chave com outro corpo → 422; sem chave → 400', async () => {
+  it('returns 422 for the same key with another body, and 400 without a key', async () => {
     const key = randomUUID();
     await create(orderBody(org.catalog), key);
     const other = await create(orderBody(org.catalog, { fulfillment: 'eat_in' }), key);
@@ -96,7 +96,7 @@ describe('pedidos', () => {
     expect(noKey.statusCode).toBe(400);
   });
 
-  it('o browser não manda preços: um preço no item → 400', async () => {
+  it('returns 400 when the browser sends a price in an item', async () => {
     const res = await create(
       orderBody(org.catalog, {
         items: [{ productId: org.catalog.productId, optionIds: [], quantity: 1, priceCents: 1 }],
@@ -105,13 +105,13 @@ describe('pedidos', () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it('total diferente do calculado (o menu mudou) → 409 com o novo total', async () => {
+  it('returns 409 with the new total when the expected total differs (the menu changed)', async () => {
     const res = await create(orderBody(org.catalog, { expectedTotalCents: 600 }));
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ statusCode: 409, totalCents: 750 });
   });
 
-  it('produto de outra loja ou opção de outro produto → 422', async () => {
+  it('returns 422 for a product from another store or an option from another product', async () => {
     const other = await seedOrg(ctx.app, ctx.modules, 'Out');
     const foreignProduct = await create(
       orderBody(org.catalog, {
@@ -130,7 +130,7 @@ describe('pedidos', () => {
     expect(foreignOption.statusCode).toBe(422);
   });
 
-  it('loja sem menu → 404', async () => {
+  it('returns 404 for a store without a menu', async () => {
     const res = await ctx.app.inject({
       method: 'POST',
       url: `/api/stores/${randomUUID()}/orders`,
@@ -140,7 +140,7 @@ describe('pedidos', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  describe('ver um pedido', () => {
+  describe('viewing an order', () => {
     const view = (headers?: { cookie: string }) =>
       ctx.app.inject({
         method: 'GET',
@@ -148,17 +148,17 @@ describe('pedidos', () => {
         ...(headers ? { headers } : {}),
       });
 
-    it('o cliente que o fez vê-o com o cookie do pedido', async () => {
+    it('shows the order to the customer who placed it, with the order cookie', async () => {
       const res = await view(org.order.guestHeaders);
       expect(res.statusCode).toBe(200);
       expect(res.json().number).toBe(org.order.number);
     });
 
-    it('a equipa da loja (order:view) vê-o', async () => {
+    it('shows the order to the store staff (order:view)', async () => {
       expect((await view(org.cashier.headers)).statusCode).toBe(200);
     });
 
-    it('sem cookie, com o cookie de outro pedido, ou uma pessoa sem papel → 404', async () => {
+    it('returns 404 without a cookie, with another order cookie, or to a person without a role', async () => {
       expect((await view()).statusCode).toBe(404);
       const another = (await create(orderBody(org.catalog))).cookies.find(
         (c) => c.name === 'comanda_order',

@@ -4,22 +4,22 @@ import type { CartLine } from '@/lib/cart';
 type MenuProduct = StoreMenu['categories'][number]['products'][number];
 
 export interface Reorder {
-  /** O que volta ao carrinho, com os preços de HOJE (só para mostrar: o servidor recalcula). */
+  /** What goes back into the cart, with TODAY's prices (display only: the server recalculates). */
   lines: Omit<CartLine, 'key'>[];
-  /** O que ficou de fora, e porquê, numa frase para o cliente. */
+  /** What was left out, and why, in a sentence for the customer. */
   skipped: string[];
 }
 
-/** O máximo por linha no carrinho (o mesmo do `CartLine`). */
+/** The maximum per cart line (the same as `CartLine`). */
 const MAX_QUANTITY = 20;
 
 /**
- * "Repetir pedido": os mesmos produtos, opções, quantidades e notas, contra o menu ATUAL
- * da loja. Função pura (sem browser nem rede): fácil de explicar e de testar.
+ * "Reorder": the same products, options, quantities and notes, against the store's CURRENT
+ * menu. A pure function (no browser, no network): easy to explain and to test.
  *
- * Fica de fora, com uma frase a explicar: o produto que saiu do menu, o que está esgotado,
- * e o que tem opções que já não existem ou que já não respeitam as regras do grupo (ex.:
- * "escolha 1" que passou a "escolha 2"). Nunca se adivinha uma substituição.
+ * Left out, with a sentence explaining why: a product that left the menu, one that is sold
+ * out, and one with options that no longer exist or no longer follow the group rules (e.g.
+ * "choose 1" that became "choose 2"). A substitution is never guessed.
  */
 export function reorderLines(order: Order, menu: StoreMenu): Reorder {
   const products = new Map<string, MenuProduct>(

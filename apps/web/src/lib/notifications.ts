@@ -5,9 +5,9 @@ import { useSyncExternalStore } from 'react';
 export type NotificationState = NotificationPermission | 'unsupported';
 
 /*
- * A permissão não tem um evento próprio em todos os browsers: quem a pede avisa os
- * ecrãs abertos (`listeners`). `useSyncExternalStore` lê-a no browser e assume
- * 'unsupported' no servidor, para o HTML da primeira pintura ser igual nos dois.
+ * The permission has no event of its own in every browser: whoever asks for it notifies
+ * the open screens (`listeners`). `useSyncExternalStore` reads it in the browser and
+ * assumes 'unsupported' on the server, so the first paint HTML is the same on both.
  */
 const listeners = new Set<() => void>();
 
@@ -24,7 +24,7 @@ export function useNotificationPermission(): NotificationState {
   return useSyncExternalStore(subscribe, current, () => 'unsupported');
 }
 
-/** Pede a permissão. Os browsers só perguntam depois de um gesto: chama-se num clique. */
+/** Asks for the permission. Browsers only ask after a gesture: it is called on a click. */
 export async function requestNotificationPermission(): Promise<void> {
   if (!('Notification' in window)) return;
   await Notification.requestPermission();
@@ -32,10 +32,10 @@ export async function requestNotificationPermission(): Promise<void> {
 }
 
 /**
- * Mostra o aviso "pronto". Pelo Service Worker (`registration.showNotification`) sempre
- * que há um: no Android, `new Notification()` dá erro, e só assim o toque no aviso volta
- * a abrir o pedido (`notificationclick` em `public/sw.js`). A `tag` é a do pedido: um
- * segundo aviso do mesmo pedido substitui o primeiro em vez de se acumular.
+ * Shows the "ready" notification. Through the Service Worker (`registration.showNotification`)
+ * whenever there is one: on Android, `new Notification()` throws, and only this way does
+ * tapping the notification reopen the order (`notificationclick` in `public/sw.js`). The `tag`
+ * is the order's: a second notification for the same order replaces the first instead of piling up.
  */
 export async function showReadyNotification(number: string, url: string): Promise<void> {
   if (current() !== 'granted') return;

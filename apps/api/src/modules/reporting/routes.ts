@@ -33,7 +33,7 @@ export function reportingRoutes(
         schema: {
           tags,
           security,
-          summary: 'Vendas, canais, horas, dias, produtos e tempos de uma loja',
+          summary: 'Sales, channels, hours, days, products and times of a store',
           params: StoreParams,
           querystring: StoreReportQuery,
           response: { 200: ReportSummary, ...errors },
@@ -56,7 +56,7 @@ export function reportingRoutes(
         schema: {
           tags,
           security,
-          summary: 'O mesmo para a cadeia (todas as lojas, ou uma com ?store=)',
+          summary: 'The same for the chain (all stores, or one with ?store=)',
           params: OrgParams,
           querystring: OrgReportQuery,
           response: { 200: ReportSummary, ...errors },

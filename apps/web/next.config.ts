@@ -1,16 +1,16 @@
 import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
 
-/** Em desenvolvimento sem o Caddy, o próprio Next encaminha `/api` para a API (mesma origem). */
+/** In development without Caddy, Next itself forwards `/api` to the API (same origin). */
 const apiUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:3001';
 
 const nextConfig: NextConfig = {
-  // Para a imagem Docker: `next build` junta em `.next/standalone` só os ficheiros que o
-  // servidor usa (com um `server.js`), em vez de todo o `node_modules`. Num monorepo, o
-  // rastreio começa na raiz, para encontrar os pacotes `contract` e `ui`.
+  // For the Docker image: `next build` gathers in `.next/standalone` only the files the
+  // server uses (with a `server.js`), instead of the whole `node_modules`. In a monorepo,
+  // tracing starts at the root, to find the `contract` and `ui` packages.
   output: 'standalone',
   outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
-  // Os pacotes do monorepo exportam TypeScript sem build: o Next compila-os.
+  // The monorepo packages export TypeScript without a build: Next compiles them.
   transpilePackages: ['@comanda/contract', '@comanda/ui'],
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${apiUrl}/api/:path*` }];

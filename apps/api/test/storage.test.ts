@@ -6,9 +6,9 @@ import {
   type ObjectStorage,
 } from '../src/platform/storage/index.ts';
 
-/** O mesmo comportamento nas duas implementações (a de memória é a dos outros testes). */
+/** The same behaviour in both implementations (the memory one is what the other tests use). */
 function contract(make: () => ObjectStorage) {
-  it('guarda e devolve os bytes e o tipo', async () => {
+  it('stores and returns the bytes and the content type', async () => {
     const storage = make();
     await storage.ensureReady();
     const key = `teste/${randomUUID()}.webp`;
@@ -18,13 +18,13 @@ function contract(make: () => ObjectStorage) {
     expect(found?.body.toString()).toBe('bytes da imagem');
   });
 
-  it('uma chave que não existe → null', async () => {
+  it('returns null for a key that does not exist', async () => {
     const storage = make();
     await storage.ensureReady();
     expect(await storage.get(`teste/${randomUUID()}.webp`)).toBeNull();
   });
 
-  it('ensureReady pode correr várias vezes (o bucket já existe)', async () => {
+  it('lets ensureReady run several times when the bucket already exists', async () => {
     const storage = make();
     await storage.ensureReady();
     await expect(storage.ensureReady()).resolves.toBeUndefined();
@@ -34,8 +34,8 @@ function contract(make: () => ObjectStorage) {
 describe('MemoryObjectStorage', () => contract(() => new MemoryObjectStorage()));
 
 /**
- * Contra um serviço S3 real (`pnpm infra:up` localmente: o versitygw do Compose; na CI,
- * um contentor arrancado no passo anterior). Sem `S3_ENDPOINT`, salta-se.
+ * Against a real S3 service (`pnpm infra:up` locally: the Compose versitygw; in CI, a
+ * container started in the previous step). Skipped without `S3_ENDPOINT`.
  */
 const S3_ENDPOINT = process.env.S3_ENDPOINT;
 describe.skipIf(!S3_ENDPOINT)('S3ObjectStorage', () =>

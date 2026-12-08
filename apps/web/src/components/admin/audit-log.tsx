@@ -30,8 +30,8 @@ const time = (iso: string) =>
   );
 
 /**
- * O registo de auditoria de uma loja ou de uma organização, do mais recente para o mais
- * antigo, paginado por cursor. O antes e o depois ficam num <details> (são JSON livre).
+ * The audit log of a store or an organization, newest first, paginated by cursor. The
+ * before and after sit in a <details> (they are free-form JSON).
  */
 export function AuditLog({ scope, id }: { scope: 'store' | 'org'; id: string }) {
   const [entries, setEntries] = useState<AuditEntry[]>([]);

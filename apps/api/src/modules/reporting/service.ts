@@ -12,7 +12,7 @@ import type { SalesFacts, SalesRepository } from '../orders/index.ts';
 
 export interface ReportingDeps {
   sales: SalesRepository;
-  /** Do `tenancy`: as lojas da organização (nome e fuso) e a moeda. */
+  /** From `tenancy`: the organization stores (name and time zone) and the currency. */
   storesOf(ctx: TenantContext): Promise<Store[]>;
   currencyOf(ctx: TenantContext): Promise<string>;
 }
@@ -20,13 +20,13 @@ export interface ReportingDeps {
 const CHANNELS: readonly OrderChannel[] = ['online', 'kiosk', 'pos'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** "2026-02-30" passa no padrão, mas não é um dia: confirma-se com a volta. */
+/** "2026-02-30" matches the pattern but is not a day: confirmed with a round trip. */
 function parseDay(day: string): number | null {
   const ms = Date.parse(`${day}T00:00:00Z`);
   return Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== day ? null : ms;
 }
 
-/** Os dias do intervalo, inclusive, ou 422 com o campo errado. */
+/** The days of the range, inclusive, or 422 with the wrong field. */
 export function daysOf(from: string, to: string): string[] {
   const start = parseDay(from);
   const end = parseDay(to);
@@ -56,9 +56,9 @@ export function daysOf(from: string, to: string): string[] {
 const round = (seconds: number) => Math.round(seconds);
 
 /**
- * Os relatórios (plano, §6): os factos vêm do `orders` (que é dono da coleção); aqui
- * juntam-se os nomes, preenchem-se os zeros (cada hora, cada dia, cada canal, cada loja)
- * e calcula-se o que é derivado (líquido, ticket médio).
+ * The reports (plan, §6): the facts come from `orders` (which owns the collection); here
+ * the names are joined, the zeros filled in (every hour, day, channel and store) and the
+ * derived values computed (net, average ticket).
  */
 export function createReportingService(deps: ReportingDeps) {
   function build(
@@ -144,19 +144,19 @@ export function createReportingService(deps: ReportingDeps) {
   }
 
   return {
-    /** Uma loja (`report:store`: gerente, dono, analista). */
+    /** A store (`report:store`: manager, owner, analyst). */
     async storeReport(ctx: StoreContext, query: StoreReportQuery): Promise<ReportSummary> {
       const store = (await deps.storesOf(ctx)).find((s) => s.id === ctx.storeId);
       if (!store) throw notFound();
       return report(ctx, [store], query, store.id);
     },
 
-    /** A cadeia toda, ou uma das suas lojas (`report:org`: dono e analista). */
+    /** The whole chain, or one of its stores (`report:org`: owner and analyst). */
     async organizationReport(ctx: TenantContext, query: OrgReportQuery): Promise<ReportSummary> {
       const all = await deps.storesOf(ctx);
       if (query.store === undefined) return report(ctx, all, query);
       const store = all.find((s) => s.id === query.store);
-      // Uma loja de outra organização: 404, como qualquer recurso de outro inquilino.
+      // A store of another organization: 404, like any resource of another tenant.
       if (!store) throw notFound('Loja não encontrada');
       return report(ctx, [store], query, store.id);
     },

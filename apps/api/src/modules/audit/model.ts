@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import mongoose, { Schema } from 'mongoose';
 
 /**
- * Privado ao módulo `audit`. Só de INSERÇÃO: nenhuma rota altera ou apaga uma entrada.
- * Cresce sem limite, por isso vive numa coleção própria (plano, §7).
+ * Private to the `audit` module. INSERT-only: no route changes or deletes an entry.
+ * It grows without bound, so it lives in its own collection (plan, §7).
  */
 const auditSchema = new Schema(
   {
@@ -22,14 +22,14 @@ const auditSchema = new Schema(
       label: { type: String },
     },
     reason: { type: String },
-    // Fotografias livres do antes e do depois (Mixed: o Mongoose não as valida).
+    // Free-form before and after snapshots (Mixed: Mongoose does not validate them).
     before: { type: Schema.Types.Mixed },
     after: { type: Schema.Types.Mixed },
     requestId: { type: String, required: true },
   },
   { versionKey: false },
 );
-// A consulta dos dois âmbitos, mais recente primeiro, por cursor (plano, §7).
+// The query for both scopes, newest first, by cursor (plan, §7).
 auditSchema.index({ organizationId: 1, at: -1, _id: -1 });
 auditSchema.index({ storeId: 1, at: -1, _id: -1 });
 

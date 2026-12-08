@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoSeriousA11yViolations, signedInPage } from './helpers.ts';
 
-test.use({ viewport: { width: 390, height: 844 } }); // telemóvel
+test.use({ viewport: { width: 390, height: 844 } }); // phone
 
-/** Espera que o Service Worker controle a página (o `clients.claim()` no `activate`). */
+/** Waits for the Service Worker to control the page (`clients.claim()` in `activate`). */
 async function waitForServiceWorker(page: Page) {
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
@@ -14,13 +14,13 @@ async function waitForServiceWorker(page: Page) {
   });
 }
 
-test('o menu online abre sem rede (cópia do Service Worker) e não deixa encomendar', async ({
+test('opens the online menu offline (Service Worker copy) and does not allow ordering', async ({
   page,
   context,
 }) => {
   await page.goto('/demo/centro');
   await waitForServiceWorker(page);
-  // Esta navegação já passa pelo Service Worker: rede primeiro, e fica guardada.
+  // This navigation already goes through the Service Worker: network first, and it is cached.
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Comanda Burgers Centro' })).toBeVisible();
   const cached = await page.evaluate(async () =>
@@ -28,7 +28,7 @@ test('o menu online abre sem rede (cópia do Service Worker) e não deixa encome
   );
   expect(cached).toContain('/demo/centro');
 
-  // A rede cai com a página aberta: o aviso aparece e o carrinho não leva ao checkout.
+  // The network drops with the page open: the notice appears and the cart does not lead to checkout.
   await page.getByRole('button', { name: /^Nuggets/ }).click();
   await page
     .getByRole('dialog', { name: /^Nuggets/ })
@@ -40,29 +40,31 @@ test('o menu online abre sem rede (cópia do Service Worker) e não deixa encome
   await expect(page.getByRole('link', { name: /Ver pedido/ })).toHaveCount(0);
   await expectNoSeriousA11yViolations(page);
 
-  // Recarregar sem rede: o HTML vem da cópia (o menu é renderizado no servidor).
+  // Reloading offline: the HTML comes from the copy (the menu is server-rendered).
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Comanda Burgers Centro' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Hambúrgueres' })).toBeVisible();
 
-  // Uma página nunca aberta neste aparelho: a página "sem ligação" do Service Worker.
+  // A page never opened on this device: the Service Worker "offline" page.
   await page.goto('/demo/aeroporto');
   await expect(page.getByRole('heading', { name: 'Sem ligação' })).toBeVisible();
 
-  // A rede volta: tudo como antes.
+  // The network comes back: everything as before.
   await context.setOffline(false);
   await page.goto('/demo/centro');
   await expect(page.getByRole('link', { name: /Ver pedido/ })).toBeVisible();
 });
 
-test('aviso "pronto" com a página escondida, pelo Service Worker', async ({ browser }) => {
+test('shows the "ready" notification through the Service Worker while the page is hidden', async ({
+  browser,
+}) => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     permissions: ['notifications'],
   });
-  // O que o browser mostraria fica registado aqui; e a página "está escondida" (outro
-  // separador), que é quando o aviso faz falta. O Chromium sem janela (headless) responde
-  // sempre "denied", mesmo com a permissão dada: a permissão também se simula.
+  // What the browser would show is recorded here; and the page "is hidden" (another
+  // tab), which is when the notification matters. Headless Chromium always answers
+  // "denied", even with the permission granted: the permission is faked too.
   await context.addInitScript(() => {
     Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
     const shown: { title: string; tag?: string; url?: unknown }[] = [];
@@ -90,7 +92,7 @@ test('aviso "pronto" com a página escondida, pelo Service Worker', async ({ bro
   const orderId = new URL(page.url()).pathname.split('/')[2];
   const number = ((await page.getByText(/^[A-Z]-\d{3}$/).textContent()) ?? '').trim();
 
-  // Com a permissão já dada, a página diz que os avisos estão ligados (sem botão).
+  // With the permission already granted, the page says notifications are on (no button).
   await expect(page.getByText(/Os avisos estão ligados/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Avisar-me quando estiver pronto' })).toHaveCount(
     0,
@@ -99,7 +101,7 @@ test('aviso "pronto" com a página escondida, pelo Service Worker', async ({ bro
     page.evaluate(() => Reflect.get(window, '__notifications') as { title: string }[]);
   expect(await notifications()).toEqual([]);
 
-  // Sem nada "por pedido" (nuggets de stock), o gerente marca logo pronto.
+  // With nothing "made to order" (stock nuggets), the manager marks it ready right away.
   const manager = await signedInPage(browser, 'gerente@demo.comanda');
   const ready = await manager.request.post(`/api/orders/${orderId}/transitions`, {
     data: { action: 'ready' },

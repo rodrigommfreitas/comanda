@@ -8,7 +8,7 @@ on:
 jobs:
   check-and-test:
     runs-on: ubuntu-latest
-    # O RedisEventBus testa-se contra um Redis real (o MongoDB é o de memória).
+    # RedisEventBus is tested against a real Redis (MongoDB is the in-memory one).
     services:
       redis:
         image: redis:8.8.4-alpine
@@ -33,8 +33,8 @@ jobs:
       - name: Lint, formatação e tipos
         run: pnpm check
 
-      # O S3ObjectStorage testa-se contra o mesmo serviço do Compose. Não é um `services:`
-      # porque estes não aceitam o comando de arranque (`posix /data`).
+      # S3ObjectStorage is tested against the same service as the Compose. It is not a `services:`
+      # entry because those do not accept the startup command (`posix /data`).
       - name: Armazenamento S3 (versitygw)
         run: >-
           docker run -d -p 7070:7070
@@ -61,8 +61,8 @@ jobs:
         run: pnpm --filter @comanda/web build
 
   e2e:
-    # Playwright contra o sistema TODO em contentores (perfil `full`): as imagens de
-    # produção, duas instâncias da API atrás do Caddy, o worker e o web.
+    # Playwright against the WHOLE system in containers (`full` profile): the production
+    # images, two API instances behind Caddy, the worker and the web app.
     runs-on: ubuntu-latest
     needs: check-and-test
     steps:
@@ -72,7 +72,7 @@ jobs:
           node-version-file: .nvmrc
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      # O `.env` serve o `pnpm seed` que o Playwright corre do PC (globalSetup).
+      # The `.env` serves the `pnpm seed` that Playwright runs from the host (globalSetup).
       - run: cp .env.example .env
       - name: Imagens e perfil full
         run: pnpm full:up
@@ -92,7 +92,7 @@ jobs:
             e2e/test-results
 
   infra:
-    # O risco do §14: o replica set do MongoDB no Docker tem de arrancar sozinho.
+    # The §14 risk: the MongoDB replica set in Docker has to start on its own.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

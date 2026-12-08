@@ -1,9 +1,9 @@
 import { useId } from 'react';
 
 /**
- * Um gráfico de barras estático: só uma imagem dos números. O gráfico está escondido
- * dos leitores de ecrã (aria-hidden) e os MESMOS números estão numa tabela logo abaixo,
- * num <details> nativo. Nada é interativo: não há teclado nem ARIA para gerir à mão.
+ * A static bar chart: only a picture of the numbers. The chart is hidden from screen
+ * readers (aria-hidden) and the SAME numbers are in a table right below, in a native
+ * <details>. Nothing is interactive: there is no keyboard or ARIA to manage by hand.
  */
 export function Bars({
   title,
@@ -13,7 +13,7 @@ export function Bars({
 }: {
   title: string;
   rows: { label: string; value: number; display: string }[];
-  /** O cabeçalho da primeira coluna da tabela (ex.: "Hora", "Dia"). */
+  /** The header of the table's first column (e.g. "Hora", "Dia"). */
   labelHeading: string;
   valueLabel: string;
 }) {
@@ -30,7 +30,7 @@ export function Bars({
             key={r.label}
             title={`${r.label}: ${r.display}`}
             className="flex-1 rounded-t-sm bg-primary/80"
-            // A altura é um dado (a proporção do valor), não um tamanho de design.
+            // The height is data (the value's proportion), not a design size.
             style={{ height: `${(r.value / max) * 100}%` }}
           />
         ))}

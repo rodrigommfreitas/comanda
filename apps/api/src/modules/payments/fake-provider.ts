@@ -5,7 +5,7 @@ import { FakeProviderEvent } from '@comanda/contract';
 import { badRequest } from '../../platform/errors.ts';
 import type { PaymentProvider, ProviderEvent } from './provider.ts';
 
-/** Uma assinatura com mais de 5 minutos é recusada (contra a repetição de webhooks antigos). */
+/** A signature older than 5 minutes is refused (against replaying old webhooks). */
 const MAX_AGE_S = 5 * 60;
 export const SIGNATURE_HEADER = 'x-fake-signature';
 export const TIMESTAMP_HEADER = 'x-fake-timestamp';
@@ -15,10 +15,10 @@ function sign(secret: string, timestamp: string, body: string | Buffer): string 
 }
 
 /**
- * O fornecedor simulado, com o mesmo desenho da Stripe: HMAC-SHA256 sobre
- * "<timestamp>.<corpo em bruto>", com um segredo que só o fornecedor e nós conhecemos.
- * Assina-se o corpo EM BRUTO porque reserializar o JSON pode mudar bytes (espaços,
- * ordem das chaves) e a assinatura deixaria de bater.
+ * The simulated provider, with the same design as Stripe: HMAC-SHA256 over
+ * "<timestamp>.<raw body>", with a secret only the provider and we know.
+ * The RAW body is signed because re-serializing the JSON may change bytes (spaces,
+ * key order) and the signature would no longer match.
  */
 export class FakePaymentProvider implements PaymentProvider {
   readonly name = 'fake';
@@ -31,12 +31,12 @@ export class FakePaymentProvider implements PaymentProvider {
   }
 
   async createIntent(input: { intentId: string }) {
-    // A "página do fornecedor" é uma página do nosso web que faz de Stripe Checkout.
+    // The "provider page" is a page of our web app that plays Stripe Checkout.
     return { redirectUrl: `/pay/${input.intentId}` };
   }
 
   async refund(): Promise<void> {
-    // No simulado não há dinheiro a devolver: o estado `refunded` da intenção é o registo.
+    // The simulator has no money to return: the intent's `refunded` status is the record.
   }
 
   verifyWebhook(rawBody: Buffer, headers: IncomingHttpHeaders): ProviderEvent {
@@ -51,12 +51,12 @@ export class FakePaymentProvider implements PaymentProvider {
     }
     const expected = Buffer.from(sign(this.secret, timestamp, rawBody), 'hex');
     const received = Buffer.from(signature, 'hex');
-    // Comparação em tempo constante (e timingSafeEqual exige o mesmo tamanho).
+    // Constant-time comparison (and timingSafeEqual requires the same length).
     if (expected.length !== received.length || !timingSafeEqual(expected, received)) {
       throw badRequest('Assinatura inválida');
     }
 
-    // Só DEPOIS de verificar a assinatura se interpreta o corpo.
+    // The body is only parsed AFTER the signature is verified.
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawBody.toString('utf8'));
@@ -74,8 +74,8 @@ export class FakePaymentProvider implements PaymentProvider {
   }
 
   /**
-   * O lado do FORNECEDOR: cria e assina o evento que entregaria no nosso webhook.
-   * Na Stripe isto acontece nos servidores deles; aqui serve o simulador e os testes.
+   * The PROVIDER side: creates and signs the event it would deliver to our webhook.
+   * At Stripe this happens on their servers; here it serves the simulator and the tests.
    */
   signEvent(event: Omit<FakeProviderEvent, 'id'> & { id?: string }): {
     body: string;

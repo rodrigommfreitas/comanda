@@ -1,14 +1,14 @@
 /*
- * Design tokens do Comanda (Tailwind CSS 4). Nada de cores ou tamanhos soltos nas páginas:
- * usa-se `bg-background`, `text-muted-foreground`, `rounded-lg`, etc.
+ * Comanda design tokens (Tailwind CSS 4). No loose colours or sizes in the pages: use
+ * `bg-background`, `text-muted-foreground`, `rounded-lg`, etc.
  *
- * As variáveis seguem a convenção do shadcn/ui, para os componentes gerados em
- * `src/components` as usarem sem alterações. Os pares fundo/texto cumprem contraste AA.
+ * The variables follow the shadcn/ui convention, so the components generated in
+ * `src/components` use them unchanged. Background/text pairs meet AA contrast.
  */
 
 @custom-variant dark (&:is(.dark *));
 
-/* Os componentes partilhados também usam classes do Tailwind: a app tem de as ver. */
+/* Shared components also use Tailwind classes: the app must see them. */
 @source "../";
 
 :root {
@@ -33,7 +33,7 @@
   --input: oklch(0.88 0.01 260);
   --ring: oklch(0.5 0.17 35);
 
-  /* Estados operacionais (KDS, ecrã de estado): tempo dentro, perto e fora do alvo. */
+  /* Operational states (KDS, status board): time within, near and beyond the target. */
   --success: oklch(0.52 0.13 150);
   --warning: oklch(0.62 0.14 75);
   --danger: oklch(0.53 0.2 27);
@@ -102,7 +102,7 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
-  /* Foco sempre visível (requisito de cada ecrã). */
+  /* Focus always visible (a requirement of every screen). */
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
   }

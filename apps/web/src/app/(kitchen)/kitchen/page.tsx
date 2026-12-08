@@ -10,9 +10,9 @@ export const metadata: Metadata = { title: 'Cozinha' };
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /**
- * O KDS: `?store=…` escolhe a loja; `&station=…` faz dele uma posição (com `&mode=volume`,
- * a vista de volume dessa posição), `&mode=assembly` a montagem. O endereço guarda a
- * escolha: recarregar o ecrã volta ao mesmo modo.
+ * The KDS: `?store=…` picks the store; `&station=…` makes it a station (with `&mode=volume`,
+ * that station's volume view), `&mode=assembly` the assembly screen. The address keeps the
+ * choice: reloading the screen goes back to the same mode.
  */
 export default async function KitchenPage({ searchParams }: PageProps<'/kitchen'>) {
   const params = await searchParams;

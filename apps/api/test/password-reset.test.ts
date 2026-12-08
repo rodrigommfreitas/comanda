@@ -6,13 +6,13 @@ import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 
 const NEW_PASSWORD = 'uma-palavra-passe-nova';
 
-describe('recuperar a palavra-passe', () => {
+describe('password reset', () => {
   let ctx: TestContext;
   let mailer: MemoryMailer;
 
   beforeAll(async () => {
     ctx = await buildTestApp();
-    // Sem SMTP_URL nos testes: os emails ficam em memória.
+    // No SMTP_URL in tests: emails stay in memory.
     if (!(ctx.modules.mailer instanceof MemoryMailer)) throw new Error('esperava o MemoryMailer');
     mailer = ctx.modules.mailer;
   });
@@ -23,7 +23,7 @@ describe('recuperar a palavra-passe', () => {
     vi.useRealTimers();
   });
 
-  /** Pede o link e devolve o token que veio no email. */
+  /** Requests the link and returns the token that came in the email. */
   async function requestToken(email: string): Promise<string> {
     const mail = mailer.next(email);
     const res = await ctx.app.inject({
@@ -45,10 +45,10 @@ describe('recuperar a palavra-passe', () => {
       payload: { token, password },
     });
 
-  it('o link vem por email, com o PUBLIC_URL e o token no fragmento', async () => {
+  it('emails the link with PUBLIC_URL and the token in the fragment', async () => {
     const person = await registerUser(ctx.app, 'Inês');
     const mail = mailer.next(person.email);
-    // A procura ignora maiúsculas (o email fica guardado em minúsculas).
+    // The lookup ignores case (the email is stored in lower case).
     const res = await ctx.app.inject({
       method: 'POST',
       url: '/api/auth/password-reset',
@@ -62,7 +62,7 @@ describe('recuperar a palavra-passe', () => {
     expect(text).toMatch(/^http:\/\/localhost:8080\/reset-password#token=[A-Za-z0-9_-]{43}$/m);
   });
 
-  it('um email desconhecido tem a mesma resposta (202) e não envia nada', async () => {
+  it('returns the same 202 for an unknown email and sends nothing', async () => {
     const before = mailer.sent.length;
     const res = await ctx.app.inject({
       method: 'POST',
@@ -70,14 +70,14 @@ describe('recuperar a palavra-passe', () => {
       payload: { email: 'ninguem@teste.comanda' },
     });
     expect(res.statusCode).toBe(202);
-    expect(res.body).toBe('null'); // o mesmo corpo que para uma conta que existe
+    expect(res.body).toBe('null'); // the same body as for an existing account
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(mailer.sent.length).toBe(before);
   });
 
-  it('a palavra-passe muda, todas as sessões terminam e chega o aviso', async () => {
+  it('changes the password, ends every session and sends the notice', async () => {
     const person = await registerUser(ctx.app);
-    const other = await loginAs(ctx.app, person.email); // outra sessão (outro aparelho)
+    const other = await loginAs(ctx.app, person.email); // another session (another device)
     const revoked: string[] = [];
     const stop = ctx.bus.subscribe(PRINCIPALS_CHANNEL, (event) => {
       const key = revokedKey(event);
@@ -90,7 +90,7 @@ describe('recuperar a palavra-passe', () => {
     expect(res.statusCode, res.body).toBe(204);
     expect((await notice).subject).toBe('A sua palavra-passe do Comanda foi alterada');
 
-    // As duas sessões deixaram de valer, e as suas ligações SSE fecham.
+    // Both sessions stopped working, and their SSE connections close.
     for (const who of [person, other]) {
       const me = await ctx.app.inject({ url: '/api/auth/me', headers: who.headers });
       expect(me.statusCode).toBe(401);
@@ -99,7 +99,7 @@ describe('recuperar a palavra-passe', () => {
     expect(revoked.every((key) => key.startsWith('session:'))).toBe(true);
     stop();
 
-    // A antiga já não entra; a nova sim.
+    // The old one no longer logs in; the new one does.
     const old = await ctx.app.inject({
       method: 'POST',
       url: '/api/auth/login',
@@ -109,20 +109,20 @@ describe('recuperar a palavra-passe', () => {
     await loginAs(ctx.app, person.email, NEW_PASSWORD);
   });
 
-  it('o link é de uso único, e só o último pedido vale', async () => {
+  it('accepts each link once, and only the latest request', async () => {
     const person = await registerUser(ctx.app);
     const first = await requestToken(person.email);
     const second = await requestToken(person.email);
-    expect((await confirm(first)).statusCode).toBe(410); // o pedido novo apagou-o
+    expect((await confirm(first)).statusCode).toBe(410); // the new request deleted it
     expect((await confirm(second)).statusCode).toBe(204);
     const again = await confirm(second, 'outra-palavra-passe');
     expect(again.statusCode).toBe(410);
     expect(again.json().message).toBe('Este link já não é válido. Peça um novo.');
-    // Um token que nunca existiu tem a mesma resposta.
+    // A token that never existed gets the same response.
     expect((await confirm('A'.repeat(43))).statusCode).toBe(410);
   });
 
-  it('o link expira ao fim de 30 minutos', async () => {
+  it('expires the link after 30 minutes', async () => {
     const person = await registerUser(ctx.app);
     const token = await requestToken(person.email);
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -132,7 +132,7 @@ describe('recuperar a palavra-passe', () => {
     await loginAs(ctx.app, person.email); // a palavra-passe ficou como estava
   });
 
-  it('dois cliques ao mesmo tempo: só um muda a palavra-passe', async () => {
+  it('changes the password only once when two clicks arrive at the same time', async () => {
     const person = await registerUser(ctx.app);
     const token = await requestToken(person.email);
     const results = await Promise.all([
@@ -142,7 +142,7 @@ describe('recuperar a palavra-passe', () => {
     expect(results.map((r) => r.statusCode).sort()).toEqual([204, 410]);
   });
 
-  it('validação: token mal formado, palavra-passe curta, campos a mais → 400', async () => {
+  it('returns 400 for a malformed token, a short password or extra fields', async () => {
     expect((await confirm('curto')).statusCode).toBe(400);
     expect((await confirm('A'.repeat(43), 'curta')).statusCode).toBe(400);
     const extra = await ctx.app.inject({
@@ -154,7 +154,7 @@ describe('recuperar a palavra-passe', () => {
   });
 });
 
-describe('limite dos pedidos de recuperação', () => {
+describe('password reset request limit', () => {
   let ctx: TestContext;
   beforeAll(async () => {
     ctx = await buildTestApp({ env: { PASSWORD_RESET_RATE_LIMIT_MAX: '2' } });
@@ -163,7 +163,7 @@ describe('limite dos pedidos de recuperação', () => {
     await ctx.close();
   });
 
-  it('por IP e email, por hora: o terceiro dá 429, outro email não', async () => {
+  it('returns 429 on the third request per IP and email in an hour, but not for another email', async () => {
     const ask = (email: string) =>
       ctx.app.inject({ method: 'POST', url: '/api/auth/password-reset', payload: { email } });
     expect((await ask('alvo@teste.comanda')).statusCode).toBe(202);

@@ -2,19 +2,19 @@ import { Value } from 'typebox/value';
 import { StoreMenu } from '@comanda/contract';
 
 /**
- * Pedidos feitos pelo SERVIDOR do Next (server components). Não passam pelo browser
- * nem pelo Caddy: vão diretamente à API pela rede interna.
+ * Requests made by the Next SERVER (server components). They do not go through the
+ * browser or Caddy: they go straight to the API over the internal network.
  */
 const API_URL = process.env.API_INTERNAL_URL ?? 'http://localhost:3001';
 
-/** O menu público de uma loja, ou null se a loja não existir ou ainda não tiver menu. */
+/** A store's public menu, or null if the store does not exist or has no menu yet. */
 export async function fetchStoreMenu(
   orgSlug: string,
   storeSlug: string,
 ): Promise<StoreMenu | null> {
   const url = `${API_URL}/api/menus/${encodeURIComponent(orgSlug)}/${encodeURIComponent(storeSlug)}`;
-  // Sem cache no Next por agora: o ETag da API já evita trabalho. A revalidação
-  // por `menu.published` chega com o SSE.
+  // No Next cache for now: the API ETag already saves the work. Revalidation by
+  // `menu.published` happens over SSE.
   const res = await fetch(url, { cache: 'no-store' });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Menu indisponível (HTTP ${res.status})`);

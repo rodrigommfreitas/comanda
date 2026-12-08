@@ -20,17 +20,17 @@ import {
 import type { StoreContext } from '../../platform/tenancy-context.ts';
 import type { DeviceRecord, DeviceRepository } from './repository.ts';
 
-/** Um código de 6 dígitos vale 10 minutos (plano, §3). */
+/** A 6-digit code is valid for 10 minutes (plan, §3). */
 export const PAIRING_TTL_MS = 10 * 60 * 1000;
-/** O "visto pela última vez" grava-se no máximo uma vez por minuto (não a cada pedido). */
+/** "Last seen" is written at most once a minute (not on every request). */
 const TOUCH_EVERY_MS = 60 * 1000;
 
 export interface DevicesDeps {
   devices: DeviceRepository;
-  /** As posições da organização (módulo `catalog`), para validar um KDS de posição. */
+  /** The organization stations (`catalog` module), to validate a station KDS. */
   stationIds(ctx: StoreContext): Promise<string[]>;
   bus: EventBus;
-  /** Emparelhar e revogar ecrãs ficam na auditoria. */
+  /** Pairing and revoking screens are audited. */
   audit: AuditRecorder;
   now?: () => Date;
 }
@@ -50,9 +50,9 @@ function toDevice({ organizationId: _o, ...device }: DeviceRecord): Device {
 }
 
 /**
- * Emparelhar ecrãs (inspirado no Device Authorization Grant, RFC 8628):
- * o ecrã pede um código → o gerente aprova-o → o ecrã reclama a SUA credencial.
- * A credencial nunca passa pelo browser do gerente.
+ * Pairing screens (inspired by the Device Authorization Grant, RFC 8628):
+ * the screen asks for a code → the manager approves it → the screen claims ITS credential.
+ * The credential never goes through the manager's browser.
  */
 export function createDevicesService(deps: DevicesDeps) {
   const { devices, bus } = deps;
@@ -60,7 +60,7 @@ export function createDevicesService(deps: DevicesDeps) {
   const lastTouch = new Map<string, number>();
 
   return {
-    /** O ecrã pede um código. O `secret` vai para o cookie do ecrã; o código, para o ecrã. */
+    /** The screen asks for a code. The `secret` goes into the screen cookie; the code, onto the screen. */
     async startPairing(): Promise<PairingStarted & { secret: string; pairingId: string }> {
       const expiresAt = new Date(now().getTime() + PAIRING_TTL_MS);
       for (let attempt = 0; attempt < 5; attempt++) {
@@ -71,15 +71,15 @@ export function createDevicesService(deps: DevicesDeps) {
           userCodeHash: hashToken(userCode),
           expiresAt,
         });
-        // Com 1 milhão de códigos, uma colisão com outro ecrã à espera é rara: tenta-se outro.
+        // With 1 million codes, a collision with another waiting screen is rare: try another.
         if (pairing !== 'duplicate') {
           return { userCode, expiresAt: expiresAt.toISOString(), secret, pairingId: pairing.id };
         }
       }
-      throw new Error('Não foi possível gerar um código livre');
+      throw new Error('Could not generate a free code');
     },
 
-    /** O gerente aprova o código que vê no ecrã, e diz o que o ecrã vai ser. */
+    /** The manager approves the code shown on the screen, and says what the screen will be. */
     async approve(ctx: StoreContext, input: ApprovePairing, who: AuditContext): Promise<Device> {
       const stations = input.stationTypeIds ?? [];
       if (input.kind === 'kds_station') {
@@ -103,7 +103,7 @@ export function createDevicesService(deps: DevicesDeps) {
       if (!pairing) throw notFound('Código inválido ou já usado');
       if (pairing.expiresAt <= now()) throw gone('O código expirou: peça um novo no ecrã');
 
-      // O dispositivo e a aprovação mudam juntos: nunca fica um sem o outro.
+      // The device and the approval change together: never one without the other.
       const device = await inTransaction(async () => {
         const created = await devices.createDevice(ctx, {
           kind: input.kind,
@@ -121,13 +121,13 @@ export function createDevicesService(deps: DevicesDeps) {
         return created;
       });
 
-      // O ecrã está à escuta: agora pode reclamar a credencial.
+      // The screen is listening: it can now claim the credential.
       const approved: PairingApprovedEvent = { type: 'pairing.approved', payload: {} };
       await bus.publish(`pairing:${pairing.id}`, approved);
       return toDevice(device);
     },
 
-    /** O ecrã reclama a credencial (uma só vez), com o segredo do seu cookie. */
+    /** The screen claims the credential (once), with the secret from its cookie. */
     async claim(secret: string | undefined): Promise<{ credential: string; device: DeviceSelf }> {
       const pairing = secret ? await devices.findBySecret(hashToken(secret)) : null;
       if (!pairing) throw notFound('Emparelhamento desconhecido: peça um novo código');
@@ -151,11 +151,11 @@ export function createDevicesService(deps: DevicesDeps) {
         }
       });
       const device = await devices.findByCredential(hashToken(credential));
-      if (!device) throw new Error('Dispositivo sem credencial');
+      if (!device) throw new Error('Device without a credential');
       return { credential, device: toSelf(device) };
     },
 
-    /** Para o canal SSE do ecrã à espera: o id do emparelhamento do seu cookie. */
+    /** For the waiting screen's SSE channel: the pairing id from its cookie. */
     async pairingIdFor(secret: string | undefined): Promise<string | null> {
       const pairing = secret ? await devices.findBySecret(hashToken(secret)) : null;
       return pairing && pairing.status !== 'claimed' ? pairing.id : null;
@@ -194,7 +194,7 @@ export function createDevicesService(deps: DevicesDeps) {
       return (await devices.list(ctx)).map(toDevice);
     },
 
-    /** Revogar: a credencial deixa de valer, e as ligações abertas fecham-se já. */
+    /** Revoking: the credential stops working, and open connections close at once. */
     async revoke(ctx: StoreContext, deviceId: string, who: AuditContext): Promise<void> {
       await inTransaction(async () => {
         const revoked = await devices.revoke(ctx, deviceId, now());

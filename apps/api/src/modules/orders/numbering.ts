@@ -1,6 +1,6 @@
 /**
- * O dia de negócio de um instante, no fuso da LOJA ("2026-11-22"). Os números do dia
- * recomeçam aqui: uma loja em Lisboa e outra nos Açores mudam de dia a horas diferentes.
+ * The business date of an instant, in the STORE time zone ("2026-11-22"). Daily numbers
+ * restart here: a store in Lisbon and another in the Azores change day at different hours.
  */
 export function businessDate(at: Date, timeZone: string): string {
   // en-CA formata como AAAA-MM-DD.
@@ -13,8 +13,8 @@ export function businessDate(at: Date, timeZone: string): string {
 }
 
 /**
- * O número que o cliente ouve chamar: prefixo da loja + 3 dígitos (A-001…A-999).
- * Depois do 999 passa à letra seguinte (B-001), e depois do Z volta ao A.
+ * The number the customer hears called: store prefix + 3 digits (A-001…A-999).
+ * After 999 it moves to the next letter (B-001), and after Z it goes back to A.
  */
 export function formatOrderNumber(prefix: string, sequence: number): string {
   const block = Math.floor((sequence - 1) / 999);

@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './helpers.ts';
 
-/** O Mailpit do Compose: recebe os emails da API e mostra-os (e tem uma API para os ler). */
+/** The Compose Mailpit: receives the API emails and shows them (and has an API to read them). */
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
 
-/** O texto do email mais recente para `to` com este assunto (espera que chegue). */
+/** The text of the latest email to `to` with this subject (waits for it to arrive). */
 async function latestEmail(request: APIRequestContext, to: string, subject: string) {
   let text = '';
   await expect
@@ -24,19 +24,19 @@ async function latestEmail(request: APIRequestContext, to: string, subject: stri
         ).Text;
         return true;
       },
-      { message: `email "${subject}" para ${to}`, timeout: 15_000 },
+      { message: `email "${subject}" to ${to}`, timeout: 15_000 },
     )
     .toBe(true);
   return text;
 }
 
-test('esqueci-me da palavra-passe: email, link de uso único, sessões terminadas', async ({
+test('resets a forgotten password: email, single-use link, sessions ended', async ({
   browser,
   request,
 }) => {
-  // Uma pessoa NOVA: o teste termina as sessões dela (CLAUDE.md, contas partilhadas).
+  // A NEW person: the test ends their sessions (CLAUDE.md, shared accounts).
   const email = `recupera-${randomUUID().slice(0, 8)}@exemplo.pt`;
-  const elsewhere = await browser.newContext(); // outro aparelho, com sessão aberta
+  const elsewhere = await browser.newContext(); // another device, with an open session
   const registered = await elsewhere.request.post('/api/auth/register', {
     data: { email, password: 'palavra-passe-antiga', name: 'Joana' },
   });
@@ -53,13 +53,13 @@ test('esqueci-me da palavra-passe: email, link de uso único, sessões terminada
   await expect(page.getByRole('status')).toContainText(`Se existir uma conta com ${email}`);
   await expectNoSeriousA11yViolations(page);
 
-  // O email chegou ao Mailpit, com o link no endereço público e o token no fragmento.
+  // The email reached Mailpit, with the link on the public address and the token in the fragment.
   const text = await latestEmail(request, email, 'Recuperar a palavra-passe do Comanda');
   const link = /^(https?:\/\/\S+\/reset-password#token=[A-Za-z0-9_-]{43})$/m.exec(text)?.[1];
   expect(link, text).toBeDefined();
 
   await page.goto(link ?? '');
-  // O token sai do endereço logo que a página o lê (histórico, links copiados).
+  // The token leaves the address as soon as the page reads it (history, copied links).
   await expect(page).toHaveURL(/\/reset-password$/);
   await page.getByLabel('Nova palavra-passe', { exact: true }).fill('palavra-passe-nova');
   await page.getByLabel('Repetir a nova palavra-passe').fill('outra-coisa');
@@ -70,11 +70,11 @@ test('esqueci-me da palavra-passe: email, link de uso único, sessões terminada
   await expect(page.getByRole('status')).toContainText('Palavra-passe alterada');
   await expectNoSeriousA11yViolations(page);
 
-  // A sessão do outro aparelho terminou, e chegou o aviso.
+  // The other device's session ended, and the notice arrived.
   expect((await elsewhere.request.get('/api/auth/me')).status()).toBe(401);
   await latestEmail(request, email, 'A sua palavra-passe do Comanda foi alterada');
 
-  // O mesmo link outra vez (como se viesse do email, num separador novo): já não vale.
+  // The same link again (as if from the email, in a new tab): no longer valid.
   const again = await page.context().newPage();
   await again.goto(link ?? '');
   await again.getByLabel('Nova palavra-passe', { exact: true }).fill('mais-uma-nova');
@@ -86,7 +86,7 @@ test('esqueci-me da palavra-passe: email, link de uso único, sessões terminada
   await expect(again.getByRole('link', { name: 'Pedir um novo link' })).toBeVisible();
   await again.close();
 
-  // Entra com a nova.
+  // Logs in with the new one.
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Palavra-passe').fill('palavra-passe-nova');

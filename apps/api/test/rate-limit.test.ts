@@ -7,7 +7,7 @@ import { MemoryHitCounter, RedisHitCounter } from '../src/platform/rate-limit.ts
 import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { orderBody, seedTwoOrgs, type SeededOrg } from './helpers/seed.ts';
 
-/** Um pedido online anónimo, como se viesse do IP `ip` (pelo Caddy: X-Forwarded-For). */
+/** An anonymous online order, as if coming from IP `ip` (through Caddy: X-Forwarded-For). */
 function createOrder(ctx: TestContext, org: SeededOrg, ip: string) {
   return ctx.app.inject({
     method: 'POST',
@@ -17,7 +17,7 @@ function createOrder(ctx: TestContext, org: SeededOrg, ip: string) {
   });
 }
 
-describe('limites para criar pedidos', () => {
+describe('order creation limits', () => {
   let ctx: TestContext;
   let a: SeededOrg;
   let b: SeededOrg;
@@ -32,7 +32,7 @@ describe('limites para criar pedidos', () => {
     await ctx.close();
   });
 
-  it('por cliente: o 3.º pedido no mesmo minuto → 429; outro IP continua a poder', async () => {
+  it('returns 429 on the 3rd order from the same client in a minute, while another IP still can', async () => {
     expect((await createOrder(ctx, a, '203.0.113.1')).statusCode).toBe(201);
     expect((await createOrder(ctx, a, '203.0.113.1')).statusCode).toBe(201);
     const blocked = await createOrder(ctx, a, '203.0.113.1');
@@ -42,26 +42,26 @@ describe('limites para criar pedidos', () => {
     expect((await createOrder(ctx, a, '203.0.113.2')).statusCode).toBe(201);
   });
 
-  it('por organização: clientes diferentes esgotam o limite da cadeia; a outra cadeia não sente', async () => {
-    // A organização A já conta 4: o pedido do seed e os 3 aceites no teste anterior (o
-    // recusado pelo limite do cliente não chega a contar para a organização). Limite: 5.
+  it('exhausts the chain limit with different clients, without affecting another chain', async () => {
+    // Organization A already counts 4: the seed order and the 3 accepted in the previous test
+    // (the one refused by the client limit never counts for the organization). Limit: 5.
     expect((await createOrder(ctx, a, '203.0.113.3')).statusCode).toBe(201);
     const blocked = await createOrder(ctx, a, '203.0.113.4');
     expect(blocked.statusCode).toBe(429);
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
-    // O vizinho barulhento não abranda a organização B.
+    // The noisy neighbour does not slow organization B down.
     expect((await createOrder(ctx, b, '203.0.113.5')).statusCode).toBe(201);
   });
 
-  it('cada resposta diz qual instância respondeu', async () => {
+  it('says which instance answered in every response', async () => {
     const res = await ctx.app.inject({ url: '/api/health' });
     expect(res.headers['x-comanda-instance']).toBe('api-teste');
   });
 });
 
 /**
- * Duas instâncias da API com os contadores no MESMO Redis: o limite é da plataforma, e
- * não de cada instância (sem isto, com duas, cada cliente tinha o dobro).
+ * Two API instances with the counters in the SAME Redis: the limit belongs to the platform,
+ * not to each instance (otherwise, with two, each client would get double).
  */
 const REDIS_URL = process.env.REDIS_URL;
 describe.skipIf(!REDIS_URL)('limites partilhados entre instâncias (Redis)', () => {
@@ -72,11 +72,11 @@ describe.skipIf(!REDIS_URL)('limites partilhados entre instâncias (Redis)', () 
   const redis = new Redis(REDIS_URL ?? '');
 
   beforeAll(async () => {
-    // Os dados semeiam-se numa app com os contadores em memória (o seed cria pedidos, e
-    // no Redis esses contadores durariam entre execuções).
+    // Data is seeded in an app with in-memory counters (the seed creates orders, and in
+    // Redis those counters would survive between runs).
     ctx = await buildTestApp({ env: { ORDER_RATE_LIMIT_MAX: '2' } });
     ({ a: org } = await seedTwoOrgs(ctx.app, ctx.modules));
-    // As duas "instâncias": a mesma base de dados e o mesmo Redis, apps HTTP diferentes.
+    // The two "instances": the same database and the same Redis, different HTTP apps.
     const instance = (id: string) =>
       buildApp({
         config: { ...ctx.config, INSTANCE_ID: id },
@@ -95,8 +95,8 @@ describe.skipIf(!REDIS_URL)('limites partilhados entre instâncias (Redis)', () 
     await redis.quit();
   });
 
-  it('dois pedidos numa instância e o terceiro na outra → 429', async () => {
-    // Um IP só deste teste: o Redis é partilhado com outras execuções.
+  it('returns 429 for two orders on one instance and the third on the other', async () => {
+    // An IP only this test uses: Redis is shared with other runs.
     const ip = `198.51.100.${Math.floor(Math.random() * 200) + 1}`;
     await redis.del(`comanda-rl:order:ip:${ip}`);
     const send = (app: typeof api1) =>
@@ -114,8 +114,8 @@ describe.skipIf(!REDIS_URL)('limites partilhados entre instâncias (Redis)', () 
   });
 });
 
-describe('MemoryHitCounter (janela fixa)', () => {
-  it('conta na janela e recomeça quando ela acaba', async () => {
+describe('MemoryHitCounter (fixed window)', () => {
+  it('counts within the window and starts over when it ends', async () => {
     let now = 0;
     const counter = new MemoryHitCounter(() => now);
     expect((await counter.hit('k', 1000)).count).toBe(1);
@@ -128,7 +128,7 @@ describe('MemoryHitCounter (janela fixa)', () => {
 });
 
 describe.skipIf(!REDIS_URL)('RedisHitCounter', () => {
-  it('conta no Redis, e a validade não se estende a cada pedido', async () => {
+  it('counts in Redis without extending the expiry on each request', async () => {
     const redis = new Redis(REDIS_URL ?? '');
     const counter = new RedisHitCounter(redis, 'comanda-rl-teste:');
     const name = randomUUID();

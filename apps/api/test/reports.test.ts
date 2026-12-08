@@ -9,7 +9,7 @@ const BURGER = randomUUID();
 const SODA = randomUUID();
 let sequence = 0;
 
-/** Um pedido escrito diretamente (instantes e fusos exatos), com o mínimo obrigatório. */
+/** An order written directly (exact instants and time zones), with the required minimum. */
 function order(
   org: SeededOrg,
   storeId: string,
@@ -56,7 +56,7 @@ function order(
   };
 }
 
-describe('relatórios da loja e da cadeia', () => {
+describe('store and chain reports', () => {
   let ctx: TestContext;
   let a: SeededOrg;
   let b: SeededOrg;
@@ -88,7 +88,7 @@ describe('relatórios da loja e da cadeia', () => {
       lineTotalCents: cents,
     });
     await OrderModel.insertMany([
-      // Lisboa, 10 de março (UTC+0 antes da hora de verão): 12:30, pago e levantado.
+      // Lisbon, 10 March (UTC+0 before summer time): 12:30, paid and collected.
       order(a, a.storeId, {
         businessDate: '2026-03-10',
         channel: 'online',
@@ -98,7 +98,7 @@ describe('relatórios da loja e da cadeia', () => {
         collectedAt: '2026-03-10T12:36:00Z',
         items: [burger(2, 1000)],
       }),
-      // Quiosque às 19:10, com um reembolso parcial de 2,00 €.
+      // Kiosk at 19:10, with a partial refund of 2.00 €.
       order(a, a.storeId, {
         businessDate: '2026-03-10',
         channel: 'kiosk',
@@ -108,7 +108,7 @@ describe('relatórios da loja e da cadeia', () => {
         readyAt: '2026-03-10T19:20:00Z',
         items: [{ productId: SODA, name: 'Refrigerante', quantity: 1, lineTotalCents: 500 }],
       }),
-      // Caixa às 12:45, pago e anulado (reembolsado por inteiro).
+      // Counter at 12:45, paid and cancelled (fully refunded).
       order(a, a.storeId, {
         businessDate: '2026-03-10',
         channel: 'pos',
@@ -118,14 +118,14 @@ describe('relatórios da loja e da cadeia', () => {
         paidAt: '2026-03-10T12:45:00Z',
         items: [burger(1, 800)],
       }),
-      // Por pagar: não conta.
+      // Unpaid: does not count.
       order(a, a.storeId, {
         businessDate: '2026-03-10',
         channel: 'online',
         totalCents: 9999,
         items: [burger(9, 9999)],
       }),
-      // Nova Iorque: 15:00 UTC = 11:00 locais (já em hora de verão desde 8 de março).
+      // New York: 15:00 UTC = 11:00 local (already summer time since 8 March).
       order(a, nyStoreId, {
         businessDate: '2026-03-10',
         channel: 'online',
@@ -133,7 +133,7 @@ describe('relatórios da loja e da cadeia', () => {
         paidAt: '2026-03-10T15:00:00Z',
         items: [burger(1, 700)],
       }),
-      // Dois dias depois: fora do intervalo de 10 a 11.
+      // Two days later: outside the 10-to-11 range.
       order(a, a.storeId, {
         businessDate: '2026-03-12',
         channel: 'pos',
@@ -141,7 +141,7 @@ describe('relatórios da loja e da cadeia', () => {
         paidAt: '2026-03-12T10:00:00Z',
         items: [burger(1, 300)],
       }),
-      // Outra organização, no mesmo dia: nunca aparece nos relatórios de A.
+      // Another organization, same day: never appears in A's reports.
       order(b, b.storeId, {
         businessDate: '2026-03-10',
         channel: 'online',
@@ -160,7 +160,7 @@ describe('relatórios da loja e da cadeia', () => {
   const orgReport = (query: string, who: LoggedIn = analyst) =>
     get(`/orgs/${a.orgId}/reports/summary?${query}`, who);
 
-  it('a cadeia: totais, canais, lojas, horas locais, dias, produtos e tempos', async () => {
+  it('reports the chain totals, channels, stores, local hours, days, products and times', async () => {
     const res = await orgReport('from=2026-03-10&to=2026-03-11');
     expect(res.statusCode, res.body).toBe(200);
     const r = res.json();
@@ -183,7 +183,7 @@ describe('relatórios da loja e da cadeia', () => {
       [a.storeName, 3],
       ['Loja NY', 1],
     ]);
-    // As horas na hora LOCAL de cada loja: 12h (Lisboa, duas), 19h (Lisboa), 11h (NY).
+    // Hours in each store's LOCAL time: 12h (Lisbon, two), 19h (Lisbon), 11h (NY).
     expect(r.byHour).toHaveLength(24);
     const hours = Object.fromEntries(
       r.byHour
@@ -195,7 +195,7 @@ describe('relatórios da loja e da cadeia', () => {
       { date: '2026-03-10', orders: 4, grossCents: 3000, netCents: 2000 },
       { date: '2026-03-11', orders: 0, grossCents: 0, netCents: 0 },
     ]);
-    // O anulado não conta como vendido: 2 + 1 burgers, e o refrigerante.
+    // The cancelled one does not count as sold: 2 + 1 burgers, and the soft drink.
     expect(r.topProducts).toEqual([
       { productId: BURGER, name: 'Burger', quantity: 3, revenueCents: 1700 },
       { productId: SODA, name: 'Refrigerante', quantity: 1, revenueCents: 500 },
@@ -207,7 +207,7 @@ describe('relatórios da loja e da cadeia', () => {
     expect(lisbon.collectMedianSeconds).toBe(60);
   });
 
-  it('o relatório da loja (e o da cadeia filtrado por essa loja) só tem essa loja', async () => {
+  it('limits the store report (and the chain report filtered by that store) to that store', async () => {
     const store = await get(
       `/stores/${nyStoreId}/reports/summary?from=2026-03-10&to=2026-03-10`,
       a.owner,
@@ -220,14 +220,14 @@ describe('relatórios da loja e da cadeia', () => {
     expect(filtered.json().byStore).toHaveLength(1);
   });
 
-  it('um intervalo sem pedidos dá zeros (e não um erro)', async () => {
+  it('returns zeros, not an error, for a range without orders', async () => {
     const r = (await orgReport('from=2025-01-01&to=2025-01-03')).json();
     expect(r.totals).toMatchObject({ orders: 0, grossCents: 0, averageTicketCents: 0 });
     expect(r.byDay).toHaveLength(3);
     expect(r.topProducts).toEqual([]);
   });
 
-  it('intervalos inválidos: fim antes do início, mais de 92 dias, dia que não existe → 422; formato → 400', async () => {
+  it('returns 422 for end before start, more than 92 days or a non-existent day, and 400 for a bad format', async () => {
     expect((await orgReport('from=2026-03-11&to=2026-03-10')).statusCode).toBe(422);
     expect((await orgReport('from=2026-01-01&to=2026-04-03')).statusCode).toBe(422);
     expect((await orgReport('from=2026-02-30&to=2026-03-01')).statusCode).toBe(422);
@@ -235,7 +235,7 @@ describe('relatórios da loja e da cadeia', () => {
     expect((await orgReport('from=2026-03-10')).statusCode).toBe(400);
   });
 
-  it('permissões: analista e dono veem a cadeia; o gerente só a sua loja; a caixa nada', async () => {
+  it('shows the chain to the analyst and owner, only their store to the manager, and nothing to the cashier', async () => {
     const q = 'from=2026-03-10&to=2026-03-10';
     expect((await orgReport(q, a.owner)).statusCode).toBe(200);
     expect((await get(`/stores/${a.storeId}/reports/summary?${q}`, analyst)).statusCode).toBe(200);
@@ -246,7 +246,7 @@ describe('relatórios da loja e da cadeia', () => {
     expect((await get(`/stores/${a.storeId}/reports/summary?${q}`, a.cashier)).statusCode).toBe(
       403,
     );
-    // A loja de outra organização no filtro → 404 (e nada de B nos números).
+    // Another organization’s store in the filter → 404 (and nothing of B in the numbers).
     expect((await orgReport(`${q}&store=${b.storeId}`)).statusCode).toBe(404);
     expect((await orgReport(q)).json().totals.grossCents).toBe(3000);
   });

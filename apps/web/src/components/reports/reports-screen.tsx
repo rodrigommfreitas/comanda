@@ -16,7 +16,7 @@ const CHANNEL_LABEL: Record<OrderChannel, string> = {
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
-/** O dia LOCAL de uma data ("2026-11-26"), para os <input type="date">. */
+/** The LOCAL day of a date ("2026-11-26"), for the <input type="date"> fields. */
 const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const daysAgo = (n: number) => {
   const d = new Date();
@@ -33,9 +33,9 @@ function duration(seconds: number | undefined): string {
 }
 
 /**
- * Os relatórios de uma loja (gerente) ou da cadeia (dono e analista): intervalo de dias,
- * números de topo, barras por hora e por dia (com a tabela ao lado), tabelas por loja,
- * canal, produto e tempos, e exportar CSV. Quem pode ver decide o servidor (403).
+ * The reports of a store (manager) or of the chain (owner and analyst): a range of days,
+ * headline numbers, bars by hour and by day (with the table next to them), tables per store,
+ * channel, product and times, and CSV export. The server decides who can see (403).
  */
 export function ReportsScreen({ scope }: { scope: Scope }) {
   const [range, setRange] = useState(() => ({ from: daysAgo(6), to: dayOf(new Date()) }));

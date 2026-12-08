@@ -1,20 +1,20 @@
 import { expect } from 'vitest';
 
 /**
- * Um cliente SSE mínimo para os testes: lê o fluxo com `fetch` e junta os eventos.
- * (O `inject` do Fastify não serve aqui: a resposta nunca acaba.)
+ * A minimal SSE client for tests: reads the stream with `fetch` and collects the events.
+ * (Fastify's `inject` does not work here: the response never ends.)
  */
 export interface TestStream {
   status: number;
   events: { type: string; payload: Record<string, unknown> }[];
-  /** O `id:` de cada evento, pela mesma ordem (undefined quando o evento não o tem). */
+  /** Each event's `id:`, in the same order (undefined when the event has none). */
   ids: (string | undefined)[];
-  /** O texto em bruto recebido, para verificar o que NÃO pode lá estar. */
+  /** The raw text received, to check what must NOT be there. */
   raw: () => string;
   waitFor(
     predicate: (event: { type: string; payload: Record<string, unknown> }) => boolean,
   ): Promise<void>;
-  /** O servidor fechou o fluxo (ex.: revogado, removido, sessão terminada). */
+  /** The server closed the stream (e.g. revoked, removed, session ended). */
   ended(): boolean;
   close(): void;
 }
@@ -60,7 +60,7 @@ export async function openStream(
           }
         }
       } catch {
-        // abortado pelo teste
+        // aborted by the test
       }
     })();
   } else {

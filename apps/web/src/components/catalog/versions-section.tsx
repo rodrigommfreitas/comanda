@@ -17,20 +17,20 @@ const STATUS_LABEL: Record<MenuVersionStatus, string> = {
   cancelled: 'Cancelada',
 };
 
-/** "sábado, 1 de fevereiro de 2027, 06:00", na hora local de quem vê. */
+/** "sábado, 1 de fevereiro de 2027, 06:00", in the viewer's local time. */
 const when = (iso: string) =>
   new Intl.DateTimeFormat('pt-PT', { dateStyle: 'full', timeStyle: 'short' }).format(new Date(iso));
 
-/** O valor de um <input type="datetime-local"> para um instante (na hora local). */
+/** The value of an <input type="datetime-local"> for an instant (in local time). */
 function localInputValue(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /**
- * Publicar (já ou agendado) e as versões: comparar com a em vigor, pré-visualizar,
- * cancelar um agendamento e repor uma versão antiga. As versões nunca mudam: "mudar"
- * uma agendada é cancelá-la e publicar outra.
+ * Publishing (now or scheduled) and the versions: compare with the active one, preview,
+ * cancel a schedule and restore an old version. Versions never change: "changing" a
+ * scheduled one means cancelling it and publishing another.
  */
 export function VersionsSection({
   orgId,
@@ -231,9 +231,9 @@ export function VersionsSection({
 }
 
 /**
- * Quando entra em vigor: "Agora" ou "Agendar para" uma data e hora LOCAIS. O browser
- * converte-a para um instante (ISO, em UTC) antes de enviar: o servidor não precisa de
- * saber o fuso de quem publicou, e a página diz qual foi usado.
+ * When it takes effect: "Agora" or "Agendar para" a LOCAL date and time. The browser
+ * converts it to an instant (ISO, in UTC) before sending: the server does not need to know
+ * the publisher's time zone, and the page says which one was used.
  */
 function PublishForm({
   orgId,
@@ -254,7 +254,7 @@ function PublishForm({
     setPending(true);
     try {
       if (mode === 'scheduled') {
-        // "2027-02-01T06:00" sem fuso é lido como hora LOCAL pelo `Date`.
+        // "2027-02-01T06:00" without a time zone is read as LOCAL time by `Date`.
         const effectiveFrom = new Date(local).toISOString();
         const v = await api.publishMenu(orgId, { effectiveFrom });
         onPublished(`Agendada para ${when(v.effectiveFrom)}. Até lá, as lojas não mudam.`);
@@ -292,8 +292,8 @@ function PublishForm({
           Agendar
         </label>
       </fieldset>
-      {/* Só aparece depois de escolher "Agendar", já no browser: o fuso e o mínimo são os
-          de quem publica (no servidor do Next seriam os do servidor). */}
+      {/* Only shown after choosing "Agendar", already in the browser: the time zone and the minimum are
+          the publisher's (on the Next server they would be the server's). */}
       {mode === 'scheduled' && (
         <div className="flex flex-col gap-1">
           <label htmlFor={`${hintId}-at`} className="text-sm font-medium">
@@ -321,7 +321,7 @@ function PublishForm({
   );
 }
 
-/** Confirmar o cancelamento num <dialog> nativo (prende o foco e fecha com Esc). */
+/** Confirming the cancellation in a native <dialog> (traps focus and closes with Esc). */
 function CancelDialog({
   orgId,
   version,

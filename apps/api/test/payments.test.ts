@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { placeOrder, seedOrg, type SeededOrder, type SeededOrg } from './helpers/seed.ts';
 
-describe('pagamentos (fornecedor simulado e webhook)', () => {
+describe('payments (simulated provider and webhook)', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   beforeAll(async () => {
@@ -15,7 +15,7 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
   });
 
   const newOrder = () => placeOrder(ctx.app, org.storeId, org.catalog);
-  // `null` = sem cookie nenhum (com `undefined` aplicar-se-ia o valor por omissão).
+  // `null` = no cookie at all (with `undefined` the default would apply).
   const start = (order: SeededOrder, headers: { cookie: string } | null = order.guestHeaders) =>
     ctx.app.inject({
       method: 'POST',
@@ -36,7 +36,7 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
         headers: order.guestHeaders,
       })
     ).json();
-  /** Entrega no webhook um evento assinado pelo "fornecedor". */
+  /** Delivers an event signed by the "provider" to the webhook. */
   const deliver = (event: {
     id?: string;
     type: 'payment.succeeded' | 'payment.failed';
@@ -53,13 +53,13 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
     });
   };
 
-  it('só quem fez o pedido o pode pagar (sem o cookie → 404, mesmo a equipa)', async () => {
+  it('returns 404 to anyone without the order cookie, staff included', async () => {
     const order = await newOrder();
     expect((await start(order, null)).statusCode).toBe(404);
     expect((await start(order, org.owner.headers)).statusCode).toBe(404);
   });
 
-  it('aceitar no fornecedor → webhook → pedido pago, e os ecrãs são avisados', async () => {
+  it('marks the order paid via provider approval → webhook, and notifies the screens', async () => {
     const order = await newOrder();
     const pos = vi.fn();
     const tracking = vi.fn();
@@ -92,12 +92,12 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
         }),
       );
     });
-    // Já pago: não se volta a pagar, nem se decide outra vez.
+    // Already paid: it cannot be paid again, nor decided again.
     expect((await start(order)).statusCode).toBe(409);
     expect((await decide(started.json().intentId, 'approve')).statusCode).toBe(409);
   });
 
-  it('recusar deixa o pedido por pagar, e pode tentar-se outra vez', async () => {
+  it('leaves the order unpaid on decline, and allows another attempt', async () => {
     const order = await newOrder();
     const first = (await start(order)).json().intentId;
     expect((await decide(first, 'decline')).json().status).toBe('failed');
@@ -106,7 +106,7 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
     expect(second).not.toBe(first);
   });
 
-  it('um webhook repetido é aplicado uma só vez', async () => {
+  it('applies a repeated webhook only once', async () => {
     const order = await newOrder();
     const intentId = (await start(order)).json().intentId;
     const eventId = randomUUID();
@@ -126,7 +126,7 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
     expect((await statusOf(order)).timeline).toHaveLength(2);
   });
 
-  it('dois webhooks iguais em paralelo: uma só transição', async () => {
+  it('makes a single transition when two identical webhooks run in parallel', async () => {
     const order = await newOrder();
     const intentId = (await start(order)).json().intentId;
     const eventId = randomUUID();
@@ -140,14 +140,14 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
     expect(paid.timeline.filter((t: { status: string }) => t.status === 'paid')).toHaveLength(1);
   });
 
-  it('um montante que não bate certo não paga o pedido', async () => {
+  it('does not pay the order when the amount does not match', async () => {
     const order = await newOrder();
     const intentId = (await start(order)).json().intentId;
     await deliver({ type: 'payment.succeeded', intentId, amountCents: 1 });
     expect((await statusOf(order)).status).toBe('awaiting_payment');
   });
 
-  it('assinatura errada, em falta ou antiga → 400; corpo alterado depois de assinado → 400', async () => {
+  it('returns 400 for a wrong, missing or stale signature, or a body changed after signing', async () => {
     const order = await newOrder();
     const intentId = (await start(order)).json().intentId;
     const signed = ctx.modules.payments.provider.signEvent({
@@ -167,7 +167,7 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
     expect(
       (await post({ ...signed.headers, 'x-fake-timestamp': '1' }, signed.body)).statusCode,
     ).toBe(400);
-    // Os mesmos campos noutra ordem: os bytes mudam e a assinatura deixa de bater.
+    // The same fields in another order: the bytes change and the signature no longer matches.
     const reordered = JSON.stringify(
       Object.fromEntries(Object.entries(JSON.parse(signed.body)).reverse()),
     );
@@ -175,7 +175,7 @@ describe('pagamentos (fornecedor simulado e webhook)', () => {
     expect((await statusOf(order)).status).toBe('awaiting_payment');
   });
 
-  it('webhook de uma intenção desconhecida: 200 e nada muda', async () => {
+  it('returns 200 and changes nothing for a webhook of an unknown intent', async () => {
     const res = await deliver({
       type: 'payment.succeeded',
       intentId: randomUUID(),

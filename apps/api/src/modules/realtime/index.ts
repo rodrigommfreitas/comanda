@@ -8,16 +8,16 @@ import { realtimeRoutes } from './routes.ts';
 import { SseHub } from './sse.ts';
 
 /**
- * O bus que os módulos usam: guarda cada evento de uma loja (com o seu número) antes de o
- * publicar, para a retoma com `Last-Event-ID`. A API e o worker envolvem o seu bus com isto.
+ * The bus the modules use: stores each store event (with its number) before publishing
+ * it, for resuming with `Last-Event-ID`. The API and the worker wrap their bus with this.
  */
 export function createRecordingBus(inner: EventBus, onError: (error: unknown) => void) {
   return new RecordingEventBus(inner, new EventLog(), onError);
 }
 
 /**
- * API pública do módulo `realtime`: as ligações SSE. É o único módulo que conhece as
- * ligações; os outros só publicam no EventBus.
+ * Public API of the `realtime` module: the SSE connections. It is the only module that knows
+ * the connections; the others only publish on the EventBus.
  */
 export function createRealtimeModule(deps: {
   bus: EventBus;

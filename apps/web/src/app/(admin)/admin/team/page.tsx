@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Equipa' };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** `/admin/team?store=…` (a loja) ou `?org=…` (a organização). */
+/** `/admin/team?store=…` (the store) or `?org=…` (the organization). */
 export default async function TeamPage({ searchParams }: PageProps<'/admin/team'>) {
   const params = await searchParams;
   const store = one(params.store);

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser } from '@playwright/test';
 import { expectNoSeriousA11yViolations, signedInPage } from './helpers.ts';
 
-/** Um pedido pago de um cliente (pela API, como o browser do cliente faria). */
+/** A customer's paid order (through the API, as the customer's browser would do). */
 async function paidOrder(browser: Browser, storeId: string, productId: string, total: number) {
   const customer = await browser.newContext();
   const created = await customer.request.post(`/api/stores/${storeId}/orders`, {
@@ -25,10 +25,10 @@ async function paidOrder(browser: Browser, storeId: string, productId: string, t
 }
 
 /**
- * O gerente resolve um pedido: devolve uma parte (faltou algo), depois anula-o. O pedido
- * sai da cozinha e do ecrã de estado em direto, e as duas ações ficam na auditoria.
+ * The manager resolves an order: refunds part of it (something was missing), then cancels
+ * it. The order leaves the kitchen and the board live, and both actions are in the audit log.
  */
-test('o gerente reembolsa e anula; a cozinha e o ecrã atualizam; fica na auditoria', async ({
+test('lets the manager refund and cancel, updating kitchen and board, with an audit trail', async ({
   browser,
   request,
 }) => {
@@ -51,12 +51,12 @@ test('o gerente reembolsa e anula; a cozinha e o ecrã atualizam; fica na audito
   await expect(preparing.getByText(order.number, { exact: true })).toBeVisible();
   await expect(grill.getByRole('heading', { name: order.number, exact: true })).toBeVisible();
 
-  // --- o gerente, na lista de pedidos da loja
+  // --- the manager, in the store order list
   const manager = await signedInPage(browser, 'gerente@demo.comanda', { width: 1280, height: 900 });
   await manager.getByRole('link', { name: 'Pedidos de Comanda Burgers Centro' }).click();
   await expect(manager.getByRole('heading', { name: 'Pedidos da loja' })).toBeVisible();
   await expectNoSeriousA11yViolations(manager);
-  // O número repete-se noutros dias; o deste pedido é o mais recente (o primeiro).
+  // The number repeats on other days; this order's is the most recent (the first).
   await manager
     .getByRole('button', { name: `Ver ${order.number}` })
     .first()
@@ -74,11 +74,11 @@ test('o gerente reembolsa e anula; a cozinha e o ecrã atualizam; fica na audito
   await dialog.getByRole('button', { name: `Anular ${order.number}` }).click();
   await expect(dialog.getByText('Motivo da anulação: Cliente desistiu')).toBeVisible();
 
-  // --- sai da cozinha e do ecrã de estado, sem recarregar
+  // --- it leaves the kitchen and the status board, without reloading
   await expect(grill.getByRole('heading', { name: order.number, exact: true })).toHaveCount(0);
   await expect(preparing.getByText(order.number, { exact: true })).toHaveCount(0);
 
-  // --- e fica na auditoria da loja, com os motivos
+  // --- and it is in the store audit log, with the reasons
   await dialog.getByRole('button', { name: 'Fechar' }).click();
   await manager.goto('/admin');
   await manager.getByRole('link', { name: 'Auditoria de Comanda Burgers Centro' }).click();

@@ -12,13 +12,13 @@ import {
   type SeededOrg,
 } from './helpers/seed.ts';
 
-/** O "signing secret" do webhook, só destes testes (a Stripe dá um por endpoint). */
+/** The webhook "signing secret", only for these tests (Stripe gives one per endpoint). */
 const WEBHOOK_SECRET = 'whsec_testesdocomanda';
 
 /**
- * Uma Stripe falsa: guarda o que a app lhe pediu e responde como a verdadeira. Os
- * webhooks são assinados com o SDK verdadeiro (`generateTestHeaderString`), por isso a
- * verificação da assinatura é a mesma que em produção. Sem rede nem conta.
+ * A fake Stripe: records what the app asked for and answers like the real one. Webhooks
+ * are signed with the real SDK (`generateTestHeaderString`), so signature verification
+ * is the same as in production. No network, no account.
  */
 function fakeStripe() {
   const sessions: { params: Stripe.Checkout.SessionCreateParams; key: string }[] = [];
@@ -36,14 +36,14 @@ function fakeStripe() {
   return { api, sessions, refunds };
 }
 
-describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
+describe('Stripe in test mode (hosted Checkout and webhook)', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   const stripe = fakeStripe();
 
   beforeAll(async () => {
     ctx = await buildTestApp({
-      // A chave só tem de ter o formato: quem fala com a "Stripe" é a falsa.
+      // The key only needs the right format: the fake is what talks to "Stripe".
       env: { STRIPE_SECRET_KEY: 'sk_test_naousada', STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET },
       stripe: stripe.api,
     });
@@ -69,7 +69,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
       totalCents: number;
     }>();
 
-  /** Entrega no webhook um evento da sessão do Checkout, assinado como a Stripe o faz. */
+  /** Delivers a Checkout session event to the webhook, signed the way Stripe signs it. */
   function deliver(
     type: string,
     session: {
@@ -109,7 +109,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
     });
   }
 
-  /** Um pedido online à espera, com a sessão do Checkout já criada. */
+  /** A waiting online order, with the Checkout session already created. */
   async function startedOrder() {
     const order = await placeOrder(ctx.app, org.storeId, org.catalog);
     const started = await start(order);
@@ -119,7 +119,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
     return { order, intentId, totalCents };
   }
 
-  it('o pedido online vai para o Checkout da Stripe, com o total do servidor', async () => {
+  it('sends the online order to Stripe Checkout with the server total', async () => {
     const order = await placeOrder(ctx.app, org.storeId, org.catalog);
     const res = await start(order);
     expect(res.statusCode, res.body).toBe(200);
@@ -127,7 +127,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
     expect(redirectUrl).toMatch(/^https:\/\/checkout\.stripe\.com\//);
 
     const first = stripe.sessions[0];
-    if (!first) throw new Error('a sessão do Checkout não foi criada');
+    if (!first) throw new Error('the Checkout session was not created');
     const { params, key } = first;
     const { totalCents } = await statusOf(order);
     expect(key).toBe(`checkout-${intentId}`);
@@ -143,17 +143,17 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
       },
     ]);
     expect(params.success_url).toBe(`http://localhost:8080/o/${order.id}`);
-    // A Stripe exige pelo menos 30 minutos.
+    // Stripe requires at least 30 minutes.
     expect((params.expires_at ?? 0) * 1000 - Date.now()).toBeGreaterThan(30 * 60 * 1000);
 
-    // Carregar outra vez em "Pagar": a MESMA intenção e EXATAMENTE os mesmos parâmetros
-    // (a Stripe devolve a mesma sessão pela chave de idempotência).
+    // Pressing "Pay" again: the SAME intent and EXACTLY the same parameters
+    // (Stripe returns the same session for the idempotency key).
     const again = await start(order);
     expect(again.json().intentId).toBe(intentId);
     expect(stripe.sessions[1]).toEqual(stripe.sessions[0]);
   });
 
-  it('o webhook com a assinatura certa marca pago, uma só vez', async () => {
+  it('marks the order paid once on a correctly signed webhook', async () => {
     const { order, intentId, totalCents } = await startedOrder();
     const id = `evt_${randomUUID().replace(/-/g, '')}`;
     const first = await deliver(
@@ -163,7 +163,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
     );
     expect(first.statusCode, first.body).toBe(200);
     expect((await statusOf(order)).status).toBe('paid');
-    // A Stripe volta a entregar o mesmo evento: 200, e nada muda.
+    // Stripe delivers the same event again: 200, and nothing changes.
     const second = await deliver(
       'checkout.session.completed',
       { intentId, amountCents: totalCents },
@@ -173,7 +173,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
     expect((await statusOf(order)).status).toBe('paid');
   });
 
-  it('assinatura errada ou em falta → 400, e o pedido continua por pagar', async () => {
+  it('returns 400 for a wrong or missing signature, and the order stays unpaid', async () => {
     const { order, intentId, totalCents } = await startedOrder();
     const forged = await deliver(
       'checkout.session.completed',
@@ -191,7 +191,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
     expect((await statusOf(order)).status).toBe('awaiting_payment');
   });
 
-  it('montante diferente, ainda não pago, ou tipo que não interessa: não fica pago', async () => {
+  it('does not mark the order paid for a different amount, an unpaid session or an irrelevant event type', async () => {
     const { order, intentId, totalCents } = await startedOrder();
     const ignored = await deliver('customer.created', { intentId, amountCents: totalCents });
     expect(ignored.statusCode).toBe(200);
@@ -211,7 +211,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
     expect((await statusOf(order)).status).toBe('awaiting_payment');
   });
 
-  it('a página simulada não aprova um pagamento da Stripe (nem o webhook simulado)', async () => {
+  it('does not let the simulated page (or the simulated webhook) approve a Stripe payment', async () => {
     const { order, intentId, totalCents } = await startedOrder();
     expect(
       (await ctx.app.inject({ url: `/api/fake-provider/intents/${intentId}` })).statusCode,
@@ -222,7 +222,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
       payload: { outcome: 'approve' },
     });
     expect(decided.statusCode).toBe(404);
-    // Um evento do simulado (assinatura válida dele) para uma intenção da Stripe.
+    // A simulator event (with its valid signature) for a Stripe intent.
     const signed = ctx.modules.payments.provider.signEvent({
       type: 'payment.succeeded',
       intentId,
@@ -239,7 +239,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
     expect((await statusOf(order)).status).toBe('awaiting_payment');
   });
 
-  it('sessão expirada: a intenção falha, e "Pagar" outra vez cria uma sessão nova', async () => {
+  it('fails the intent when the session expires, and "Pay" again creates a new session', async () => {
     const { order, intentId, totalCents } = await startedOrder();
     await deliver('checkout.session.expired', {
       intentId,
@@ -251,7 +251,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
     expect(stripe.sessions.at(-1)?.key).toBe(`checkout-${again.json().intentId}`);
   });
 
-  it('o reembolso vai à Stripe pelo payment_intent, com chave de idempotência', async () => {
+  it('refunds through Stripe by payment_intent, with an idempotency key', async () => {
     const { order, intentId, totalCents } = await startedOrder();
     await deliver('checkout.session.completed', {
       intentId,
@@ -270,7 +270,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
     expect(stripe.refunds[0]?.key).toMatch(/^refund-[0-9a-f-]{36}$/);
   });
 
-  it('pagamento que chega depois de o pedido ser anulado: devolvido pela Stripe', async () => {
+  it('returns through Stripe a payment that arrives after the order was cancelled', async () => {
     const { order, intentId, totalCents } = await startedOrder();
     const cancelled = await ctx.app.inject({
       method: 'POST',
@@ -293,7 +293,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
     ]);
   });
 
-  it('o quiosque continua no terminal simulado', async () => {
+  it('keeps the kiosk on the simulated terminal', async () => {
     const kiosk = await pairDevice(ctx.app, org.owner, org.storeId, 'kiosk');
     const created = await ctx.app.inject({
       method: 'POST',
@@ -314,7 +314,7 @@ describe('Stripe em modo de teste (Checkout alojado e webhook)', () => {
   });
 });
 
-describe('sem a Stripe configurada', () => {
+describe('without Stripe configured', () => {
   let ctx: TestContext;
   beforeAll(async () => {
     ctx = await buildTestApp();
@@ -323,7 +323,7 @@ describe('sem a Stripe configurada', () => {
     await ctx.close();
   });
 
-  it('o webhook da Stripe não existe (404), e o online usa o simulado', async () => {
+  it('returns 404 for the Stripe webhook, and online uses the simulator', async () => {
     const res = await ctx.app.inject({
       method: 'POST',
       url: '/api/payments/webhooks/stripe',

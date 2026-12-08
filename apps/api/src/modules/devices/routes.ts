@@ -16,10 +16,10 @@ import type { StoreContext } from '../../platform/tenancy-context.ts';
 import { auditContextOf } from '../../platform/audit.ts';
 import { PAIRING_TTL_MS, type DevicesService } from './service.ts';
 
-/** O segredo do ecrã à espera: só vai para os pedidos de /api/devices/pairings. */
+/** The waiting screen's secret: only sent with requests to /api/devices/pairings. */
 export const PAIRING_COOKIE = 'comanda_pairing';
 export const PAIRING_COOKIE_PATH = '/api/devices/pairings';
-/** A credencial do ecrã emparelhado: vai em todos os pedidos (httpOnly, longa duração). */
+/** The paired screen's credential: sent with every request (httpOnly, long-lived). */
 export const DEVICE_COOKIE = 'comanda_device';
 const DEVICE_COOKIE_MAX_AGE_S = 365 * 24 * 60 * 60;
 
@@ -46,14 +46,14 @@ export function deviceRoutes({
 }: DeviceRouteOptions): FastifyPluginAsyncTypebox {
   const manage = guards.requirePermission('device:manage', { store: 'sid' });
   return async (app) => {
-    // ------------------------------------------------------------ o ecrã
+    // ------------------------------------------------------------ the screen
     app.post(
       '/devices/pairings',
       {
         config: { rateLimit: { max: rateLimitMax, timeWindow: '1 minute' } },
         schema: {
           tags,
-          summary: 'Um ecrã por emparelhar pede um código de 6 dígitos (válido 10 min)',
+          summary: 'An unpaired screen asks for a 6-digit code (valid for 10 min)',
           response: { 201: PairingStarted, 403: ApiError, 429: ApiError },
         },
       },
@@ -75,14 +75,14 @@ export function deviceRoutes({
       {
         schema: {
           tags,
-          summary: 'O ecrã aprovado recebe a SUA credencial (uma só vez)',
+          summary: 'The approved screen receives ITS credential (once)',
           response: { 200: DeviceSelf, 403: ApiError, 404: ApiError, 409: ApiError, 410: ApiError },
         },
       },
       async (request, reply) => {
         const { credential, device } = await service.claim(request.cookies[PAIRING_COOKIE]);
         reply.setCookie(DEVICE_COOKIE, credential, {
-          httpOnly: true, // um XSS no ecrã não leva a credencial
+          httpOnly: true, // an XSS on the screen does not take the credential
           sameSite: 'lax',
           secure: secureCookies,
           path: '/',
@@ -99,7 +99,7 @@ export function deviceRoutes({
         preHandler: guards.requireAuth,
         schema: {
           tags,
-          summary: 'O próprio ecrã: o que é e de que loja (404 para pessoas)',
+          summary: 'The screen itself: what it is and which store (404 for people)',
           response: { 200: DeviceSelf, 401: ApiError, 404: ApiError },
         },
       },
@@ -116,7 +116,7 @@ export function deviceRoutes({
       {
         preHandler: manage,
         config: {
-          // Contra adivinhar códigos de 6 dígitos: 10 tentativas por minuto e por quem aprova.
+          // Against guessing 6-digit codes: 10 attempts per minute per approver.
           rateLimit: {
             max: rateLimitMax,
             timeWindow: '1 minute',
@@ -128,7 +128,7 @@ export function deviceRoutes({
         schema: {
           tags,
           security,
-          summary: 'Aprova o código de um ecrã e diz o que ele é',
+          summary: 'Approves a screen code and says what it is',
           params: StoreParams,
           body: ApprovePairing,
           response: {
@@ -177,7 +177,7 @@ export function deviceRoutes({
         schema: {
           tags,
           security,
-          summary: 'Revoga: a credencial deixa de valer e as ligações abertas fecham-se',
+          summary: 'Revokes: the credential stops working and open connections close',
           params: DeviceParams,
           response: { 204: NoContent, 400: ApiError, 401: ApiError, 403: ApiError, 404: ApiError },
         },

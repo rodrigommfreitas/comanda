@@ -1,22 +1,22 @@
 /*
- * Service Worker do Comanda: o menu online e o quiosque continuam a abrir sem rede, e o
- * aviso "o seu pedido está pronto" (notificationclick).
+ * Comanda's Service Worker: the online menu and the kiosk keep opening without a network,
+ * plus the "your order is ready" notification (notificationclick).
  *
- * Escrito à mão, sem biblioteca (Serwist, next-pwa), para cada estratégia se explicar
- * numa linha. É registado só pelo menu online e pelo quiosque (`ServiceWorkerRegistration`
- * em `components/pwa`), mas o âmbito é `/`: por isso, tudo o que não está nas regras
- * abaixo passa sem `respondWith`, como se o Service Worker não existisse (backoffice,
- * cozinha, caixa, ecrã de estado, autenticação, pedidos, pagamentos, SSE).
+ * Hand-written, without a library (Serwist, next-pwa), so each strategy can be explained
+ * in one line. It is registered only by the online menu and the kiosk (`ServiceWorkerRegistration`
+ * in `components/pwa`), but the scope is `/`: so everything not covered by the rules
+ * below passes without `respondWith`, as if the Service Worker did not exist (backoffice,
+ * kitchen, counter, status board, authentication, orders, payments, SSE).
  *
- * Estratégias:
- * - menu público (`/api/menus/…`, `/api/stores/<id>/menu`) e páginas do menu e do
- *   quiosque: REDE PRIMEIRO, a cópia guardada só sem rede (o menu muda: esgotados, versões);
- * - fotos (`/api/images/…`): CACHE PRIMEIRO (um id novo por foto, nunca mudam), com limite;
- * - `/_next/static/…`: CACHE PRIMEIRO só em produção (`?static=1` no registo): os nomes têm
- *   um hash do conteúdo. Em desenvolvimento os nomes não mudam e partiriam o hot reload.
+ * Strategies:
+ * - public menu (`/api/menus/…`, `/api/stores/<id>/menu`) and the menu and kiosk
+ *   pages: NETWORK FIRST, the cached copy only when offline (the menu changes: sold out, versions);
+ * - images (`/api/images/…`): CACHE FIRST (a new id per image, they never change), with a limit;
+ * - `/_next/static/…`: CACHE FIRST only in production (`?static=1` on registration): the names
+ *   carry a content hash. In development the names do not change and would break hot reload.
  */
 
-/** Mudar a versão apaga as caches antigas no `activate`. */
+/** Changing the version deletes the old caches on `activate`. */
 const VERSION = 'v1';
 const CACHES = {
   pages: `comanda-pages-${VERSION}`,
@@ -27,7 +27,7 @@ const CACHES = {
 const MAX_IMAGES = 200;
 const CACHE_STATIC = new URL(self.location.href).searchParams.get('static') === '1';
 
-/** Os primeiros segmentos que NUNCA são páginas do menu (o menu é `/<org>/<loja>`). */
+/** The first segments that are NEVER menu pages (the menu is `/<org>/<store>`). */
 const NOT_MENU = new Set([
   'admin',
   'kitchen',
@@ -45,9 +45,9 @@ const NOT_MENU = new Set([
 ]);
 
 self.addEventListener('install', () => {
-  // Um quiosque nunca fecha o separador: sem isto, a versão nova ficava à espera para
-  // sempre. Assumir já é seguro, porque a página não recarrega: só os pedidos seguintes
-  // passam a ser servidos pelas regras novas.
+  // A kiosk never closes the tab: without this, the new version would wait forever.
+  // Taking over right away is safe, because the page does not reload: only the next
+  // requests are served by the new rules.
   void self.skipWaiting();
 });
 
@@ -58,13 +58,13 @@ self.addEventListener('activate', (event) => {
       for (const name of await caches.keys()) {
         if (name.startsWith('comanda-') && !current.has(name)) await caches.delete(name);
       }
-      // A página que registou passa já a ser controlada (sem esperar por uma navegação).
+      // The registering page is controlled right away (without waiting for a navigation).
       await self.clients.claim();
     })(),
   );
 });
 
-/** Que estratégia serve este pedido? `null` = o Service Worker não se mete. */
+/** Which strategy serves this request? `null` = the Service Worker stays out of it. */
 function strategyFor(request) {
   if (request.method !== 'GET') return null;
   const url = new URL(request.url);
@@ -89,7 +89,7 @@ function strategyFor(request) {
 
 self.addEventListener('fetch', (event) => {
   const strategy = strategyFor(event.request);
-  if (!strategy) return; // o browser trata do pedido como sempre
+  if (!strategy) return; // the browser handles the request as usual
   event.respondWith(
     strategy.kind === 'network-first'
       ? networkFirst(event.request, strategy.cache)
@@ -97,7 +97,7 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-/** Só se guardam respostas completas da própria origem (nem erros, nem redirecionamentos). */
+/** Only complete same-origin responses are cached (no errors, no redirects). */
 function storable(response) {
   return response.ok && response.type === 'basic' && response.status === 200;
 }
@@ -109,7 +109,7 @@ async function networkFirst(request, cacheName) {
     if (storable(response)) await cache.put(request, response.clone());
     return response;
   } catch {
-    // Sem rede (o `fetch` só rejeita aí): a última cópia boa, ou a página "sem ligação".
+    // Offline (`fetch` only rejects then): the last good copy, or the "offline" page.
     const cached = await cache.match(request);
     if (cached) return cached;
     if (request.mode === 'navigate') return offlinePage();
@@ -129,7 +129,7 @@ async function cacheFirst(request, cacheName) {
   return response;
 }
 
-/** As chaves saem pela ordem de inserção: apagam-se as mais antigas. */
+/** Keys come out in insertion order: the oldest are deleted. */
 async function trim(cache, max) {
   const keys = await cache.keys();
   for (const key of keys.slice(0, Math.max(0, keys.length - max))) await cache.delete(key);
@@ -151,7 +151,7 @@ Volte a tentar quando houver rede.</p>
   });
 }
 
-/* O aviso "pronto" (mostrado pela página de acompanhamento): tocar abre esse pedido. */
+/* The "ready" notification (shown by the tracking page): tapping it opens that order. */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = new URL(event.notification.data?.url ?? '/', self.location.origin).href;

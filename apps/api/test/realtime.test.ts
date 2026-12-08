@@ -5,8 +5,8 @@ import { payOrder, placeOrder, seedOrg, type SeededOrg } from './helpers/seed.ts
 import { openStream, type TestStream } from './helpers/sse.ts';
 import { pairDevice, startPairing } from './helpers/devices.ts';
 
-/** O SSE precisa de um servidor a escutar numa porta: o `inject` não lê respostas sem fim. */
-describe('tempo real (SSE)', () => {
+/** SSE needs a server listening on a port: `inject` does not read never-ending responses. */
+describe('real time (SSE)', () => {
   let ctx: TestContext;
   let base: string;
   let a: SeededOrg;
@@ -39,19 +39,19 @@ describe('tempo real (SSE)', () => {
   const storeStream = (storeId: string, channels: string, who?: LoggedIn) =>
     stream(`/api/stores/${storeId}/stream?channels=${channels}`, who ? who.headers : {});
 
-  describe('autorização ao abrir', () => {
-    it('canal desconhecido → 400; loja inexistente (canal público) → 404', async () => {
+  describe('authorization on open', () => {
+    it('returns 400 for an unknown channel and 404 for an unknown store (public channel)', async () => {
       expect((await storeStream(a.storeId, 'cozinha')).status).toBe(400);
       expect((await storeStream('00000000-0000-4000-8000-000000000000', 'menu')).status).toBe(404);
     });
 
-    it('o menu é público; o ecrã de estado exige papel na loja (401 sem sessão)', async () => {
+    it('keeps the menu public and requires a store role for the status board (401 without a session)', async () => {
       expect((await storeStream(a.storeId, 'menu')).status).toBe(200);
       expect((await storeStream(a.storeId, 'board')).status).toBe(401);
       expect((await storeStream(a.storeId, 'board', a.cashier)).status).toBe(200);
     });
 
-    it('uma loja de outra organização → 404; papel sem a permissão do canal → 403', async () => {
+    it('returns 404 for a store of another organization and 403 for a role without the channel permission', async () => {
       expect((await storeStream(a.storeId, 'board', b.owner)).status).toBe(404);
       expect(
         (await storeStream(a.storeId, `position:${a.catalog.stationTypeId}`, a.cashier)).status,
@@ -59,7 +59,7 @@ describe('tempo real (SSE)', () => {
       expect((await storeStream(a.storeId, 'board,assembly', a.cashier)).status).toBe(403);
     });
 
-    it('o canal do pedido: só com o cookie desse pedido', async () => {
+    it('opens the order channel only with that order cookie', async () => {
       const order = await placeOrder(ctx.app, a.storeId, a.catalog);
       expect((await stream(`/api/orders/${order.id}/stream`)).status).toBe(404);
       expect((await stream(`/api/orders/${order.id}/stream`, b.order.guestHeaders)).status).toBe(
@@ -69,8 +69,8 @@ describe('tempo real (SSE)', () => {
     });
   });
 
-  describe('entrega dos eventos', () => {
-    it('pagar avisa a posição, a montagem, o ecrã e o cliente; o ecrã não leva nomes', async () => {
+  describe('event delivery', () => {
+    it('notifies the station, assembly, board and customer on payment, with no names on the board', async () => {
       const order = await placeOrder(ctx.app, a.storeId, a.catalog);
       const position = await storeStream(a.storeId, `position:${a.catalog.stationTypeId}`, kitchen);
       const screens = await storeStream(a.storeId, 'board,assembly', kitchen);
@@ -89,11 +89,11 @@ describe('tempo real (SSE)', () => {
       );
       await customer.waitFor((e) => e.type === 'order.status' && e.payload.status === 'paid');
 
-      expect(screens.raw()).not.toContain('Cliente'); // o nome do cliente nunca vai no canal board
+      expect(screens.raw()).not.toContain('Cliente'); // the customer name never goes on the board channel
       expect(otherStore.events.some((e) => e.payload.orderId === order.id)).toBe(false);
     });
 
-    it('marcar pronto chega ao ecrã de estado e ao cliente', async () => {
+    it('delivers "ready" to the status board and the customer', async () => {
       const order = await placeOrder(ctx.app, a.storeId, a.catalog);
       await payOrder(ctx.app, order);
       const board = await storeStream(a.storeId, 'board', kitchen);
@@ -122,9 +122,9 @@ describe('tempo real (SSE)', () => {
       await customer.waitFor((e) => e.type === 'order.status' && e.payload.status === 'ready');
     });
 
-    it('o ecrã por emparelhar recebe a aprovação pelo seu canal', async () => {
+    it('delivers the approval to the unpaired screen through its channel', async () => {
       const screen = await startPairing(ctx.app);
-      expect((await stream('/api/devices/pairings/stream')).status).toBe(404); // sem o segredo
+      expect((await stream('/api/devices/pairings/stream')).status).toBe(404); // without the secret
       const waiting = await stream('/api/devices/pairings/stream', screen.pairingHeaders);
       expect(waiting.status).toBe(200);
       await ctx.app.inject({
@@ -136,7 +136,7 @@ describe('tempo real (SSE)', () => {
       await waiting.waitFor((e) => e.type === 'pairing.approved');
     });
 
-    it('revogar um ecrã fecha já a ligação que ele tinha aberta', async () => {
+    it('closes the open connection of a screen as soon as it is revoked', async () => {
       const device = await pairDevice(ctx.app, a.owner, a.storeId, 'board');
       const before = ctx.modules.realtime.hub.size;
       const screen = await storeStream(a.storeId, 'board', {
@@ -154,7 +154,7 @@ describe('tempo real (SSE)', () => {
       await expect.poll(() => ctx.modules.realtime.hub.size).toBe(before);
     });
 
-    it('um KDS de posição não abre o canal de outra posição (403)', async () => {
+    it('returns 403 when a station KDS opens another station channel', async () => {
       const kds = await pairDevice(ctx.app, a.owner, a.storeId, 'kds_station', [
         a.catalog.stationTypeId,
       ]);
@@ -166,7 +166,7 @@ describe('tempo real (SSE)', () => {
       expect((await storeStream(a.storeId, `position:${otherStation}`, as)).status).toBe(403);
     });
 
-    it('fechar no cliente liberta a ligação no servidor', async () => {
+    it('frees the server connection when the client closes', async () => {
       const before = ctx.modules.realtime.hub.size;
       const s = await storeStream(a.storeId, 'menu');
       await expect.poll(() => ctx.modules.realtime.hub.size).toBe(before + 1);

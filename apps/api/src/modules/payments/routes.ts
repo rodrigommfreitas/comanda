@@ -22,20 +22,20 @@ import type { PaymentsService } from './service.ts';
 export function paymentRoutes(service: PaymentsService, guards: Guards): FastifyPluginAsyncTypebox {
   return async (app) => {
     /*
-     * Duas rotas, e não uma com dois corpos: pagar pelo fornecedor é do CLIENTE (o cookie
-     * do pedido) e devolve para onde ir; registar na caixa é da EQUIPA (`payment:record`)
-     * e devolve o pedido pago e o troco. Autorização e resposta diferentes.
+     * Two routes, not one with two bodies: paying through the provider belongs to the
+     * CUSTOMER (the order cookie) and returns where to go; recording at the counter belongs to
+     * the STAFF (`payment:record`) and returns the paid order and the change. Different authorization and response.
      */
     app.post(
       '/orders/:id/counter-payments',
       {
-        // A permissão é verificada no serviço, na loja DO PEDIDO (o id vem no caminho).
-        // Não é `requireUser`: um ecrã de outra loja tem de receber 404, e não 403.
+        // The permission is checked in the service, in the order's OWN store (the id is in the path).
+        // Not `requireUser`: a screen from another store must get 404, not 403.
         preHandler: guards.requireAuth,
         schema: {
           tags: ['caixa'],
           security: [{ sessionCookie: [] }],
-          summary: 'A caixa regista um pagamento recebido (dinheiro com troco, multibanco, MB Way)',
+          summary: 'The counter records a received payment (cash with change, card, MB Way)',
           params: OrderParams,
           body: CounterPayment,
           response: {
@@ -61,12 +61,12 @@ export function paymentRoutes(service: PaymentsService, guards: Guards): Fastify
     app.post(
       '/orders/:id/refunds',
       {
-        // Como na caixa: a permissão (`order:refund`) verifica-se na loja DO PEDIDO.
+        // As at the counter: the permission (`order:refund`) is checked in the order's OWN store.
         preHandler: guards.requireAuth,
         schema: {
           tags: ['pagamentos'],
           security: [{ sessionCookie: [] }],
-          summary: 'Reembolso parcial, com motivo (o total devolvido nunca passa o total)',
+          summary: 'Partial refund, with a reason (the refunded total never exceeds the total)',
           params: OrderParams,
           body: CreateRefund,
           response: {
@@ -94,7 +94,7 @@ export function paymentRoutes(service: PaymentsService, guards: Guards): Fastify
       {
         schema: {
           tags: ['pagamentos'],
-          summary: 'Começa o pagamento do pedido (só quem o fez)',
+          summary: 'Starts paying the order (only whoever placed it)',
           params: OrderParams,
           response: {
             200: PaymentStart,
@@ -108,15 +108,15 @@ export function paymentRoutes(service: PaymentsService, guards: Guards): Fastify
       async (request) => service.start(request.params.id, request.cookies[ORDER_COOKIE]),
     );
 
-    // O webhook lê o corpo EM BRUTO (Buffer): a assinatura é calculada sobre esses bytes.
-    // O parser em bruto fica só neste âmbito encapsulado, não afeta as outras rotas.
-    // Tipado como `FastifyPluginAsyncTypebox`: um `async (raw) => …` solto perde os tipos
-    // dos params.
+    // The webhook reads the RAW body (Buffer): the signature is computed over those bytes.
+    // The raw parser stays in this encapsulated scope only, and does not affect other routes.
+    // Typed as `FastifyPluginAsyncTypebox`: a loose `async (raw) => …` loses the params
+    // types.
     const webhooks: FastifyPluginAsyncTypebox = async (raw) => {
       raw.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, body, done) => {
         done(null, body);
       });
-      // Um caminho por fornecedor: cada um verifica a assinatura à sua maneira.
+      // One path per provider: each verifies the signature its own way.
       raw.post(
         '/payments/webhooks/:provider',
         {
@@ -130,17 +130,17 @@ export function paymentRoutes(service: PaymentsService, guards: Guards): Fastify
         },
         async (request) => {
           if (!Buffer.isBuffer(request.body)) throw badRequest('Corpo em falta');
-          // 404 se esse fornecedor não estiver ligado (ex.: `stripe` sem chave).
+          // 404 if that provider is not enabled (e.g. `stripe` without a key).
           await service.handleWebhook(request.params.provider, request.body, request.headers);
-          // 200 também para os repetidos e os ignorados: o fornecedor não volta a tentar.
+          // 200 for repeated and ignored ones too: the provider does not retry.
           return { received: true as const };
         },
       );
     };
     await app.register(webhooks);
 
-    // ------------------------------------------------------------ fornecedor simulado
-    // Fazem de "página e servidores da Stripe". Públicas, como a página de pagamento real.
+    // ------------------------------------------------------------ simulated provider
+    // They play "Stripe's page and servers". Public, like the real payment page.
     const fakeTags = ['fornecedor simulado'];
     app.get(
       '/fake-provider/intents/:intentId',
@@ -159,7 +159,7 @@ export function paymentRoutes(service: PaymentsService, guards: Guards): Fastify
       {
         schema: {
           tags: fakeTags,
-          summary: 'O cliente aceita ou recusa: o fornecedor assina e chama o webhook',
+          summary: 'The customer approves or declines: the provider signs and calls the webhook',
           params: PaymentIntentParams,
           body: FakeDecision,
           response: { 200: FakeIntent, 400: ApiError, 403: ApiError, 404: ApiError, 409: ApiError },

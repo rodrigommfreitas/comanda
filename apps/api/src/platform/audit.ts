@@ -2,16 +2,16 @@ import type { FastifyRequest } from 'fastify';
 import type { AuditAction } from '@comanda/contract';
 import type { TenantContext } from './tenancy-context.ts';
 
-/** Quem fez a ação. O sistema (ex.: o webhook de um pagamento tardio) também é um ator. */
+/** Who performed the action. The system (e.g. the webhook of a late payment) is an actor too. */
 export type AuditActor =
   | { readonly kind: 'user'; readonly id: string }
   | { readonly kind: 'device'; readonly id: string }
   | { readonly kind: 'system'; readonly id: string };
 
 /**
- * O "quem" e o "em que pedido HTTP" de uma ação sensível. A rota constrói-o
- * (`auditContextOf`) e passa-o EXPLICITAMENTE ao serviço: na assinatura do serviço vê-se
- * que a ação fica auditada, sem estado escondido.
+ * The "who" and the "in which HTTP request" of a sensitive action. The route builds it
+ * (`auditContextOf`) and passes it EXPLICITLY to the service: the service signature shows
+ * that the action is audited, with no hidden state.
  */
 export interface AuditContext {
   readonly actor: AuditActor;
@@ -27,8 +27,8 @@ export interface AuditEntryInput {
 }
 
 /**
- * Escreve uma entrada. Chama-se DENTRO da transação da ação: se a ação falhar, a
- * entrada também não fica (e vice-versa). Implementado pelo módulo `audit`.
+ * Writes an entry. Called INSIDE the action's transaction: if the action fails, the
+ * entry is not kept either (and vice versa). Implemented by the `audit` module.
  */
 export type AuditRecorder = (
   ctx: TenantContext,
@@ -36,10 +36,11 @@ export type AuditRecorder = (
   entry: AuditEntryInput,
 ) => Promise<void>;
 
-/** Para as rotas: o ator vem do Principal, o `requestId` é o mesmo dos logs. */
+/** For routes: the actor comes from the Principal, the `requestId` is the same as in the logs. */
 export function auditContextOf(request: FastifyRequest): AuditContext {
   const principal = request.principal;
-  if (!principal) throw new Error('Ação auditada sem principal: falta a guarda na rota');
+  if (!principal)
+    throw new Error('Audited action without a principal: the route is missing its guard');
   return {
     actor:
       principal.kind === 'user'
@@ -49,7 +50,7 @@ export function auditContextOf(request: FastifyRequest): AuditContext {
   };
 }
 
-/** Ações do próprio sistema (worker, webhooks), sem pedido de uma pessoa. */
+/** Actions by the system itself (worker, webhooks), with no request from a person. */
 export function systemAuditContext(id: string, requestId: string): AuditContext {
   return { actor: { kind: 'system', id }, requestId };
 }

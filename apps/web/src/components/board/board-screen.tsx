@@ -11,8 +11,8 @@ import { cn } from '@comanda/ui/lib/utils';
 const HIGHLIGHT_MS = 8_000;
 
 /**
- * O ecrã de estado (TV 16:9, lido a 3 metros). Só números, nunca nomes: é o que o canal
- * `board` transporta. Os eventos aplicam-se diretamente; ao (re)ligar relê-se tudo.
+ * The status board (a 16:9 TV, read from 3 metres away). Only numbers, never names: that
+ * is what the `board` channel carries. Events apply directly; on (re)connect it rereads everything.
  */
 export function BoardScreen({ storeId }: { storeId: string }) {
   const [board, setBoard] = useState<BoardView>({ preparing: [], ready: [] });
@@ -31,7 +31,7 @@ export function BoardScreen({ storeId }: { storeId: string }) {
       const ready = current.ready.filter((e) => e.orderId !== orderId);
       if (status === 'preparing') return { preparing: [...preparing, { orderId, number }], ready };
       if (status === 'ready') return { preparing, ready: [{ orderId, number }, ...ready] };
-      return { preparing, ready }; // 'gone': entregue ou anulado
+      return { preparing, ready }; // 'gone': collected or cancelled
     });
     if (status === 'ready') {
       setHighlight(orderId);

@@ -2,8 +2,8 @@ import { Type } from 'typebox';
 import { Uuid } from './common.ts';
 
 /**
- * Ecrãs sem login de pessoa (plano, §3): emparelhados com uma loja por um código
- * mostrado no próprio ecrã. O tipo decide o que podem fazer (não há papéis).
+ * Screens without a person logging in (plan, §3): paired with a store through a code
+ * shown on the screen itself. The type decides what they can do (there are no roles).
  */
 export const DeviceKind = Type.Union([
   Type.Literal('kiosk'),
@@ -13,20 +13,20 @@ export const DeviceKind = Type.Union([
 ]);
 export type DeviceKind = Type.Static<typeof DeviceKind>;
 
-/** O que o ecrã recebe ao pedir um código: o código a mostrar e até quando vale. */
+/** What the screen gets when asking for a code: the code to show and until when it is valid. */
 export const PairingStarted = Type.Object({
   userCode: Type.String({ pattern: '^[0-9]{6}$' }),
   expiresAt: Type.String({ format: 'date-time' }),
 });
 export type PairingStarted = Type.Static<typeof PairingStarted>;
 
-/** O gerente aprova o código que vê no ecrã, e diz o que esse ecrã vai ser. */
+/** The manager approves the code shown on the screen, and says what that screen will be. */
 export const ApprovePairing = Type.Object(
   {
     userCode: Type.String({ pattern: '^[0-9]{6}$' }),
     kind: DeviceKind,
     name: Type.String({ minLength: 1, maxLength: 60 }),
-    /** Só num KDS de posição: as posições que este ecrã mostra. */
+    /** Only on a station KDS: the stations this screen shows. */
     stationTypeIds: Type.Optional(
       Type.Array(Uuid, { minItems: 1, maxItems: 10, uniqueItems: true }),
     ),
@@ -41,7 +41,7 @@ export const Device = Type.Object({
   kind: DeviceKind,
   name: Type.String(),
   stationTypeIds: Type.Array(Uuid),
-  /** Só o servidor sabe se já foi reclamado pelo ecrã. */
+  /** Only the server knows whether the screen has claimed it. */
   claimed: Type.Boolean(),
   lastSeenAt: Type.Optional(Type.String({ format: 'date-time' })),
   createdAt: Type.String({ format: 'date-time' }),
@@ -51,7 +51,7 @@ export const DeviceList = Type.Object({ items: Type.Array(Device) });
 
 export const DeviceParams = Type.Object({ sid: Uuid, id: Uuid }, { additionalProperties: false });
 
-/** O próprio ecrã: o que é, e de que loja (para ir sozinho para o ecrã certo). */
+/** The screen itself: what it is, and which store (to go to the right screen on its own). */
 export const DeviceSelf = Type.Object({
   id: Uuid,
   storeId: Uuid,

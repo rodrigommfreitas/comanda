@@ -12,7 +12,7 @@ const KIND_LABEL: Record<DeviceKind, string> = {
   board: 'Ecrã de estado',
 };
 
-/** Os ecrãs emparelhados de uma loja: emparelhar pelo código, ver e revogar. */
+/** A store's paired screens: pair by code, view and revoke. */
 export function StoreDevices({ storeId }: { storeId: string }) {
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [stations, setStations] = useState<StationType[]>([]);

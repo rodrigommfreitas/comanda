@@ -3,11 +3,11 @@ import { expect, test } from '@playwright/test';
 import { expectNoSeriousA11yViolations, signedInPage } from './helpers.ts';
 
 /**
- * Os números exatos testam-se na API (reports.test.ts, com pedidos conhecidos). Aqui,
- * com os dados de demonstração partilhados, testa-se o ecrã: o intervalo, o filtro por
- * loja, a tabela ao lado de cada gráfico, o CSV e quem vê o quê.
+ * The exact numbers are tested in the API (reports.test.ts, with known orders). Here,
+ * with the shared demo data, the screen is tested: the range, the store filter, the
+ * table next to each chart, the CSV, and who sees what.
  */
-test('a analista vê a cadeia, filtra por loja e exporta CSV', async ({ browser }) => {
+test('lets the analyst see the chain, filter by store and export CSV', async ({ browser }) => {
   const analyst = await signedInPage(browser, 'analista@demo.comanda', {
     width: 1280,
     height: 900,
@@ -16,18 +16,18 @@ test('a analista vê a cadeia, filtra por loja e exporta CSV', async ({ browser 
   await expect(analyst.getByRole('heading', { name: 'Relatórios', level: 1 })).toBeVisible();
   await expect(analyst.getByRole('heading', { name: 'Por loja' })).toBeVisible();
   const byStore = analyst.getByRole('table', { name: 'Por loja' });
-  await expect(byStore.getByRole('row')).toHaveCount(3); // cabeçalho + Centro + Aeroporto
+  await expect(byStore.getByRole('row')).toHaveCount(3); // header + Centro + Aeroporto
   await expectNoSeriousA11yViolations(analyst);
 
-  // Cada gráfico tem os mesmos números numa tabela.
+  // Each chart has the same numbers in a table.
   await analyst.getByText('Ver os números').first().click();
   await expect(
     analyst
       .getByRole('table', { name: 'Pedidos por hora (hora local de cada loja)' })
       .getByRole('row'),
-  ).toHaveCount(25); // cabeçalho + 24 horas
+  ).toHaveCount(25); // header + 24 hours
 
-  // Um intervalo à escolha, e só uma loja.
+  // A custom range, and a single store.
   await analyst.getByLabel('De', { exact: true }).fill('2026-01-01');
   await analyst.getByLabel('Até', { exact: true }).fill('2026-01-31');
   await analyst.getByRole('button', { name: 'Ver', exact: true }).click();
@@ -40,7 +40,7 @@ test('a analista vê a cadeia, filtra por loja e exporta CSV', async ({ browser 
   await expect(byStore.getByRole('row')).toHaveCount(2);
   await expect(byStore).toContainText('Comanda Burgers Aeroporto');
 
-  // CSV: separador ";" e euros com vírgula, para o Excel em português.
+  // CSV: ";" separator and euros with a decimal comma, for Excel in Portuguese.
   const [download] = await Promise.all([
     analyst.waitForEvent('download'),
     analyst.getByRole('button', { name: 'Exportar CSV' }).click(),
@@ -52,19 +52,19 @@ test('a analista vê a cadeia, filtra por loja e exporta CSV', async ({ browser 
   await analyst.context().close();
 });
 
-test('o gerente vê os relatórios da sua loja, e não os da cadeia', async ({ browser }) => {
+test('shows the manager their store reports, and not the chain ones', async ({ browser }) => {
   const manager = await signedInPage(browser, 'gerente@demo.comanda', {
     width: 1280,
     height: 900,
   });
   await manager.getByRole('link', { name: 'Relatórios de Comanda Burgers Centro' }).click();
   await expect(manager.getByRole('heading', { name: 'Por canal' })).toBeVisible();
-  // Só uma loja: sem a tabela por loja nem o filtro.
+  // A single store: no per-store table and no filter.
   await expect(manager.getByRole('heading', { name: 'Por loja' })).toHaveCount(0);
   await expect(manager.getByRole('combobox', { name: 'Loja' })).toHaveCount(0);
   await expectNoSeriousA11yViolations(manager);
 
-  // O endereço da cadeia, escrito à mão: o servidor recusa (403), e a página diz porquê.
+  // The chain address, typed by hand: the server refuses (403), and the page says why.
   const menu = await (await manager.request.get('/api/menus/demo/centro')).json();
   const orgs = await (await manager.request.get('/api/auth/me')).json();
   const orgId: string = orgs.stores[0].organizationId;

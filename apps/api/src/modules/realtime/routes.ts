@@ -27,12 +27,12 @@ const StreamQuery = Type.Object(
 );
 
 const tags = ['tempo real'];
-// A resposta de sucesso é um fluxo text/event-stream, escrito fora do serializador.
+// The success response is a text/event-stream, written outside the serializer.
 const streamDescription =
   'Fluxo text/event-stream: `id: <seq da loja>` e `data: <StreamEvent em JSON>`. Ao religar, ' +
   'o browser envia `Last-Event-ID` e recebe o que faltou (ou `resync`, se já expirou).';
 
-/** O cabeçalho que o `EventSource` envia sozinho ao religar. */
+/** The header `EventSource` sends on its own when reconnecting. */
 const lastEventIdOf = (request: { headers: Record<string, string | string[] | undefined> }) => {
   const value = request.headers['last-event-id'];
   return typeof value === 'string' ? value : undefined;
@@ -46,7 +46,7 @@ export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyn
       {
         schema: {
           tags,
-          summary: 'Uma ligação SSE por ecrã, com vários canais da loja',
+          summary: 'One SSE connection per screen, with several store channels',
           description: streamDescription,
           params: StoreParams,
           querystring: StreamQuery,
@@ -60,19 +60,19 @@ export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyn
           throw new HttpError(400, 'Bad Request', 'Canais inválidos', [specs]);
         }
 
-        // Cada canal é autorizado AO ABRIR, com as mesmas regras das rotas.
+        // Each channel is authorized ON OPEN, with the same rules as the routes.
         const needsIdentity = specs.some((s) => s.requirement.kind !== 'public');
         if (needsIdentity) {
           const principal = request.principal;
           if (!principal) throw unauthorized();
           const granted = await accessForStore(access, principal, storeId);
-          if (!granted) throw notFound(); // outra loja: nem se confirma que existe
+          if (!granted) throw notFound(); // another store: do not even confirm it exists
           for (const spec of specs) {
             const req = spec.requirement;
             if (req.kind === 'permission' && !granted.permissions.has(req.permission)) {
               throw forbidden(`Sem permissão para o canal ${spec.busChannel.split(':')[0]}`);
             }
-            // Um KDS de posição só abre os canais das SUAS posições.
+            // A station KDS only opens the channels of ITS stations.
             if (spec.stationTypeId && !canUseStation(granted, spec.stationTypeId)) {
               throw forbidden('Esta posição não é deste ecrã');
             }
@@ -96,14 +96,14 @@ export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyn
       {
         schema: {
           tags,
-          summary: 'O estado do pedido em direto (o cliente que o fez, ou a equipa da loja)',
+          summary: 'The order status live (the customer who placed it, or the store staff)',
           description: streamDescription,
           params: OrderParams,
           response: { 400: ApiError, 404: ApiError },
         },
       },
       async (request, reply) => {
-        // As mesmas regras do GET /orders/:id: lança 404 a quem não o pode ver.
+        // The same rules as GET /orders/:id: throws 404 to whoever cannot see it.
         const order = await orders.getForViewer(request.params.id, {
           token: request.cookies[ORDER_COOKIE],
           principal: request.principal,
@@ -123,7 +123,7 @@ export function realtimeRoutes(options: RealtimeRouteOptions): FastifyPluginAsyn
       {
         schema: {
           tags,
-          summary: 'O ecrã por emparelhar espera aqui pelo `pairing.approved`',
+          summary: 'The unpaired screen waits here for `pairing.approved`',
           description: streamDescription,
           response: { 404: ApiError },
         },

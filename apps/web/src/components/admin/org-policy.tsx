@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api, errorMessage } from '@/lib/api';
 
-/** A política das lojas da cadeia (só o dono): os gerentes podem desativar produtos? */
+/** The chain's store policy (owner only): may managers disable products? */
 export function OrgPolicy({ orgId, orgName }: { orgId: string; orgName: string }) {
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
@@ -21,7 +21,7 @@ export function OrgPolicy({ orgId, orgName }: { orgId: string; orgName: string }
   }, [orgId]);
 
   async function change(value: boolean) {
-    // Muda já (otimista); se o servidor recusar, volta ao que estava.
+    // Changes right away (optimistic); if the server refuses, it goes back to what it was.
     const before = allowed;
     setAllowed(value);
     setSaving(true);

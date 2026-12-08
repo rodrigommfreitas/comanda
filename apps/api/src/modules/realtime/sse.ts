@@ -3,42 +3,42 @@ import type { BusEvent, EventBus } from '../../platform/eventbus/index.ts';
 import { PRINCIPALS_CHANNEL, revocationOf } from '../../platform/identity/index.ts';
 import type { EventLog } from './event-log.ts';
 
-/** Batimento: um comentário SSE a cada 25 s, para proxies e balanceadores não cortarem a ligação. */
+/** Heartbeat: an SSE comment every 25 s, so proxies and load balancers do not cut the connection. */
 export const HEARTBEAT_MS = 25_000;
-/** Quanto tempo o browser espera antes de voltar a ligar, se a ligação cair. */
+/** How long the browser waits before reconnecting if the connection drops. */
 const RETRY_MS = 3_000;
 
 /**
- * De quem é a ligação: as chaves por que se pode fechar (a pessoa, a sessão, o ecrã) e a
- * loja dos canais, para uma revogação limitada a certas lojas.
+ * Who owns the connection: the keys it can be closed by (the person, the session, the
+ * screen) and the channels' store, for a revocation limited to certain stores.
  */
 export interface Owner {
   keys: readonly string[];
   storeId: string | undefined;
 }
 
-/** Para retomar: a loja dos canais e o `Last-Event-ID` que o browser enviou ao religar. */
+/** For resuming: the channels' store and the `Last-Event-ID` the browser sent on reconnect. */
 export interface Resume {
   storeId: string;
   lastEventId: string | undefined;
 }
 
-/** "42" → 42; qualquer outra coisa (ausente, "abc", "-1") → null: ligação nova. */
+/** "42" → 42; anything else (missing, "abc", "-1") → null: a new connection. */
 function parseLastEventId(value: string | undefined): number | null {
   if (value === undefined || !/^\d{1,15}$/.test(value)) return null;
   return Number(value);
 }
 
 /**
- * Server-Sent Events escritos à mão (ADR 0001). Uma ligação HTTP que fica aberta e onde
- * o servidor escreve linhas `data: <json>` separadas por uma linha em branco. O
- * `EventSource` do browser volta a ligar sozinho quando a ligação cai.
+ * Hand-written Server-Sent Events (ADR 0001). An HTTP connection that stays open and where
+ * the server writes `data: <json>` lines separated by a blank line. The browser's
+ * `EventSource` reconnects on its own when the connection drops.
  *
- * É o ÚNICO sítio que escreve nas ligações: os módulos só publicam no EventBus.
+ * It is the ONLY place that writes to the connections: modules only publish on the EventBus.
  */
 export class SseHub {
   private readonly open = new Set<() => void>();
-  /** As ligações de cada chave (pessoa, sessão, ecrã), para as fechar ao revogar. */
+  /** The connections of each key (person, session, screen), to close them when revoking. */
   private readonly byKey = new Map<string, Map<() => void, string | undefined>>();
   private readonly bus: EventBus;
   private readonly log: EventLog;
@@ -48,7 +48,7 @@ export class SseHub {
     this.bus = bus;
     this.log = log;
     this.onError = onError;
-    // Revogar um dispositivo noutra instância também chega aqui (pelo EventBus).
+    // Revoking a device on another instance also arrives here (through the EventBus).
     bus.subscribe(PRINCIPALS_CHANNEL, (event) => {
       const revocation = revocationOf(event);
       if (revocation) this.closePrincipal(revocation.key, revocation.storeIds);
@@ -56,9 +56,9 @@ export class SseHub {
   }
 
   /**
-   * Fecha já as ligações abertas desta chave (ex.: dispositivo revogado). Com `storeIds`,
-   * só as dessas lojas. O browser volta a ligar sozinho, e a abertura volta a autorizar:
-   * quem ainda tem acesso (ex.: é dono da organização) volta a entrar.
+   * Closes this key's open connections now (e.g. a revoked device). With `storeIds`,
+   * only those in these stores. The browser reconnects on its own, and opening authorizes
+   * again: whoever still has access (e.g. the organization owner) gets back in.
    */
   closePrincipal(key: string, storeIds?: readonly string[]): void {
     for (const [close, storeId] of [...(this.byKey.get(key) ?? [])]) {
@@ -68,12 +68,12 @@ export class SseHub {
     }
   }
 
-  /** Ligações abertas agora (para testes e métricas). */
+  /** Connections open now (for tests and metrics). */
   get size(): number {
     return this.open.size;
   }
 
-  /** Abre a ligação e subscreve os canais. A autorização já foi feita por quem chama. */
+  /** Opens the connection and subscribes to the channels. The caller has already authorized it. */
   stream(
     request: FastifyRequest,
     reply: FastifyReply,
@@ -81,11 +81,11 @@ export class SseHub {
     owner?: Owner,
     resume?: Resume,
   ): void {
-    // A partir daqui o Fastify deixa de gerir a resposta: escrevemos diretamente no socket.
+    // From here on Fastify stops managing the response: we write directly to the socket.
     reply.hijack();
     const res = reply.raw;
-    // Os cabeçalhos já postos pelos hooks (ex.: `X-Comanda-Instance`), que o hijack
-    // deixaria para trás.
+    // The headers already set by the hooks (e.g. `X-Comanda-Instance`), which the hijack
+    // would leave behind.
     for (const [name, value] of Object.entries(reply.getHeaders())) {
       if (value !== undefined) res.setHeader(name, value);
     }
@@ -93,27 +93,27 @@ export class SseHub {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',
-      // Para proxies que guardam respostas em buffer (nginx); o Caddy usa flush_interval.
+      // For proxies that buffer responses (nginx); Caddy uses flush_interval.
       'x-accel-buffering': 'no',
     });
-    // A primeira escrita envia os cabeçalhos: o `onopen` do browser dispara aqui.
+    // The first write sends the headers: the browser's `onopen` fires here.
     res.write(`retry: ${RETRY_MS}\n\n`);
 
-    // O `seq` vai como `id:` (o browser guarda-o e devolve-o em `Last-Event-ID` ao
-    // religar); o `data:` leva só o evento do contrato.
+    // The `seq` goes as `id:` (the browser keeps it and sends it back in `Last-Event-ID` on
+    // reconnect); `data:` carries only the contract event.
     const write = ({ seq, ...event }: BusEvent) => {
       if (res.writableEnded) return;
       res.write(`${seq === undefined ? '' : `id: ${seq}\n`}data: ${JSON.stringify(event)}\n\n`);
     };
 
-    // Retomar: enquanto se lê o que faltou da base de dados, os avisos ao vivo ficam em
-    // espera (já subscritos, para nada se perder entre ler e ouvir). Depois enviam-se os
-    // que ainda não tinham ido: nem perdidos, nem repetidos.
+    // Resuming: while what was missed is read from the database, live notices wait
+    // (already subscribed, so nothing is lost between reading and listening). Then the
+    // ones not yet sent go out: neither lost nor repeated.
     //
-    // Compara-se com o CONJUNTO dos números reenviados, e não com o maior: dois avisos
-    // publicados ao mesmo tempo recebem os números X-1 e X por ordem, mas podem ficar
-    // gravados pela ordem inversa. A leitura pode ver o X e ainda não o X-1, que chega
-    // depois ao vivo e NÃO pode ser descartado por ser "menor do que o último".
+    // Compared against the SET of resent numbers, not the largest: two notices published
+    // at the same time get numbers X-1 and X in order, but may be stored in reverse
+    // order. The read may see X and not yet X-1, which arrives live afterwards and must
+    // NOT be discarded for being "lower than the last one".
     const after = resume ? parseLastEventId(resume.lastEventId) : null;
     let pending: BusEvent[] | null = after === null ? null : [];
     let replayed: ReadonlySet<number> = new Set();
@@ -122,7 +122,7 @@ export class SseHub {
         pending.push(event);
         return;
       }
-      if (event.seq !== undefined && replayed.has(event.seq)) return; // já foi na retoma
+      if (event.seq !== undefined && replayed.has(event.seq)) return; // already sent in the resume
       write(event);
     };
     const unsubscribe = channels.map((channel) => this.bus.subscribe(channel, send));
@@ -141,7 +141,7 @@ export class SseHub {
       mine.set(close, owner?.storeId);
       this.byKey.set(key, mine);
     }
-    // O cliente fechou o separador, ou a rede caiu.
+    // The client closed the tab, or the network dropped.
     request.raw.on('close', close);
 
     if (resume && after !== null) {
@@ -153,7 +153,7 @@ export class SseHub {
           for (const event of waiting) send(event);
         },
         (error: unknown) => {
-          // Sem retoma possível: o ecrã relê tudo por REST, e os avisos seguem ao vivo.
+          // No resume possible: the screen rereads everything over REST, and notices continue live.
           this.onError(error);
           write({ type: 'resync', payload: {} });
           const waiting = pending ?? [];
@@ -165,8 +165,8 @@ export class SseHub {
   }
 
   /**
-   * Envia os eventos guardados depois de `after`, ou `resync` se o intervalo já não
-   * está todo guardado. Devolve os números reenviados (vazio depois de um `resync`).
+   * Sends the events stored after `after`, or `resync` if the range is no longer fully
+   * stored. Returns the resent numbers (empty after a `resync`).
    */
   private async replay(
     storeId: string,
@@ -184,8 +184,8 @@ export class SseHub {
   }
 
   /**
-   * Encerramento gracioso: fecha todas as ligações. O browser volta a ligar sozinho, e
-   * com várias instâncias o balanceador manda-o para outra.
+   * Graceful shutdown: closes every connection. The browser reconnects on its own, and with
+   * several instances the load balancer sends it to another one.
    */
   closeAll(): void {
     for (const close of [...this.open]) close();

@@ -9,8 +9,8 @@ import { catalogRoutes } from './routes.ts';
 import { createCatalogService, type CatalogDeps, type StoreDirectory } from './service.ts';
 
 /**
- * API pública do módulo `catalog`: categorias, posições, tabelas de preços, produtos
- * (rascunho), versões do menu e o menu público de cada loja.
+ * Public API of the `catalog` module: categories, stations, price lists, products
+ * (draft), menu versions and each store's public menu.
  */
 export function createCatalogModule(deps: {
   stores: StoreDirectory;

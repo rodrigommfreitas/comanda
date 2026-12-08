@@ -1,15 +1,15 @@
 import type { BusEvent } from '../eventbus/index.ts';
 
 /**
- * Revogar um dispositivo, remover um membro ou terminar uma sessão tem de fechar as
- * ligações em tempo real que ele já tem abertas, em TODAS as instâncias. Por isso passa
- * pelo EventBus, num canal interno que nenhum cliente pode abrir.
+ * Revoking a device, removing a member or ending a session must close the real-time
+ * connections it already has open, on ALL instances. That is why it goes through the
+ * EventBus, on an internal channel that no client can open.
  */
 export const PRINCIPALS_CHANNEL = 'principals';
 
 /**
- * `storeIds`: fecha só as ligações nessas lojas (um membro removido de uma loja continua
- * a ser quem é noutras). Sem ele, fecha todas as ligações do principal.
+ * `storeIds`: closes only the connections in those stores (a member removed from one store
+ * is still who they are in others). Without it, closes every connection of the principal.
  */
 export function principalRevoked(key: string, storeIds?: readonly string[]): BusEvent {
   return {
@@ -20,11 +20,11 @@ export function principalRevoked(key: string, storeIds?: readonly string[]): Bus
 
 export interface Revocation {
   key: string;
-  /** undefined = todas as ligações do principal. */
+  /** undefined = every connection of the principal. */
   storeIds: readonly string[] | undefined;
 }
 
-/** A revogação, se o evento for desse tipo. */
+/** The revocation, if the event is of that type. */
 export function revocationOf(event: BusEvent): Revocation | null {
   const { payload } = event;
   if (event.type !== 'principal.revoked' || typeof payload !== 'object' || payload === null)
@@ -38,7 +38,7 @@ export function revocationOf(event: BusEvent): Revocation | null {
   return { key, storeIds };
 }
 
-/** A chave do principal revogado, se o evento for desse tipo. */
+/** The revoked principal's key, if the event is of that type. */
 export function revokedKey(event: BusEvent): string | null {
   return revocationOf(event)?.key ?? null;
 }

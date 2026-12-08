@@ -19,7 +19,7 @@ import type { OrganizationRepository, StoreRepository } from './repository.ts';
 const DEFAULT_TIMEZONE = 'Europe/Lisbon';
 const DEFAULT_ORDER_PREFIX = 'A';
 
-/** O JSON Schema não sabe que fusos existem: pergunta-se ao próprio Intl. */
+/** JSON Schema does not know which time zones exist: Intl itself is asked. */
 function assertTimeZone(timezone: string): void {
   try {
     new Intl.DateTimeFormat('en', { timeZone: timezone });
@@ -36,14 +36,14 @@ export function createTenancyService(
   audit: AuditRecorder,
 ) {
   /**
-   * Resolução de acesso (as guardas chamam isto). Permissões efetivas = papel na
-   * organização ∪ papel nesta loja. Lido da base de dados em cada pedido.
+   * Access resolution (the guards call this). Effective permissions = role in the
+   * organization ∪ role in this store. Read from the database on every request.
    */
   const access: AccessResolver = {
     async forOrganization(userId, organizationId): Promise<Access | null> {
       const orgRole = await orgs.roleOf(organizationId, userId);
-      // Quem só tem papel numa loja também "vê" a organização (ex.: listar as suas lojas),
-      // mas sem permissões de organização.
+      // Someone with a role only in a store also "sees" the organization (e.g. listing their
+      // stores), but without organization permissions.
       if (!orgRole && !(await stores.isMemberOfAnyStore(organizationId, userId))) return null;
       return {
         tenant: { organizationId },
@@ -85,7 +85,7 @@ export function createTenancyService(
       return org;
     },
 
-    /** O dono muda o nome ou a política das lojas; fica na auditoria (na mesma transação). */
+    /** The owner changes the name or the store policy; audited (in the same transaction). */
     async updateOrganization(ctx: TenantContext, who: AuditContext, patch: UpdateOrganization) {
       const before = await orgs.findById(ctx);
       if (!before) throw notFound();
@@ -118,7 +118,7 @@ export function createTenancyService(
       return store;
     },
 
-    /** Com papel na organização vê todas as lojas; só com papel em lojas, vê essas. */
+    /** With a role in the organization they see every store; with roles only in stores, those. */
     async listStores(accessToOrg: Access, userId: string) {
       return stores.list(accessToOrg.tenant, accessToOrg.orgRole ? {} : { memberUserId: userId });
     },
@@ -147,9 +147,9 @@ export function createTenancyService(
     },
 
     /**
-     * Apagar a conta (chamado pelo `identity`, dentro da sua transação): sai de todas as
-     * organizações e lojas. Se for a ÚNICA dona de uma organização, 409: a organização
-     * ficaria sem ninguém que a gerisse. Uma operação de cada vez (transação).
+     * Account deletion (called by `identity`, inside its transaction): leaves every
+     * organization and store. If they are the ONLY owner of an organization, 409: the
+     * organization would have nobody to manage it. One operation at a time (transaction).
      */
     async leaveAll(userId: string): Promise<string[]> {
       const sole = await orgs.soleOwnerOf(userId);
@@ -162,14 +162,14 @@ export function createTenancyService(
       return stores.leaveAll(userId);
     },
 
-    /** Chamado pelo `catalog`, que valida antes que a tabela existe na organização. */
+    /** Called by `catalog`, which first checks that the price list exists in the organization. */
     async setStorePriceList(ctx: StoreContext, priceListId: string) {
       if (!(await stores.setPriceList(ctx, priceListId))) throw notFound();
     },
 
     /**
-     * Dados públicos (menu do cliente): o endereço `/[org]/[loja]` dá o inquilino.
-     * Devolve null se a organização ou a loja não existirem.
+     * Public data (customer menu): the `/[org]/[store]` address gives the tenant.
+     * Returns null if the organization or the store does not exist.
      */
     async findPublicStore(orgSlug: string, storeSlug: string) {
       const organization = await orgs.findBySlug(orgSlug);
@@ -179,8 +179,8 @@ export function createTenancyService(
     },
 
     /**
-     * Dados públicos (criar um pedido): a loja pelo id e a sua organização.
-     * Quem chama é um cliente sem conta: o inquilino vem da loja, nunca do corpo.
+     * Public data (creating an order): the store by id and its organization.
+     * The caller is a customer without an account: the tenant comes from the store, never from the body.
      */
     async findPublicStoreById(storeId: string) {
       const store = await stores.findByIdPublic(storeId);
@@ -189,17 +189,17 @@ export function createTenancyService(
       return organization ? { organization, store } : null;
     },
 
-    /** Todas as lojas da organização (relatórios da cadeia: nome e fuso de cada uma). */
+    /** Every store of the organization (chain reports: each one's name and time zone). */
     async storesOf(ctx: TenantContext) {
       return stores.list(ctx, {});
     },
 
-    /** Para avisar todas as lojas (ex.: `menu.published`). */
+    /** To notify every store (e.g. `menu.published`). */
     async storeIdsOf(ctx: TenantContext) {
       return stores.listIds(ctx);
     },
 
-    /** Sem rota ainda (chega com os convites): usado pelo seed e pelos testes. */
+    /** No route of its own: used by the seed and the tests. */
     async setOrganizationMember(ctx: TenantContext, userId: string, role: OrgRole) {
       if (!(await orgs.setMember(ctx, userId, role))) throw notFound();
     },

@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import type { App } from '../../src/app.ts';
 import type { LoggedIn } from './auth.ts';
 
-/** Um ecrã que pediu um código e está à espera (o seu cookie de emparelhamento). */
+/** A screen that asked for a code and is waiting (its pairing cookie). */
 export interface PendingScreen {
   userCode: string;
   pairingHeaders: { cookie: string };
@@ -21,11 +21,11 @@ export async function startPairing(app: App): Promise<PendingScreen> {
 
 export interface PairedDevice {
   deviceId: string;
-  /** O cookie da credencial do ecrã. */
+  /** The screen's credential cookie. */
   headers: { cookie: string };
 }
 
-/** O ciclo completo: o ecrã pede um código, o gerente aprova, o ecrã reclama. */
+/** The full cycle: the screen asks for a code, the manager approves, the screen claims. */
 export async function pairDevice(
   app: App,
   manager: LoggedIn,

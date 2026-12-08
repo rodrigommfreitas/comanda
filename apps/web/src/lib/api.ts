@@ -72,17 +72,17 @@ import {
 } from '@comanda/contract';
 
 /**
- * Cliente HTTP tipado a partir de `packages/contract`. Nada de `fetch` solto com tipos
- * escritos à mão: a resposta é verificada contra o MESMO esquema que o servidor usa,
- * e o `Value.Check` estreita o tipo sem nenhum `as`.
+ * HTTP client typed from `packages/contract`. No loose `fetch` with hand-written
+ * types: the response is checked against the SAME schema the server uses, and
+ * `Value.Check` narrows the type without any `as`.
  *
- * Os caminhos são relativos (`/api/...`): o site e a API estão na mesma origem, por isso
- * o cookie de sessão (httpOnly) vai sozinho e não há CORS.
+ * Paths are relative (`/api/...`): the site and the API share the same origin, so the
+ * (httpOnly) session cookie goes on its own and there is no CORS.
  */
 export class ApiRequestError extends Error {
   readonly status: number;
   readonly body: ApiError | undefined;
-  /** O corpo tal como veio, para respostas de erro com campos próprios (ex.: o 409 do total). */
+  /** The body as it came, for error responses with their own fields (e.g. the total 409). */
   readonly raw: unknown;
 
   constructor(status: number, body: ApiError | undefined, raw: unknown) {
@@ -99,7 +99,7 @@ async function request<S extends TSchema>(
   init: {
     method?: string;
     body?: unknown;
-    /** Um ficheiro enviado em bruto (a foto), com o seu próprio `Content-Type`. */
+    /** A file sent raw (the image), with its own `Content-Type`. */
     blob?: Blob;
     headers?: Record<string, string>;
   } = {},
@@ -127,27 +127,27 @@ async function request<S extends TSchema>(
 
 const NoContent = Type.Null();
 
-/** Os parâmetros definidos, codificados (um cursor tem caracteres que não podem ir crus). */
+/** The defined parameters, encoded (a cursor has characters that cannot go raw). */
 function toQuery(params: Record<string, string | undefined>): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
   return query.toString();
 }
 
-// O browser envia só o que o contrato do pedido declara: os tipos vêm do mesmo esquema.
+// The browser sends only what the order contract declares: the types come from the same schema.
 export const api = {
   health: () => request('/api/health', Health),
 
   register: (body: RegisterBody) => request('/api/auth/register', Me, { method: 'POST', body }),
   login: (body: LoginBody) => request('/api/auth/login', Me, { method: 'POST', body }),
   logout: () => request('/api/auth/logout', NoContent, { method: 'POST' }),
-  /** Sempre 202 (exista a conta ou não): a página diz o mesmo nos dois casos. */
+  /** Always 202 (whether the account exists or not): the page says the same in both cases. */
   requestPasswordReset: (body: PasswordResetRequest) =>
     request('/api/auth/password-reset', NoContent, { method: 'POST', body }),
   confirmPasswordReset: (body: PasswordResetConfirm) =>
     request('/api/auth/password-reset/confirm', NoContent, { method: 'POST', body }),
   me: () => request('/api/auth/me', Me),
-  /** "Os meus pedidos" (os feitos com a conta), por cursor. */
+  /** "My orders" (those placed with the account), by cursor. */
   myOrders: (cursor?: string) => request(`/api/me/orders?${toQuery({ cursor })}`, MyOrdersPage),
   deleteAccount: (body: DeleteAccountBody) =>
     request('/api/me', NoContent, { method: 'DELETE', body }),
@@ -180,7 +180,7 @@ export const api = {
     }),
   posQueues: (storeId: string) => request(`/api/stores/${storeId}/pos`, PosView),
 
-  // Equipa: membros, convites e remoção
+  // Team: members, invites and removal
   orgMembers: (orgId: string) => request(`/api/orgs/${orgId}/members`, MemberList),
   storeMembers: (storeId: string) => request(`/api/stores/${storeId}/members`, MemberList),
   inviteToOrg: (orgId: string, body: CreateOrgInvite) =>
@@ -194,12 +194,12 @@ export const api = {
   invite: (token: string) => request(`/api/invites/${token}`, InviteSummary),
   acceptInvite: (token: string) => request(`/api/invites/${token}/accept`, Me, { method: 'POST' }),
 
-  // As minhas sessões
+  // My sessions
   sessions: () => request('/api/me/sessions', SessionList),
   endSession: (id: string) => request(`/api/me/sessions/${id}`, NoContent, { method: 'DELETE' }),
   endOtherSessions: () => request('/api/me/sessions', NoContent, { method: 'DELETE' }),
 
-  // Gerente: lista de pedidos, anular (pela transição) e reembolsos; auditoria
+  // Manager: order list, cancel (through the transition) and refunds; audit log
   storeOrders: (storeId: string, query: { status?: OrderStatus; cursor?: string }) =>
     request(`/api/stores/${storeId}/orders?${toQuery(query)}`, OrderPage),
   refundOrder: (orderId: string, body: CreateRefund) =>
@@ -260,7 +260,7 @@ export const api = {
   revokeDevice: (storeId: string, deviceId: string) =>
     request(`/api/stores/${storeId}/devices/${deviceId}`, NoContent, { method: 'DELETE' }),
 
-  // Catálogo (backoffice): o rascunho da organização.
+  // Catalog (backoffice): the organization draft.
   categories: (orgId: string) => request(`/api/orgs/${orgId}/categories`, CategoryList),
   createCategory: (orgId: string, body: CreateCategory) =>
     request(`/api/orgs/${orgId}/categories`, Category, { method: 'POST', body }),
@@ -315,7 +315,7 @@ export const api = {
     request(`/api/orgs/${orgId}/menu-versions/${versionId}/restore`, MenuVersionSummary, {
       method: 'POST',
     }),
-  /** `from`/`to`: 'active', 'draft' ou o id de uma versão. */
+  /** `from`/`to`: 'active', 'draft' or a version id. */
   menuDiff: (orgId: string, from: string, to: string) =>
     request(`/api/orgs/${orgId}/menu-diff?${toQuery({ from, to })}`, MenuDiff),
   storeReport: (storeId: string, query: StoreReportQuery) =>
@@ -326,7 +326,7 @@ export const api = {
     request(`/api/orgs/${orgId}/menu-preview?${toQuery({ store: storeId, version })}`, MenuPreview),
 };
 
-/** O 409 "o total mudou": devolve o novo total, ou undefined se o erro for outro. */
+/** The "total changed" 409: returns the new total, or undefined if the error is something else. */
 export function changedTotal(error: unknown): number | undefined {
   if (error instanceof ApiRequestError && Value.Check(TotalChanged, error.raw)) {
     return error.raw.totalCents;
@@ -334,7 +334,7 @@ export function changedTotal(error: unknown): number | undefined {
   return undefined;
 }
 
-/** A mensagem a mostrar ao utilizador para um erro de um pedido. */
+/** The message to show the user for a request error. */
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
     const detail = error.body?.details?.[0];
@@ -343,7 +343,7 @@ export function errorMessage(error: unknown): string {
   return 'Não foi possível contactar o servidor.';
 }
 
-/** Para onde vai um ecrã emparelhado, conforme o seu tipo. */
+/** Where a paired screen goes, by its type. */
 export function screenUrl(device: DeviceSelf): string {
   switch (device.kind) {
     case 'board':

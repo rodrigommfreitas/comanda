@@ -4,22 +4,22 @@ import { Uuid } from './common.ts';
 
 export const PaymentIntentParams = Type.Object({ intentId: Uuid }, { additionalProperties: false });
 
-/** A resposta a "quero pagar": para onde o browser vai (a página do fornecedor). */
+/** The response to "I want to pay": where the browser goes (the provider page). */
 export const PaymentStart = Type.Object({
   intentId: Uuid,
   redirectUrl: Type.String(),
 });
 export type PaymentStart = Type.Static<typeof PaymentStart>;
 
-// ------------------------------------------------------------------ fornecedor simulado
-// Estas rotas fazem de "fornecedor externo": num pagamento real, seriam a página e os
-// servidores da Stripe. Estão no contrato para o web as poder chamar com tipos.
+// ------------------------------------------------------------------ simulated provider
+// These routes play the "external provider": in a real payment, they would be Stripe's
+// page and servers. They are in the contract so the web app can call them with types.
 
 export const FakeIntentStatus = Type.Union([
   Type.Literal('pending'),
   Type.Literal('succeeded'),
   Type.Literal('failed'),
-  // Pago depois de o pedido expirar: devolvido ao cliente.
+  // Paid after the order expired: returned to the customer.
   Type.Literal('refunded'),
 ]);
 
@@ -39,7 +39,7 @@ export const FakeDecision = Type.Object(
 );
 export type FakeDecision = Type.Static<typeof FakeDecision>;
 
-/** O evento que o fornecedor simulado assina e entrega no webhook. */
+/** The event the simulated provider signs and delivers to the webhook. */
 export const FakeProviderEvent = Type.Object(
   {
     id: Uuid,
@@ -54,7 +54,7 @@ export type FakeProviderEvent = Type.Static<typeof FakeProviderEvent>;
 
 export const WebhookAck = Type.Object({ received: Type.Literal(true) });
 
-/** O fornecedor no caminho do webhook: cada um tem o seu, com a sua assinatura. */
+/** The provider in the webhook path: each one has its own, with its own signature. */
 export const WebhookParams = Type.Object({
   provider: Type.Union([Type.Literal('fake'), Type.Literal('stripe')]),
 });

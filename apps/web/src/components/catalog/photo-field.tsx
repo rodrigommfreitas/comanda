@@ -5,16 +5,16 @@ import { IMAGE_UPLOAD_TYPES, type Product } from '@comanda/contract';
 import { api, errorMessage } from '@/lib/api';
 import { ProductImage } from '@/components/menu/product-image';
 
-/** O que se envia: 1280×960 (4:3), o dobro da largura com que a foto aparece no quiosque. */
+/** What is sent: 1280×960 (4:3), twice the width the image is shown at on the kiosk. */
 const OUT_WIDTH = 1280;
 const OUT_HEIGHT = 960;
 const ACCEPTED: readonly string[] = IMAGE_UPLOAD_TYPES;
 
 /**
- * Corta a foto a 4:3 pelo centro e reduz para 1280×960, num <canvas>. Uma foto de
- * telemóvel com 5–10 MB fica com uns 200 KB: o envio é rápido, e o servidor recebe
- * sempre o mesmo formato. (O servidor volta a cortar e a converter: nunca confia no
- * browser.) `imageOrientation: 'from-image'` aplica a rotação do EXIF.
+ * Crops the image to 4:3 from the centre and scales it to 1280×960, in a <canvas>. A phone
+ * photo of 5–10 MB ends up around 200 KB: the upload is fast, and the server always gets
+ * the same format. (The server crops and converts again: it never trusts the browser.)
+ * `imageOrientation: 'from-image'` applies the EXIF rotation.
  */
 async function cropTo43(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -29,7 +29,7 @@ async function cropTo43(file: File): Promise<Blob> {
   context.drawImage(bitmap, (OUT_WIDTH - width) / 2, (OUT_HEIGHT - height) / 2, width, height);
   bitmap.close();
   return new Promise((resolve, reject) => {
-    // WebP onde o browser o sabe gerar; senão o browser devolve PNG (também aceite).
+    // WebP where the browser can produce it; otherwise the browser returns PNG (also accepted).
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error('toBlob'))),
       'image/webp',
@@ -39,8 +39,8 @@ async function cropTo43(file: File): Promise<Blob> {
 }
 
 /**
- * A foto do produto: escolher um ficheiro (File API), ver como fica cortada, e só depois
- * guardar. A foto só chega às lojas quando se publicar o menu.
+ * The product image: pick a file (File API), see how it is cropped, and only then save.
+ * The image only reaches the stores when the menu is published.
  */
 export function PhotoField({
   orgId,
@@ -59,7 +59,7 @@ export function PhotoField({
   const [status, setStatus] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  // O URL temporário da pré-visualização ocupa memória até ser libertado.
+  // The preview's temporary URL holds memory until it is released.
   useEffect(
     () => () => {
       if (preview) URL.revokeObjectURL(preview.url);
@@ -106,7 +106,7 @@ export function PhotoField({
       </h3>
       <div className="flex flex-wrap items-start gap-4">
         {preview ? (
-          // eslint-disable-next-line @next/next/no-img-element -- pré-visualização local (blob:), não passa pelo servidor
+          // eslint-disable-next-line @next/next/no-img-element -- local preview (blob:), it does not go through the server
           <img
             src={preview.url}
             alt={`Pré-visualização da nova foto de ${product.name}`}

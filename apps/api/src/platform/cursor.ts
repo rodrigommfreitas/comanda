@@ -1,10 +1,10 @@
 import { badRequest } from './errors.ts';
 
 /**
- * Cursor de paginação: a posição do último item visto (data + id), em base64url. É
- * opaco para o cliente, que só o devolve. A página seguinte pede "o que vem depois
- * deste", com o índice { …, data: -1, _id: -1 }: o custo não cresce com o número da
- * página, ao contrário do `skip`.
+ * Pagination cursor: the position of the last item seen (date + id), in base64url. It is
+ * opaque to the client, which only sends it back. The next page asks for "what comes after
+ * this one", with the index { …, date: -1, _id: -1 }: the cost does not grow with the page
+ * number, unlike `skip`.
  */
 export interface CursorPosition {
   at: Date;
@@ -15,7 +15,7 @@ export function encodeCursor(position: CursorPosition): string {
   return Buffer.from(`${position.at.toISOString()}|${position.id}`).toString('base64url');
 }
 
-/** Um cursor estragado ou inventado é um erro do cliente (400), não do servidor. */
+/** A broken or made-up cursor is a client error (400), not a server one. */
 export function decodeCursor(cursor: string | undefined): CursorPosition | null {
   if (cursor === undefined) return null;
   const [iso, id] = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
@@ -25,8 +25,8 @@ export function decodeCursor(cursor: string | undefined): CursorPosition | null 
 }
 
 /**
- * O filtro "depois deste cursor" numa ordenação decrescente por (campo, _id): ou a data
- * é anterior, ou é a mesma e o id é menor (o id desempata itens com a mesma data).
+ * The "after this cursor" filter for a descending sort by (field, _id): either the date
+ * is earlier, or it is the same and the id is smaller (the id breaks ties between items with the same date).
  */
 export function afterCursor(field: string, position: CursorPosition | null) {
   if (!position) return {};

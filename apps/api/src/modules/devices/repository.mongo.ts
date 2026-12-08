@@ -99,11 +99,11 @@ export class MongoDeviceRepository implements DeviceRepository {
     ctx: StoreContext,
     input: { kind: DeviceKind; name: string; stationTypeIds: string[] },
   ) {
-    // Com array, para usar a sessão da transação (AsyncLocalStorage).
+    // With an array, to use the transaction session (AsyncLocalStorage).
     const [doc] = await DeviceModel.create([
       { ...input, organizationId: ctx.organizationId, storeId: ctx.storeId },
     ]);
-    if (!doc) throw new Error('Dispositivo não criado');
+    if (!doc) throw new Error('Device not created');
     return toDevice(doc.toObject<StoredDevice>());
   }
 
@@ -146,7 +146,7 @@ export class MongoDeviceRepository implements DeviceRepository {
   }
 
   async revoke(ctx: StoreContext, deviceId: string, at: Date) {
-    // Apagar a credencial: o próximo pedido deste ecrã já não tem principal.
+    // Deleting the credential: this screen's next request no longer has a principal.
     const doc = await DeviceModel.findOneAndUpdate(
       {
         _id: deviceId,

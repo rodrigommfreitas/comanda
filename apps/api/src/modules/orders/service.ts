@@ -41,8 +41,8 @@ import { createAnnouncer } from './events.ts';
 import { toOrder, type OrderRecord, type OrderRepository } from './repository.ts';
 
 /**
- * Quanto tempo um pedido pode ficar por pagar (plano, §5): 15 minutos no online e 10 no
- * quiosque. Na caixa também 10: um pedido registado e abandonado não fica na fila.
+ * How long an order may stay unpaid (plan, §5): 15 minutes online and 10 at the kiosk.
+ * At the counter also 10: a recorded and abandoned order does not stay in the queue.
  */
 export const PAYMENT_WINDOW_MS: Readonly<Record<OrderChannel, number>> = {
   online: 15 * 60 * 1000,
@@ -50,43 +50,43 @@ export const PAYMENT_WINDOW_MS: Readonly<Record<OrderChannel, number>> = {
   pos: 10 * 60 * 1000,
 };
 /**
- * As filas (cozinha, montagem, ecrã de estado, "prontos" da caixa) só mostram pedidos
- * pagos nas últimas 12 horas. Num serviço rápido nenhum pedido espera tanto: o que lá
- * ficasse seria um pedido esquecido (de ontem), que o gerente resolve na lista da loja.
- * Um filtro pelo "dia de negócio" esconderia um pedido pago às 23:59 ainda por fazer.
+ * The queues (kitchen, assembly, status board, the counter's "ready") only show orders
+ * paid in the last 12 hours. In quick service no order waits that long: whatever stayed
+ * there would be a forgotten order (from yesterday), which the manager resolves in the store list.
+ * A filter by "business day" would hide an order paid at 23:59 and still to be made.
  */
 export const QUEUE_WINDOW_MS = 12 * 60 * 60 * 1000;
 
 /**
- * A vista de volume (plano, §4.4): o que se pediu nos últimos 10 minutos guia o próximo
- * lote; a última hora dá o ritmo para comparar.
+ * The volume view (plan, §4.4): what was ordered in the last 10 minutes guides the next
+ * batch; the last hour gives the pace to compare against.
  */
 export const VOLUME_RECENT_MS = 10 * 60 * 1000;
 export const VOLUME_WINDOW_MS = 60 * 60 * 1000;
 const PAGE_LIMIT = 30;
 const MY_ORDERS_LIMIT = 20;
 
-/** Um ticket feito pode voltar atrás durante 60 s, para corrigir um toque errado. */
+/** A done ticket can go back for 60 s, to fix a wrong tap. */
 export const UNDO_WINDOW_MS = 60 * 1000;
 
 export interface OrdersDeps {
   orders: OrderRepository;
-  /** O menu ativo da loja com os preços da sua tabela (módulo `catalog`). */
+  /** The store's active menu with its price list prices (`catalog` module). */
   pricedMenu(storeId: string): Promise<PricedMenu | null>;
   access: AccessResolver;
   bus: EventBus;
-  /** O nome e o slug da loja e da cadeia (módulo `tenancy`), para o histórico. */
+  /** The store and chain name and slug (`tenancy` module), for the history. */
   storeCard(storeId: string): Promise<Pick<MyOrder, 'store' | 'organization'> | null>;
   now?: () => Date;
 }
 
-/** Quem está a ver um pedido: o token do cookie do pedido e/ou um principal (pessoa ou ecrã). */
+/** Who is viewing an order: the order cookie token and/or a principal (person or screen). */
 export interface OrderViewer {
   token: string | undefined;
   principal: Principal | null;
 }
 
-/** Compara o corpo de dois pedidos com a mesma chave de idempotência. */
+/** Compares the body of two requests with the same idempotency key. */
 function hashRequest(input: CreateOrder): string {
   return createHash('sha256').update(JSON.stringify(input)).digest('hex');
 }
@@ -95,7 +95,7 @@ export function createOrdersService(deps: OrdersDeps) {
   const { orders, bus } = deps;
   const now = deps.now ?? (() => new Date());
 
-  /** Dá um token novo ao pedido e devolve-o (só o hash fica na base de dados). */
+  /** Gives the order a new token and returns it (only the hash stays in the database). */
   async function rotateAccess(ctx: StoreContext, record: OrderRecord) {
     const token = generateToken();
     await orders.setAccessTokenHash(ctx, record.id, hashToken(token));
@@ -103,8 +103,8 @@ export function createOrdersService(deps: OrdersDeps) {
   }
 
   /**
-   * A equipa da loja do pedido, com esta permissão. Sem papel na loja → 404 (não se
-   * confirma que o pedido existe); com papel mas sem a permissão → 403.
+   * The staff of the order's store, with this permission. No role in the store → 404 (it
+   * does not confirm the order exists); a role without the permission → 403.
    */
   async function authorizeStaff(orderId: string, principal: Principal, permission: Permission) {
     const record = await orders.findByIdForAuthorization(orderId);
@@ -117,13 +117,13 @@ export function createOrdersService(deps: OrdersDeps) {
   }
 
   const announce = createAnnouncer(bus);
-  /** O início da janela das filas. */
+  /** The start of the queue window. */
   const queueSince = () => new Date(now().getTime() - QUEUE_WINDOW_MS);
 
   /**
-   * De que canal vem um pedido público. Um quiosque emparelhado com esta loja → `kiosk`;
-   * outro dispositivo, ou um ecrã de outra loja, não cria pedidos (404/403). Uma pessoa
-   * (com ou sem conta) → `online`: a caixa tem a sua própria rota.
+   * Which channel a public order comes from. A kiosk paired with this store → `kiosk`;
+   * another device, or a screen from another store, does not create orders (404/403). A person
+   * (with or without an account) → `online`: the counter has its own route.
    */
   async function publicChannel(
     storeId: string,
@@ -136,7 +136,7 @@ export function createOrdersService(deps: OrdersDeps) {
     return 'kiosk';
   }
 
-  /** As regras de cada canal que o esquema sozinho não exprime. */
+  /** Each channel's rules that the schema alone does not express. */
   function checkChannelRules(channel: OrderChannel, input: CreateOrder) {
     if (channel === 'online' && !input.customer?.email) {
       throw badRequest('O pedido online precisa do nome e do email do cliente');
@@ -147,8 +147,8 @@ export function createOrdersService(deps: OrdersDeps) {
   }
 
   /**
-   * Cria um pedido por pagar. Os preços vêm do menu ativo da loja: o browser manda
-   * só ids e quantidades. Devolve também o token de acesso, para o cookie.
+   * Creates an unpaid order. The prices come from the store's active menu: the browser
+   * sends only ids and quantities. It also returns the access token, for the cookie.
    */
   async function place(
     storeId: string,
@@ -162,13 +162,13 @@ export function createOrdersService(deps: OrdersDeps) {
     const ctx: StoreContext = { organizationId: menu.organizationId, storeId };
     const requestHash = hashRequest(input);
 
-    // Idempotência: a mesma chave devolve o mesmo pedido, em vez de criar outro.
+    // Idempotency: the same key returns the same order, instead of creating another.
     const existing = await orders.findByIdempotencyKey(ctx, idempotencyKey);
     if (existing) {
       if (existing.requestHash !== requestHash || existing.channel !== channel) {
         throw unprocessable('Esta Idempotency-Key já foi usada com outro pedido');
       }
-      // A primeira resposta (com o cookie) pode ter-se perdido: emite-se um token novo.
+      // The first response (with the cookie) may have been lost: a new token is issued.
       return {
         order: toOrder(existing),
         accessToken: await rotateAccess(ctx, existing),
@@ -179,7 +179,7 @@ export function createOrdersService(deps: OrdersDeps) {
     const priced = priceOrder(menu, input.items);
     if (!priced.ok) throw unprocessable('O pedido não respeita o menu', priced.problems);
     if (priced.totalCents !== input.expectedTotalCents) {
-      // O menu mudou desde que o cliente viu o carrinho: mostra-se o novo total.
+      // The menu changed since the customer saw the cart: show the new total.
       throw new HttpError(409, 'Conflict', 'O total mudou: confirme o novo valor', undefined, {
         totalCents: priced.totalCents,
       });
@@ -212,9 +212,9 @@ export function createOrdersService(deps: OrdersDeps) {
     });
 
     if (created === 'duplicate') {
-      // Dois pedidos com a mesma chave em paralelo: o outro ganhou. Devolve-se o dele.
+      // Two requests with the same key in parallel: the other one won. Return its order.
       const winner = await orders.findByIdempotencyKey(ctx, idempotencyKey);
-      if (!winner) throw new Error('Pedido duplicado sem vencedor');
+      if (!winner) throw new Error('Duplicate order without a winner');
       return {
         order: toOrder(winner),
         accessToken: await rotateAccess(ctx, winner),
@@ -222,13 +222,13 @@ export function createOrdersService(deps: OrdersDeps) {
       };
     }
     const order = toOrder(created);
-    // A caixa vê aparecer na fila os seus pedidos e os do quiosque com "pagar na caixa".
+    // The counter sees its own orders and the kiosk "pay at the counter" ones appear in the queue.
     if (channel === 'pos' || order.payAtCounter) await announce(order, []);
     return { order, accessToken, replayed: false };
   }
 
   return {
-    /** O pedido online (convidado ou cliente) ou do quiosque (o dispositivo da loja). */
+    /** The online order (guest or customer) or the kiosk one (the store device). */
     async create(
       storeId: string,
       input: CreateOrder,
@@ -237,28 +237,28 @@ export function createOrdersService(deps: OrdersDeps) {
     ) {
       const channel = await publicChannel(storeId, principal);
       checkChannelRules(channel, input);
-      // Uma pessoa com sessão: o pedido fica na sua conta (o id vem da sessão, nunca do corpo).
+      // A person with a session: the order goes on their account (the id comes from the session, never the body).
       const customerUserId = principal?.kind === 'user' ? principal.userId : undefined;
       return place(storeId, input, idempotencyKey, channel, customerUserId);
     },
 
-    /** A caixa regista um pedido ao balcão (a rota já exige `order:create` e uma pessoa). */
+    /** The counter records an order (the route already requires `order:create` and a person). */
     async createAtCounter(ctx: StoreContext, input: CreateOrder, idempotencyKey: string) {
       checkChannelRules('pos', input);
       return place(ctx.storeId, input, idempotencyKey, 'pos');
     },
 
     /**
-     * Vê um pedido: o convidado com o token do SEU pedido, ou uma pessoa com
-     * `order:view` na loja do pedido. Qualquer outro caso é 404, para não confirmar
-     * que o pedido existe.
+     * Views an order: the guest with the token of THEIR order, or a person with
+     * `order:view` in the order's store. Any other case is 404, so as not to confirm
+     * that the order exists.
      */
     async getForViewer(orderId: string, viewer: OrderViewer): Promise<Order> {
       const record = await orders.findByIdForAuthorization(orderId);
       if (!record) throw notFound();
       if (viewer.token && hashToken(viewer.token) === record.accessTokenHash)
         return toOrder(record);
-      // A pessoa que o fez com a sua conta (noutro aparelho, sem o cookie do pedido).
+      // The person who placed it with their account (on another device, without the order cookie).
       if (
         viewer.principal?.kind === 'user' &&
         record.customerUserId !== undefined &&
@@ -273,20 +273,20 @@ export function createOrdersService(deps: OrdersDeps) {
       throw notFound();
     },
 
-    /** Para o `payments`: só o dono do pedido (o cookie do pedido) o pode pagar. */
+    /** For `payments`: only the order's owner (the order cookie) can pay it. */
     async authorizeGuest(orderId: string, token: string | undefined): Promise<OrderRecord> {
       const record = await orders.findByIdForAuthorization(orderId);
       if (!record || !token || hashToken(token) !== record.accessTokenHash) throw notFound();
       return record;
     },
 
-    /** Para o `payments` (registo na caixa): a equipa da loja do pedido, com esta permissão. */
+    /** For `payments` (counter payment): the staff of the order's store, with this permission. */
     authorizeStaff,
 
     /**
-     * Para o `payments`, dentro da transação do webhook ou do registo na caixa. Cria os
-     * tickets das posições.
-     * null = já não estava por pagar.
+     * For `payments`, inside the webhook or counter-payment transaction. Creates the
+     * station tickets.
+     * null = it was no longer unpaid.
      */
     async markPaid(ctx: StoreContext, orderId: string, at: Date): Promise<Order | null> {
       const current = await orders.findByIdForAuthorization(orderId);
@@ -295,12 +295,12 @@ export function createOrdersService(deps: OrdersDeps) {
       return record ? toOrder(record) : null;
     },
 
-    /** Depois do commit do pagamento: avisa todos os ecrãs. */
+    /** After the payment commit: notifies every screen. */
     announce,
 
-    // ------------------------------------------------------------ cozinha e balcão
+    // ------------------------------------------------------------ kitchen and counter
 
-    /** Avança o ticket de uma posição: start, done, ou undo (até 60 s depois de feito). */
+    /** Advances a station's ticket: start, done, or undo (up to 60 s after done). */
     async advanceTicket(
       orderId: string,
       stationTypeId: string,
@@ -309,7 +309,7 @@ export function createOrdersService(deps: OrdersDeps) {
     ): Promise<Order> {
       const { ctx, record, access } = await authorizeStaff(orderId, principal, 'ticket:advance');
       if (!record.tickets.some((t) => t.stationTypeId === stationTypeId)) throw notFound();
-      // Um KDS de posição só avança os tickets das SUAS posições.
+      // A station KDS only advances the tickets of ITS stations.
       if (!canUseStation(access, stationTypeId)) throw forbidden('Esta posição não é deste ecrã');
       const at = now();
       const updated =
@@ -323,13 +323,13 @@ export function createOrdersService(deps: OrdersDeps) {
                 stationTypeId,
                 new Date(at.getTime() - UNDO_WINDOW_MS),
               );
-      // null: o ticket já não estava no estado de origem (outro clique ganhou, ou passou o prazo).
+      // null: the ticket was no longer in the source state (another click won, or the time ran out).
       if (!updated) throw conflict(`Não é possível "${action}" este ticket agora`);
       await announce(toOrder(updated), [stationTypeId]);
       return toOrder(updated);
     },
 
-    /** A montagem marca pronto (só com todos os tickets feitos); o balcão entrega. */
+    /** Assembly marks it ready (only with every ticket done); the counter hands it over. */
     async transition(
       orderId: string,
       principal: Principal,
@@ -349,7 +349,7 @@ export function createOrdersService(deps: OrdersDeps) {
         );
       }
       const order = toOrder(updated);
-      // Ao ficar pronto ou entregue, o pedido sai das filas das posições.
+      // Once ready or collected, the order leaves the station queues.
       await announce(
         order,
         order.tickets.map((t) => t.stationTypeId),
@@ -357,12 +357,12 @@ export function createOrdersService(deps: OrdersDeps) {
       return order;
     },
 
-    /** A fila de uma posição: pedidos em curso com um ticket desta posição. */
+    /** A station queue: orders in progress with a ticket for this station. */
     async stationQueue(ctx: StoreContext, stationTypeId: string): Promise<Order[]> {
       return (await orders.listForStation(ctx, stationTypeId, queueSince())).map(toOrder);
     },
 
-    /** A vista de volume de uma posição de stock pronto. */
+    /** The volume view of a ready-stock station. */
     async stationVolume(ctx: StoreContext, stationTypeId: string): Promise<StationVolume> {
       const at = now();
       const items = await orders.stockVolume(
@@ -380,14 +380,14 @@ export function createOrdersService(deps: OrdersDeps) {
       };
     },
 
-    /** A montagem: pagos e em preparação (a juntar), e prontos (a entregar). */
+    /** Assembly: paid and preparing (to put together), and ready (to hand over). */
     async assemblyQueue(ctx: StoreContext): Promise<Order[]> {
       return (await orders.listByStatus(ctx, ['paid', 'preparing', 'ready'], queueSince())).map(
         toOrder,
       );
     },
 
-    /** A lista de pedidos da loja (gerente), do mais recente para o mais antigo. */
+    /** The store order list (manager), newest first. */
     async page(ctx: StoreContext, query: OrderListQuery): Promise<OrderPage> {
       const limit = query.limit ?? PAGE_LIMIT;
       const rows = await orders.page(
@@ -406,12 +406,12 @@ export function createOrdersService(deps: OrdersDeps) {
       };
     },
 
-    /** "Os meus pedidos": os da conta, em todas as cadeias, do mais recente. */
+    /** "My orders": the account's orders, across all chains, newest first. */
     async myOrders(userId: string, query: MyOrdersQuery): Promise<MyOrdersPage> {
       const limit = query.limit ?? MY_ORDERS_LIMIT;
       const rows = await orders.pageForCustomer(userId, decodeCursor(query.cursor), limit);
       const records = rows.slice(0, limit);
-      // Poucas lojas diferentes por página: uma leitura por loja, fora de qualquer transação.
+      // Few different stores per page: one read per store, outside any transaction.
       const storeIds = [...new Set(records.map((r) => r.storeId))];
       const cards = new Map(
         await Promise.all(storeIds.map(async (id) => [id, await deps.storeCard(id)] as const)),
@@ -429,18 +429,18 @@ export function createOrdersService(deps: OrdersDeps) {
       };
     },
 
-    /** Apagar a conta (chamado pelo `identity`, dentro da sua transação). */
+    /** Account deletion (called by `identity`, inside its transaction). */
     async forgetCustomer(userId: string): Promise<number> {
       return orders.forgetCustomer(userId);
     },
 
-    /** Para o `payments`, dentro da transação de anular. null = já não se podia anular. */
+    /** For `payments`, inside the cancel transaction. null = it could no longer be cancelled. */
     async cancel(ctx: StoreContext, orderId: string, at: Date, reason: string) {
       const record = await orders.cancel(ctx, orderId, at, reason);
       return record ? toOrder(record) : null;
     },
 
-    /** Para o `payments`, dentro da transação de um reembolso. null = estado ou valor. */
+    /** For `payments`, inside a refund transaction. null = state or amount. */
     async addRefund(
       ctx: StoreContext,
       orderId: string,
@@ -451,7 +451,7 @@ export function createOrdersService(deps: OrdersDeps) {
       return record ? toOrder(record) : null;
     },
 
-    /** As duas filas da caixa: a aguardar pagamento e prontos a entregar. */
+    /** The two counter queues: awaiting payment and ready to hand over. */
     async posQueues(ctx: StoreContext): Promise<PosView> {
       const [awaiting, ready] = await Promise.all([
         orders.listAwaitingAtCounter(ctx),
@@ -463,7 +463,7 @@ export function createOrdersService(deps: OrdersDeps) {
       };
     },
 
-    /** O ecrã de estado: só números. */
+    /** The status board: numbers only. */
     async board(ctx: StoreContext): Promise<BoardView> {
       const records = await orders.listByStatus(ctx, ['paid', 'preparing', 'ready'], queueSince());
       const entry = (r: OrderRecord) => ({ orderId: r.id, number: r.number });

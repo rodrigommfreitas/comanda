@@ -5,10 +5,10 @@ import type { StoreAvailability } from '@comanda/contract';
 import { api, errorMessage } from '@/lib/api';
 
 /**
- * Os produtos do menu desta loja: servir ou não cada um (plano, §3). Diferente de
- * "esgotado" (uma falta de agora, que a caixa e a cozinha mudam): desativado é uma escolha
- * da loja, que fica até se mudar. Só se a política da cadeia deixar; quem decide é o
- * servidor (403), e as caixas desligadas aqui são só conforto.
+ * The products of this store's menu: serve each one or not (plan, §3). Different from
+ * "sold out" (a shortage right now, which the counter and the kitchen change): disabled is
+ * a store choice, which stays until changed. Only if the chain policy allows it; the server
+ * decides (403), and the disabled checkboxes here are only a convenience.
  */
 export function StoreProducts({ storeId, storeName }: { storeId: string; storeName: string }) {
   const [view, setView] = useState<StoreAvailability | null>(null);
@@ -27,7 +27,7 @@ export function StoreProducts({ storeId, storeName }: { storeId: string; storeNa
   }, [storeId]);
 
   async function toggle(productId: string, enabled: boolean) {
-    // Muda já (otimista); se o servidor recusar, volta ao que estava.
+    // Changes right away (optimistic); if the server refuses, it goes back to what it was.
     const before = view;
     if (before) {
       const others = before.disabled.filter((id) => id !== productId);

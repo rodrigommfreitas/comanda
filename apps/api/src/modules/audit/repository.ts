@@ -20,8 +20,8 @@ export interface AuditRecord {
 export interface AuditRepository {
   insert(record: Omit<AuditRecord, 'id'>): Promise<void>;
   /**
-   * Com `ctx.storeId`: só as entradas dessa loja. Sem: todas as da organização (as da
-   * marca e as de todas as lojas). Devolve até `limit + 1`, para saber se há mais.
+   * With `ctx.storeId`: only that store's entries. Without it: every entry of the
+   * organization (the brand's and all stores'). Returns up to `limit + 1`, to know whether there are more.
    */
   page(ctx: TenantContext, after: CursorPosition | null, limit: number): Promise<AuditRecord[]>;
 }

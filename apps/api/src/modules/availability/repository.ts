@@ -1,17 +1,17 @@
 import type { StoreContext } from '../../platform/tenancy-context.ts';
 
 export interface AvailabilitySnapshot {
-  /** Esgotados agora (temporário: caixa e cozinha mudam). */
+  /** Sold out right now (temporary: the counter and the kitchen change it). */
   soldOut: ReadonlySet<string>;
-  /** Que esta loja não serve (uma escolha da loja, que fica até se mudar). */
+  /** Not served by this store (a store choice, which stays until changed). */
   disabled: ReadonlySet<string>;
   version: number;
 }
 
 export interface AvailabilityRepository {
   get(ctx: StoreContext): Promise<AvailabilitySnapshot>;
-  /** Esgota ou repõe, e sobe a versão. Idempotente: esgotar duas vezes não duplica. */
+  /** Marks sold out or restocks, and bumps the version. Idempotent: twice does not duplicate. */
   set(ctx: StoreContext, productId: string, soldOut: boolean): Promise<AvailabilitySnapshot>;
-  /** Ativa ou desativa nesta loja, e sobe a versão. Idempotente como o `set`. */
+  /** Enables or disables in this store, and bumps the version. Idempotent like `set`. */
   setEnabled(ctx: StoreContext, productId: string, enabled: boolean): Promise<AvailabilitySnapshot>;
 }

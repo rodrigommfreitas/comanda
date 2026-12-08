@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-test.use({ viewport: { width: 390, height: 844 } }); // telemóvel
+test.use({ viewport: { width: 390, height: 844 } }); // phone
 
 async function expectNoSeriousA11yViolations(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
@@ -11,14 +11,14 @@ async function expectNoSeriousA11yViolations(page: Page) {
   expect(serious.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 }
 
-/** Do menu ao botão "Pagar": um Menu Clássico com salada e laranja, e um Clássico. */
+/** From the menu to the "Pagar" button: a Menu Clássico with salad and orange juice, and a Clássico. */
 async function fillCartAndCheckout(page: Page) {
   await page.goto('/demo/centro');
 
   await page.getByRole('button', { name: /^Menu Clássico/ }).click();
   const menuDialog = page.getByRole('dialog', { name: 'Menu Clássico' });
   const add = menuDialog.getByRole('button', { name: /^Adicionar/ });
-  // Sem acompanhamento nem bebida, não se pode adicionar.
+  // Without a side and a drink, it cannot be added.
   await expect(add).toBeDisabled();
   await menuDialog.getByRole('radio', { name: /Salada da casa/ }).check();
   await menuDialog.getByRole('radio', { name: 'Laranja' }).check();
@@ -48,30 +48,30 @@ async function fillCartAndCheckout(page: Page) {
   await expect(page.getByText('16,90 €')).toBeVisible();
 }
 
-test('pedir online, pagar no fornecedor simulado e acompanhar o pedido', async ({ page }) => {
+test('orders online, pays at the simulated provider and follows the order', async ({ page }) => {
   await fillCartAndCheckout(page);
   await expectNoSeriousA11yViolations(page);
   await page.getByRole('button', { name: 'Aceitar pagamento' }).click();
 
   await expect(page).toHaveURL(/\/o\//);
   await expect(page.getByText(/^[A-Z]-\d{3}$/)).toBeVisible();
-  // O estado vem do servidor, depois do webhook, e não da página de pagamento.
+  // The status comes from the server, after the webhook, not from the payment page.
   await expect(page.getByRole('status')).toHaveText('Pago: vai entrar na cozinha');
   await expect(page.getByText('Comer aqui')).toBeVisible();
   await expectNoSeriousA11yViolations(page);
 
-  // O carrinho ficou vazio depois de criar o pedido.
+  // The cart is empty after the order is created.
   await page.goto('/demo/centro');
   await expect(page.getByRole('link', { name: /Ver pedido/ })).toHaveCount(0);
 });
 
-test('recusar o pagamento deixa o pedido à espera de pagamento', async ({ page }) => {
+test('leaves the order awaiting payment when the payment is declined', async ({ page }) => {
   await fillCartAndCheckout(page);
   await page.getByRole('button', { name: 'Recusar' }).click();
   await expect(page).toHaveURL(/\/o\//);
   await expect(page.getByRole('status')).toHaveText('À espera de pagamento');
 
-  // Pode tentar outra vez a partir da página do pedido.
+  // It can try again from the order page.
   await page.getByRole('button', { name: 'Pagar agora' }).click();
   await page.getByRole('button', { name: 'Aceitar pagamento' }).click();
   await expect(page).toHaveURL(/\/o\//);
@@ -79,7 +79,7 @@ test('recusar o pagamento deixa o pedido à espera de pagamento', async ({ page 
   await expect(page.getByRole('button', { name: 'Pagar agora' })).toHaveCount(0);
 });
 
-test('o pedido só se vê no browser em que foi feito', async ({ page, browser }) => {
+test('shows the order only in the browser that placed it', async ({ page, browser }) => {
   await fillCartAndCheckout(page);
   await page.getByRole('button', { name: 'Aceitar pagamento' }).click();
   await expect(page).toHaveURL(/\/o\//);

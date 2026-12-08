@@ -10,7 +10,7 @@ import { useEventStream } from '@/lib/use-event-stream';
 import { useWorkerClock } from '@/lib/use-worker-clock';
 import { cn } from '@comanda/ui/lib/utils';
 
-/** Tempos-alvo da posição (fixos por agora; passam a definição da loja). */
+/** The station target times (fixed for now; they will become a store setting). */
 const WARN_MS = 5 * 60_000;
 const LATE_MS = 8 * 60_000;
 const UNDO_MS = 60_000;
@@ -21,7 +21,7 @@ const COLUMNS: { status: TicketStatus; title: string }[] = [
   { status: 'done', title: 'Feito' },
 ];
 
-/** Que ação leva um ticket de uma coluna para outra (drag and drop). */
+/** Which action moves a ticket from one column to another (drag and drop). */
 function actionFor(from: TicketStatus, to: TicketStatus): TicketTransition['action'] | null {
   if (from === 'queued' && to === 'in_progress') return 'start';
   if (from === 'in_progress' && to === 'done') return 'done';
@@ -32,10 +32,10 @@ function actionFor(from: TicketStatus, to: TicketStatus): TicketTransition['acti
 type Card = { order: Order; ticket: Ticket };
 
 /**
- * KDS em modo posição. Avança-se de três formas, todas com elementos nativos:
- * o botão de cada cartão (toque, rato, ou Tab + Enter só com o teclado) e o drag and drop
- * entre colunas. Não há atalhos de teclado feitos à mão (regra 13): o teclado usa o
- * comportamento nativo dos botões.
+ * KDS in station mode. There are three ways to advance, all with native elements:
+ * each card's button (touch, mouse, or Tab + Enter with the keyboard alone) and drag and
+ * drop between columns. There are no hand-made keyboard shortcuts (rule 13): the keyboard
+ * uses the buttons' native behaviour.
  */
 export function StationScreen({ storeId, stationId }: { storeId: string; stationId: string }) {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -48,7 +48,7 @@ export function StationScreen({ storeId, stationId }: { storeId: string; station
   const load = useCallback(() => {
     api.kitchenQueue(storeId, stationId).then(
       (list) => {
-        // Um bip por cada ticket novo (não na primeira carga).
+        // One beep per new ticket (not on the first load).
         const ids = new Set(list.items.map((o) => o.id));
         if (seen.current && [...ids].some((id) => !seen.current?.has(id))) beep();
         seen.current = ids;
@@ -65,15 +65,15 @@ export function StationScreen({ storeId, stationId }: { storeId: string; station
     );
   }, [storeId, stationId]);
 
-  // Cada aviso da posição faz voltar a ler a fila; ao (re)ligar também.
+  // Every station notice rereads the queue; so does (re)connecting.
   const state = useEventStream(
     `/api/stores/${storeId}/stream?channels=position:${stationId},menu`,
     (event) => {
-      // Os avisos do menu (esgotar, nova versão) só refrescam o painel de esgotar.
+      // Menu notices (sold out, new version) only refresh the sold-out panel.
       if (event.type === 'product.availability' || event.type === 'menu.published') {
         setMenuVersion((v) => v + 1);
       } else if (event.type !== 'volume.changed') {
-        // (o `volume.changed` é para a vista de volume, não para a fila)
+        // (`volume.changed` is for the volume view, not for the queue)
         load();
       }
     },
@@ -85,7 +85,7 @@ export function StationScreen({ storeId, stationId }: { storeId: string; station
     try {
       await api.advanceTicket(card.order.id, stationId, { action });
     } catch (e) {
-      setError(errorMessage(e)); // ex.: 409, outro ecrã já o avançou
+      setError(errorMessage(e)); // e.g. 409, another screen already advanced it
     }
     load();
   }
@@ -113,8 +113,8 @@ export function StationScreen({ storeId, stationId }: { storeId: string; station
         {COLUMNS.map((column) => {
           const inColumn = cards.filter((c) => c.ticket.status === column.status);
           return (
-            // Drag and drop é um caminho EXTRA para o rato e o toque. O equivalente para o
-            // teclado é o botão nativo de cada cartão, por isso a regra não se aplica aqui.
+            // Drag and drop is an EXTRA path for mouse and touch. The keyboard equivalent is
+            // each card's native button, so the rule does not apply here.
             // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
             <section
               key={column.status}
@@ -151,7 +151,7 @@ function TicketCard({
   onAdvance: (card: Card, action: TicketTransition['action']) => Promise<void>;
 }) {
   const { order, ticket } = card;
-  // Só os do ticket: os de stock pronto da mesma posição não se fazem aqui (vista de volume).
+  // Only the ticket's items: the station's ready-stock items are not made here (volume view).
   const items = order.items.filter((i) => ticket.itemIds.includes(i.id));
   const since = Date.parse(ticket.startedAt ?? order.paidAt ?? order.createdAt);
   const elapsed = Math.max(0, now - since);
@@ -172,7 +172,7 @@ function TicketCard({
           : null;
 
   return (
-    // Arrastar é alternativo ao botão do cartão (ver a coluna).
+    // Dragging is an alternative to the card button (see the column).
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <article
       aria-labelledby={`ticket-${order.id}`}

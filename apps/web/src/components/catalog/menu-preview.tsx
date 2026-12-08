@@ -9,9 +9,9 @@ import { ALLERGEN_LABEL, formatMoney } from '@/lib/format';
 import { ProductImage } from '@/components/menu/product-image';
 
 /**
- * O menu "como o cliente vê" numa loja, de um rascunho ou de uma versão que ainda não
- * está em vigor. Só leitura: nada vai para um carrinho, e um aviso no topo diz que os
- * clientes ainda não veem isto.
+ * The menu "as the customer sees it" in a store, from a draft or a version not yet in
+ * effect. Read-only: nothing goes into a cart, and a notice at the top says customers do
+ * not see this yet.
  */
 export function MenuPreviewScreen({
   orgId,

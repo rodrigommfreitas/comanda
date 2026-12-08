@@ -9,11 +9,11 @@ import type {
 import type { EventBus } from '../../platform/eventbus/index.ts';
 
 /**
- * Avisa os ecrãs de que um pedido mudou. Os eventos são AVISOS mínimos: cada ecrã volta
- * a ler o seu estado por REST. Só o `realtime` escreve nas ligações (regra 11).
+ * Notifies the screens that an order changed. Events are minimal NOTICES: each screen
+ * reads its state again over REST. Only `realtime` writes to the connections (rule 11).
  *
- * Usado pela API (a cada transição) e pelo worker (a expiração): com o `RedisEventBus`,
- * um aviso publicado no worker chega às ligações abertas na API.
+ * Used by the API (on each transition) and by the worker (expiry): with the `RedisEventBus`,
+ * a notice published by the worker reaches the connections open on the API.
  */
 export function createAnnouncer(bus: EventBus) {
   return async function announce(
@@ -28,10 +28,10 @@ export function createAnnouncer(bus: EventBus) {
       };
       await bus.publish(`position:${sid}:${stationTypeId}`, ticket);
     }
-    // A vista de volume conta os pedidos PAGOS: muda quando um entra (acabou de ser pago)
-    // ou sai (anulado). As outras transições não mexem nos números. "Acabou de ser pago"
-    // pela cronologia, e não pelo estado: um pedido sem nada "por pedido" (só batatas)
-    // passa de `paid` a `preparing` no mesmo instante, e chega aqui já `preparing`.
+    // The volume view counts PAID orders: it changes when one comes in (just paid)
+    // or leaves (cancelled). Other transitions do not touch the numbers. "Just paid"
+    // comes from the timeline, not the status: an order with nothing "made to order" (only fries)
+    // goes from `paid` to `preparing` in the same instant, and arrives here already `preparing`.
     const justPaid = order.paidAt !== undefined && order.timeline.at(-1)?.at === order.paidAt;
     if (justPaid || order.status === 'cancelled') {
       const stock = order.items.flatMap((i) =>
@@ -55,7 +55,7 @@ export function createAnnouncer(bus: EventBus) {
         : order.status === 'ready'
           ? 'ready'
           : 'gone';
-    // O ecrã de estado é público: só o número e o estado, nunca o nome do cliente.
+    // The status board is public: only the number and the status, never the customer's name.
     const board: BoardUpdateEvent = {
       type: 'board.update',
       payload: { orderId: order.id, number: order.number, status: boardStatus },
@@ -66,7 +66,7 @@ export function createAnnouncer(bus: EventBus) {
       type: 'order.status',
       payload: { orderId: order.id, status: order.status },
     };
-    // Com a loja no nome, como os outros canais: o registo de eventos sabe de que loja é.
+    // With the store in the name, like the other channels: the event log knows which store it is.
     await bus.publish(`order:${sid}:${order.id}`, status);
   };
 }

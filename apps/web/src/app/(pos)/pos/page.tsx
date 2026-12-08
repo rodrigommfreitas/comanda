@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Caixa' };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** A caixa: `?store=…` escolhe a loja (com a sessão de uma pessoa com papel nela). */
+/** The counter: `?store=…` picks the store (with the session of a person with a role there). */
 export default async function PosPage({ searchParams }: PageProps<'/pos'>) {
   const store = one((await searchParams).store);
   if (store) return <PosScreen storeId={store} />;

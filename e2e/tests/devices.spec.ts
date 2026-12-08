@@ -2,10 +2,10 @@ import { expect, test } from '@playwright/test';
 import { expectNoSeriousA11yViolations, signedInPage } from './helpers.ts';
 
 /**
- * Emparelhar um ecrã de estado SEM login de pessoa: o ecrã mostra um código, o gerente
- * aprova-o no backoffice, e o ecrã vai sozinho para o seu modo. Revogar derruba-o já.
+ * Pairing a status board WITHOUT a person logging in: the screen shows a code, the manager
+ * approves it in the backoffice, and the screen switches to its mode by itself. Revoking drops it at once.
  */
-test('emparelhar um ecrã de estado e revogá-lo', async ({ browser }) => {
+test('pairs a status board and revokes it', async ({ browser }) => {
   const tv = await (
     await browser.newContext({ viewport: { width: 1920, height: 1080 } })
   ).newPage();
@@ -25,19 +25,19 @@ test('emparelhar um ecrã de estado e revogá-lo', async ({ browser }) => {
   await devices.getByLabel('Nome do ecrã').fill(`TV ${userCode}`);
   await devices.getByLabel('Tipo').selectOption('board');
   await devices.getByRole('button', { name: 'Emparelhar' }).click();
-  // O gerente vê o ecrã novo na lista.
+  // The manager sees the new screen in the list.
   await expect(devices.getByRole('list', { name: 'Dispositivos emparelhados' })).toContainText(
     `TV ${userCode}`,
   );
 
-  // O ecrã recebe a aprovação em direto, reclama a credencial e abre o ecrã de estado.
+  // The screen receives the approval live, claims the credential and opens the status board.
   await expect(tv).toHaveURL(/\/board\?store=/);
   await expect(tv.getByText('Ligado em direto')).toBeVisible();
   await expect(tv.getByRole('heading', { name: 'Pronto para levantar' })).toBeVisible();
-  // E não há sessão de pessoa nenhuma neste browser: só a credencial do dispositivo.
+  // And there is no person session in this browser: only the device credential.
   expect((await tv.context().cookies()).map((c) => c.name)).not.toContain('comanda_session');
 
-  // Revogar: a ligação aberta cai e o ecrã deixa de ter acesso.
+  // Revoking: the open connection drops and the screen loses access.
   await devices.getByRole('button', { name: `Revogar TV ${userCode}` }).click();
   await expect(tv.getByText('Sem acesso a este ecrã')).toBeVisible();
 
@@ -45,14 +45,16 @@ test('emparelhar um ecrã de estado e revogá-lo', async ({ browser }) => {
   await manager.context().close();
 });
 
-test('esgotar na cozinha desativa o produto no menu do cliente, em direto', async ({ browser }) => {
+test('disables the product on the customer menu live when the kitchen marks it sold out', async ({
+  browser,
+}) => {
   const kitchen = await signedInPage(browser, 'gerente@demo.comanda');
   const menu = await (await kitchen.request.get('/api/menus/demo/centro')).json();
   await kitchen.goto(`/kitchen?store=${menu.store.id}&mode=assembly`);
   await expect(kitchen.getByText('Ligado em direto')).toBeVisible();
   await kitchen.getByText('Esgotar produtos').click();
   const toggle = kitchen.getByRole('checkbox', { name: /Nuggets/ });
-  // Os dados de demonstração são partilhados: garante-se o estado inicial, não se assume.
+  // The demo data is shared: the initial state is ensured, not assumed.
   await toggle.uncheck();
 
   const customer = await (
@@ -64,7 +66,7 @@ test('esgotar na cozinha desativa o produto no menu do cliente, em direto', asyn
 
   await toggle.check();
 
-  // Sem recarregar: o canal `menu` avisa e o menu do servidor é pedido de novo.
+  // Without reloading: the `menu` channel notifies and the server menu is fetched again.
   await expect(nuggets).toBeDisabled();
   await expect(nuggets).toContainText('Esgotado');
 

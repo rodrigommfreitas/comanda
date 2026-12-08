@@ -6,7 +6,7 @@ import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { seedOrg, type SeededOrg } from './helpers/seed.ts';
 import { openStream, type TestStream } from './helpers/sse.ts';
 
-/** Uma pessoa com um email escolhido (o convite fica preso ao email). */
+/** A person with a chosen email (the invite is bound to the email). */
 async function registerWithEmail(app: TestContext['app'], email: string, name = 'Convidada') {
   const res = await app.inject({
     method: 'POST',
@@ -22,7 +22,7 @@ async function registerWithEmail(app: TestContext['app'], email: string, name = 
   };
 }
 
-describe('equipa: convites, membros e sessões', () => {
+describe('team: invites, members and sessions', () => {
   let ctx: TestContext;
   let base: string;
   let org: SeededOrg;
@@ -56,8 +56,8 @@ describe('equipa: convites, membros e sessões', () => {
     return s;
   };
 
-  describe('convites', () => {
-    it('o gerente convida uma caixa; a pessoa vê o resumo, aceita e fica com o papel', async () => {
+  describe('invites', () => {
+    it('lets the manager invite a cashier, who sees the summary, accepts and gets the role', async () => {
       const email = `${randomUUID()}@exemplo.pt`;
       const created = await inviteToStore(org.storeManager, email, 'cashier');
       expect(created.statusCode, created.body).toBe(201);
@@ -67,7 +67,7 @@ describe('equipa: convites, membros e sessões', () => {
       const summary = await ctx.app.inject({ method: 'GET', url: `/api/invites/${token}` });
       expect(summary.statusCode).toBe(200);
       expect(summary.json()).toMatchObject({ storeName: org.storeName, role: 'cashier' });
-      // O resumo nunca revela o email convidado.
+      // The summary never reveals the invited email.
       expect(summary.body).not.toContain(email);
 
       const person = await registerWithEmail(ctx.app, email);
@@ -76,7 +76,7 @@ describe('equipa: convites, membros e sessões', () => {
       expect(res.json().stores).toEqual(
         expect.arrayContaining([expect.objectContaining({ id: org.storeId, role: 'cashier' })]),
       );
-      // Sessão NOVA ao aceitar (contra a fixação de sessão); a antiga deixa de valer.
+      // A NEW session on accept (against session fixation); the old one stops working.
       const fresh = res.cookies.find((c) => c.name === 'comanda_session')?.value;
       expect(fresh).toBeDefined();
       expect(`comanda_session=${fresh}`).not.toBe(person.headers.cookie);
@@ -88,7 +88,7 @@ describe('equipa: convites, membros e sessões', () => {
       expect(old.statusCode).toBe(401);
     });
 
-    it('só a conta com o email convidado aceita (403); o email não distingue maiúsculas', async () => {
+    it('returns 403 to any account but the invited email (case-insensitive)', async () => {
       const email = `${randomUUID()}@exemplo.pt`;
       const token = tokenOf(await inviteToStore(org.storeManager, email.toUpperCase(), 'kitchen'));
       const intruder = await registerUser(ctx.app, 'Intrusa');
@@ -97,7 +97,7 @@ describe('equipa: convites, membros e sessões', () => {
       expect((await accept(token, person)).statusCode).toBe(200);
     });
 
-    it('usado → 410; dois cliques ao mesmo tempo → um 200 e um 410', async () => {
+    it('returns 410 when used, and one 200 and one 410 for two clicks at the same time', async () => {
       const email = `${randomUUID()}@exemplo.pt`;
       const token = tokenOf(await inviteToStore(org.storeManager, email, 'kitchen'));
       const person = await registerWithEmail(ctx.app, email);
@@ -108,7 +108,7 @@ describe('equipa: convites, membros e sessões', () => {
       ).toBe(410);
     });
 
-    it('expirado (72 h) → 410; token desconhecido → 404; token mal formado → 400', async () => {
+    it('returns 410 when expired (72 h), 404 for an unknown token and 400 for a malformed one', async () => {
       const email = `${randomUUID()}@exemplo.pt`;
       const created = await inviteToStore(org.storeManager, email, 'kitchen');
       await mongoose.connection
@@ -128,24 +128,24 @@ describe('equipa: convites, membros e sessões', () => {
       );
     });
 
-    it('aceitar exige sessão (401)', async () => {
+    it('returns 401 when accepting without a session', async () => {
       const token = tokenOf(await inviteToStore(org.storeManager, 'x@exemplo.pt', 'kitchen'));
       expect((await accept(token, { headers: {} })).statusCode).toBe(401);
     });
 
-    it('um gerente de loja só convida para caixa ou cozinha (403); o dono para tudo', async () => {
+    it('returns 403 when a store manager invites beyond cashier or kitchen, while the owner invites any role', async () => {
       expect(
         (await inviteToStore(org.storeManager, 'g@exemplo.pt', 'store_manager')).statusCode,
       ).toBe(403);
       expect((await inviteToStore(org.owner, 'g@exemplo.pt', 'store_manager')).statusCode).toBe(
         201,
       );
-      // A caixa não gere a equipa; outra organização nem vê a loja.
+      // The cashier does not manage the team; another organization does not even see the store.
       expect((await inviteToStore(org.cashier, 'c@exemplo.pt', 'kitchen')).statusCode).toBe(403);
       expect((await inviteToStore(other.owner, 'c@exemplo.pt', 'kitchen')).statusCode).toBe(404);
     });
 
-    it('convite para a organização: o dono convida um gestor de menu', async () => {
+    it('lets the owner invite a menu manager to the organization', async () => {
       const email = `${randomUUID()}@exemplo.pt`;
       const created = await ctx.app.inject({
         method: 'POST',
@@ -159,7 +159,7 @@ describe('equipa: convites, membros e sessões', () => {
       expect(res.json().organizations).toEqual(
         expect.arrayContaining([expect.objectContaining({ id: org.orgId, role: 'menu_manager' })]),
       );
-      // O gerente de loja não convida para a organização (403: tem papel numa loja dela).
+      // The store manager cannot invite to the organization (403: they have a role in one of its stores).
       const byManager = await ctx.app.inject({
         method: 'POST',
         url: `/api/orgs/${org.orgId}/invites`,
@@ -170,8 +170,8 @@ describe('equipa: convites, membros e sessões', () => {
     });
   });
 
-  describe('membros e remoção', () => {
-    /** Uma caixa nova na loja, pelo caminho do convite. */
+  describe('members and removal', () => {
+    /** A new cashier in the store, through the invite flow. */
     const newCashier = async () => {
       const email = `${randomUUID()}@exemplo.pt`;
       const token = tokenOf(await inviteToStore(org.storeManager, email, 'cashier'));
@@ -187,7 +187,7 @@ describe('equipa: convites, membros e sessões', () => {
         headers: who.headers,
       });
 
-    it('a lista da loja tem nomes, emails e papéis', async () => {
+    it('lists the store members with names, emails and roles', async () => {
       const res = await ctx.app.inject({
         method: 'GET',
         url: `/api/stores/${org.storeId}/members`,
@@ -205,15 +205,15 @@ describe('equipa: convites, membros e sessões', () => {
       );
     });
 
-    it('removida: perde o acesso no pedido seguinte, e a ligação em tempo real cai já', async () => {
+    it('removes access on the next request and drops the real-time connection at once', async () => {
       const cashier = await newCashier();
       const pos = await stream(`/api/stores/${org.storeId}/stream?channels=pos`, cashier.headers);
       expect(pos.status).toBe(200);
 
       expect((await removeFromStore(org.storeManager, cashier.userId)).statusCode).toBe(204);
-      // A ligação fecha-se (o fluxo acaba)...
+      // The connection closes (the stream ends)...
       await expect.poll(() => pos.ended(), { timeout: 3000 }).toBe(true);
-      // ...e ao religar, a abertura volta a autorizar: já não tem papel na loja.
+      // ...and on reconnect, opening authorizes again: there is no role in the store anymore.
       const again = await stream(`/api/stores/${org.storeId}/stream?channels=pos`, cashier.headers);
       expect(again.status).toBe(404);
       const queues = await ctx.app.inject({
@@ -222,7 +222,7 @@ describe('equipa: convites, membros e sessões', () => {
         headers: cashier.headers,
       });
       expect(queues.statusCode).toBe(404);
-      // A sessão continua: a pessoa pode ter papéis noutros sítios.
+      // The session remains: the person may have roles elsewhere.
       const me = await ctx.app.inject({
         method: 'GET',
         url: '/api/auth/me',
@@ -231,7 +231,7 @@ describe('equipa: convites, membros e sessões', () => {
       expect(me.statusCode).toBe(200);
     });
 
-    it('remover de uma loja não fecha as ligações dessa pessoa noutra organização', async () => {
+    it('keeps the person’s connections in another organization when removed from a store', async () => {
       const cashier = await newCashier();
       await ctx.modules.tenancy.service.setStoreMember(
         { organizationId: other.orgId, storeId: other.storeId },
@@ -249,7 +249,7 @@ describe('equipa: convites, membros e sessões', () => {
       expect(elsewhere.ended()).toBe(false);
     });
 
-    it('um gerente de loja não remove outro gerente (403); sem papel → 404', async () => {
+    it('returns 403 when a store manager removes another manager, and 404 without a role', async () => {
       const manager2 = await registerUser(ctx.app, 'Gerente 2');
       await ctx.modules.tenancy.service.setStoreMember(
         { organizationId: org.orgId, storeId: org.storeId },
@@ -261,7 +261,7 @@ describe('equipa: convites, membros e sessões', () => {
       expect((await removeFromStore(org.owner, manager2.userId)).statusCode).toBe(404);
     });
 
-    it('a organização nunca fica sem dono (422)', async () => {
+    it('returns 422 when the organization would be left without an owner', async () => {
       const res = await ctx.app.inject({
         method: 'DELETE',
         url: `/api/orgs/${org.orgId}/members/${org.owner.userId}`,
@@ -270,7 +270,7 @@ describe('equipa: convites, membros e sessões', () => {
       expect(res.statusCode).toBe(422);
     });
 
-    it('convidar, aceitar e remover ficam na auditoria da loja', async () => {
+    it('records invite, accept and removal in the store audit log', async () => {
       const cashier = await newCashier();
       await removeFromStore(org.storeManager, cashier.userId);
       const audit = await ctx.app.inject({
@@ -285,8 +285,8 @@ describe('equipa: convites, membros e sessões', () => {
     });
   });
 
-  describe('sessões', () => {
-    it('lista as minhas sessões, com a atual marcada; termina as outras', async () => {
+  describe('sessions', () => {
+    it('lists my sessions with the current one marked, and ends the others', async () => {
       const person = await registerUser(ctx.app, 'Várias sessões');
       const second = await loginAs(ctx.app, person.email);
       const list = await ctx.app.inject({
@@ -303,7 +303,7 @@ describe('equipa: convites, membros e sessões', () => {
         headers: second.headers,
       });
       expect(ended.statusCode).toBe(204);
-      // A primeira sessão (outro "dispositivo") deixou de valer; a atual continua.
+      // The first session (another "device") stopped working; the current one remains.
       expect(
         (await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: person.headers }))
           .statusCode,
@@ -314,7 +314,7 @@ describe('equipa: convites, membros e sessões', () => {
       ).toBe(200);
     });
 
-    it('terminar uma sessão fecha as ligações em tempo real abertas com ela', async () => {
+    it('closes the real-time connections opened with a session when it ends', async () => {
       const kitchen = await registerUser(ctx.app, 'Cozinha Sessões');
       await ctx.modules.tenancy.service.setStoreMember(
         { organizationId: org.orgId, storeId: org.storeId },
@@ -341,7 +341,7 @@ describe('equipa: convites, membros e sessões', () => {
       await expect.poll(() => board.ended(), { timeout: 3000 }).toBe(true);
     });
 
-    it('não se termina a sessão de outra pessoa (404); sem sessão → 401', async () => {
+    it('returns 404 when ending another person’s session, and 401 without a session', async () => {
       const a = await registerUser(ctx.app, 'A');
       const b = await registerUser(ctx.app, 'B');
       const bSessions = await ctx.app.inject({
@@ -361,7 +361,7 @@ describe('equipa: convites, membros e sessões', () => {
       );
     });
 
-    it('terminar a sessão deste browser apaga também o cookie', async () => {
+    it('also clears the cookie when ending this browser’s session', async () => {
       const person = await registerUser(ctx.app, 'Esta sessão');
       const list = await ctx.app.inject({
         method: 'GET',

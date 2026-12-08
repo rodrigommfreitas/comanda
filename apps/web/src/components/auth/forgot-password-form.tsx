@@ -6,9 +6,9 @@ import { api, errorMessage } from '@/lib/api';
 import { Field, FormError, SubmitButton } from '@/components/form';
 
 /**
- * "Esqueci-me da palavra-passe". Depois de enviar, a página diz o MESMO exista a conta
- * ou não (como a API, que responde sempre 202): ninguém descobre que emails estão
- * registados por aqui.
+ * "Esqueci-me da palavra-passe". After sending, the page says the SAME whether the account
+ * exists or not (like the API, which always answers 202): nobody finds out here which
+ * emails are registered.
  */
 export function ForgotPasswordForm() {
   const [sentTo, setSentTo] = useState<string | null>(null);

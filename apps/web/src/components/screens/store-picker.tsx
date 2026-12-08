@@ -13,8 +13,8 @@ type State =
   | { kind: 'ready'; stores: StoreOption[] };
 
 /**
- * Escolher a loja de um ecrã (cozinha ou estado). Até haver dispositivos emparelhados,
- * os ecrãs usam a sessão de uma pessoa da loja.
+ * Picking a screen's store (kitchen or status board). Until there are paired devices, the
+ * screens use the session of a person from the store.
  */
 export function StorePicker({ basePath }: { basePath: string }) {
   const router = useRouter();
@@ -23,14 +23,14 @@ export function StorePicker({ basePath }: { basePath: string }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      // Um ecrã emparelhado já sabe a sua loja e o seu modo: vai direto para lá.
+      // A paired screen already knows its store and its mode: it goes straight there.
       const device = await api.deviceMe().catch(() => null);
       if (device) {
         if (!cancelled) router.replace(screenUrl(device));
         return [];
       }
       const me = await api.me();
-      // As lojas onde tenho papel, e todas as das organizações onde tenho papel.
+      // The stores where I have a role, and every store of the organizations where I have one.
       const fromOrgs = await Promise.all(me.organizations.map((o) => api.listStores(o.id)));
       const all = new Map<string, StoreOption>();
       for (const s of [...me.stores, ...fromOrgs.flatMap((l) => l.items)])

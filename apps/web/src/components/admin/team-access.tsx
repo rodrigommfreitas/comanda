@@ -5,8 +5,8 @@ import { api, errorMessage } from '@/lib/api';
 import { Team } from '@/components/admin/team';
 
 /**
- * Decide o que mostrar antes de montar a equipa: um dono (papel na organização) gere
- * tudo; um gerente de loja só caixa e cozinha. É conforto: o servidor decide (403).
+ * Decides what to show before mounting the team: an owner (organization role) manages
+ * everything; a store manager only cashier and kitchen. It is a convenience: the server decides (403).
  */
 export function TeamAccess({ scope }: { scope: { kind: 'org' | 'store'; id: string } }) {
   const [limited, setLimited] = useState<boolean | null>(null);

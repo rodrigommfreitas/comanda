@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Relatórios' };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** `/admin/reports?org=…` (a cadeia: dono e analista) ou `?store=…` (a loja: também o gerente). */
+/** `/admin/reports?org=…` (the chain: owner and analyst) or `?store=…` (the store: the manager too). */
 export default async function ReportsPage({ searchParams }: PageProps<'/admin/reports'>) {
   const params = await searchParams;
   const store = one(params.store);

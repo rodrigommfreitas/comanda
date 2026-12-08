@@ -3,8 +3,8 @@ import { auditRoutes } from './routes.ts';
 import { createAuditService } from './service.ts';
 
 /**
- * API pública do módulo `audit`. Os outros módulos recebem só `service.record` (um
- * `AuditRecorder`) e chamam-no dentro da transação da ação sensível.
+ * Public API of the `audit` module. Other modules receive only `service.record` (an
+ * `AuditRecorder`) and call it inside the sensitive action's transaction.
  */
 export function createAuditModule(deps: {
   userNames(ids: string[]): Promise<Map<string, string>>;

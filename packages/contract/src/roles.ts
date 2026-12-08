@@ -1,8 +1,8 @@
 import { Type } from 'typebox';
 
 /**
- * Papéis nos dois âmbitos (plano, §3). Declarados aqui porque o frontend também os mostra;
- * o que cada papel PODE fazer está só no servidor (`platform/permissions.ts`).
+ * Roles in both scopes (plan, §3). Declared here because the frontend also shows them;
+ * what each role CAN do lives only on the server (`platform/permissions.ts`).
  */
 export const OrgRole = Type.Union([
   Type.Literal('org_owner'),

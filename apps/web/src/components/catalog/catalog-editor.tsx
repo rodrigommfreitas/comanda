@@ -16,7 +16,7 @@ import { ProductsSection } from './products-section';
 import { VersionsSection } from './versions-section';
 import { reorder } from './reorder';
 
-/** Tudo o que o editor mostra, lido de uma vez (e relido depois de cada mudança). */
+/** Everything the editor shows, read at once (and reread after each change). */
 export interface CatalogData {
   organization: Organization;
   categories: Category[];
@@ -30,10 +30,10 @@ export interface CatalogData {
 const button = 'rounded-md border px-3 py-1 text-sm hover:bg-accent disabled:opacity-50';
 
 /**
- * O editor do catálogo (rascunho) de uma organização: categorias, posições, tabelas de
- * preços e lojas, produtos (com opções, preços e foto) e publicar. Cada secção é um
- * <details> nativo. Quem decide o que se pode fazer é o servidor: a página só mostra o
- * erro (403, 409, 422) que ele devolver.
+ * An organization's catalog (draft) editor: categories, stations, price lists and
+ * stores, products (with options, prices and an image) and publishing. Each section is a
+ * native <details>. The server decides what can be done: the page only shows the error
+ * (403, 409, 422) it returns.
  */
 export function CatalogEditor({ orgId }: { orgId: string }) {
   const [data, setData] = useState<CatalogData | null>(null);
@@ -43,7 +43,7 @@ export function CatalogEditor({ orgId }: { orgId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    // Leituras independentes: em paralelo (fora de qualquer transação, no browser).
+    // Independent reads: in parallel (outside any transaction, in the browser).
     Promise.all([
       api.organization(orgId),
       api.categories(orgId),
@@ -136,8 +136,8 @@ function Section({
 }
 
 /**
- * Uma linha com o nome num campo e "Guardar" (um <form> por linha: Enter guarda). Os
- * botões extra (subir, descer, apagar) vêm em `children`.
+ * A row with the name in a field and "Guardar" (one <form> per row: Enter saves). The
+ * extra buttons (up, down, delete) come in `children`.
  */
 function RenameRow({
   label,
@@ -150,7 +150,7 @@ function RenameRow({
   onRename: (name: string) => Promise<void>;
   children?: ReactNode;
 }) {
-  // Quem usa passa `key={name}`: se o nome mudar no servidor, o campo recomeça com ele.
+  // Callers pass `key={name}`: if the name changes on the server, the field restarts with it.
   const [value, setValue] = useState(name);
   return (
     <form
@@ -176,7 +176,7 @@ function RenameRow({
   );
 }
 
-/** Um formulário de uma linha para criar (categoria, posição, tabela). */
+/** A one-row form to create (category, station, price list). */
 function CreateForm({
   label,
   action,
@@ -200,7 +200,7 @@ function CreateForm({
   );
 }
 
-/** Corre uma ação; se falhar, mostra o erro do servidor. Se correr bem, relê tudo. */
+/** Runs an action; if it fails, shows the server error. If it succeeds, rereads everything. */
 function useAction(onChange: () => void) {
   const [error, setError] = useState<string | null>(null);
   const run = useCallback(
@@ -231,7 +231,7 @@ function CategoriesSection({
 }) {
   const { error, run } = useAction(onChange);
 
-  /** Troca com a vizinha e grava só as que mudaram de posição (uma de cada vez). */
+  /** Swaps with the neighbour and saves only those whose position changed (one at a time). */
   const move = (index: number, delta: -1 | 1) =>
     run(async () => {
       for (const { item, sortOrder } of reorder(categories, index, delta)) {
@@ -279,8 +279,8 @@ function CategoriesSection({
 }
 
 /**
- * Subir e descer: botões nativos (Tab e Enter chegam a tudo, regra 13). Arrastar seria
- * um caminho extra, nunca o único.
+ * Up and down: native buttons (Tab and Enter reach everything, rule 13). Dragging would be
+ * an extra path, never the only one.
  */
 export function MoveButtons({
   name,
@@ -305,7 +305,7 @@ export function MoveButtons({
   );
 }
 
-// ------------------------------------------------------------------ posições
+// ------------------------------------------------------------------ stations
 
 function StationsSection({
   orgId,

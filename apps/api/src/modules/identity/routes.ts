@@ -29,9 +29,9 @@ export interface IdentityRouteOptions {
 }
 
 /**
- * A chave dos limites por IP E email (login e recuperação): trava a força bruta (ou o
- * spam) sobre uma conta sem bloquear um escritório inteiro atrás do mesmo IP. Corre no
- * `preHandler`, depois de o corpo ser lido e validado.
+ * The key of the per IP AND email limits (login and reset): stops brute force (or spam)
+ * against one account without blocking a whole office behind the same IP. Runs in
+ * `preHandler`, after the body is read and validated.
  */
 function ipAndEmail(request: FastifyRequest): string {
   const body: unknown = request.body;
@@ -50,9 +50,9 @@ export function setSessionCookie(
   secure: boolean,
 ): void {
   reply.setCookie(SESSION_COOKIE, session.token, {
-    httpOnly: true, // o JavaScript da página não o lê: um XSS não rouba a sessão
-    sameSite: 'lax', // não vai em POSTs vindos de outros sites (CSRF)
-    secure, // só em produção: em http://localhost o browser recusaria o cookie
+    httpOnly: true, // page JavaScript cannot read it: an XSS does not steal the session
+    sameSite: 'lax', // not sent on POSTs from other sites (CSRF)
+    secure, // only in production: on http://localhost the browser would refuse the cookie
     path: '/',
     expires: session.expiresAt,
   });
@@ -67,7 +67,7 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
       {
         schema: {
           tags,
-          summary: 'Cria uma conta e abre a sessão',
+          summary: 'Creates an account and opens the session',
           body: RegisterBody,
           response: { 201: Me, 400: ApiError, 403: ApiError, 409: ApiError },
         },
@@ -86,14 +86,14 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
           rateLimit: {
             max: options.loginRateLimitMax,
             timeWindow: '1 minute',
-            // Depois de o corpo ser lido e validado: o email faz parte da chave.
+            // After the body is read and validated: the email is part of the key.
             hook: 'preHandler',
             keyGenerator: ipAndEmail,
           },
         },
         schema: {
           tags,
-          summary: 'Abre uma sessão (cookie httpOnly)',
+          summary: 'Opens a session (httpOnly cookie)',
           body: LoginBody,
           response: { 200: Me, 400: ApiError, 401: ApiError, 403: ApiError, 429: ApiError },
         },
@@ -114,7 +114,7 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
       {
         schema: {
           tags,
-          summary: 'Termina a sessão deste browser (sempre 204)',
+          summary: "Ends this browser's session (always 204)",
           response: { 204: Type.Null(), 403: ApiError },
         },
       },
@@ -134,13 +134,13 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
             max: options.passwordResetRateLimitMax,
             timeWindow: '1 hour',
             hook: 'preHandler',
-            // Contra usar o formulário para encher a caixa de correio de alguém.
+            // Against using the form to flood someone's mailbox.
             keyGenerator: ipAndEmail,
           },
         },
         schema: {
           tags,
-          summary: 'Envia um link para escolher uma nova palavra-passe (sempre 202)',
+          summary: 'Sends a link to choose a new password (always 202)',
           description:
             'A resposta é a mesma exista a conta ou não, e chega antes do envio: nem ela nem o tempo dela revelam que emails estão registados.',
           body: PasswordResetRequest,
@@ -148,10 +148,10 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
         },
       },
       async (request, reply) => {
-        // Sem `await`: o envio (e a procura da conta) continua depois da resposta.
+        // No `await`: sending (and the account lookup) continues after the response.
         void options.passwordReset
           .request(request.body.email)
-          .catch((error: unknown) => request.log.error({ error }, 'recuperação não enviada'));
+          .catch((error: unknown) => request.log.error({ error }, 'password reset not sent'));
         return reply.code(202).send(null);
       },
     );
@@ -162,7 +162,7 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
         config: { rateLimit: { max: options.loginRateLimitMax, timeWindow: '1 minute' } },
         schema: {
           tags,
-          summary: 'Muda a palavra-passe com o token do email e termina todas as sessões',
+          summary: 'Changes the password with the emailed token and ends every session',
           body: PasswordResetConfirm,
           response: {
             204: Type.Null(),
@@ -175,7 +175,7 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
       },
       async (request, reply) => {
         await options.passwordReset.confirm(request.body.token, request.body.password);
-        // A sessão deste browser (se havia) também terminou: o cookie deixa de servir.
+        // This browser's session (if any) also ended: the cookie stops working.
         reply.clearCookie(SESSION_COOKIE, { path: '/' });
         return reply.code(204).send(null);
       },
@@ -188,15 +188,15 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
         schema: {
           tags,
           security: [{ sessionCookie: [] }],
-          summary: 'Quem sou e onde tenho papéis',
+          summary: 'Who I am and where I have roles',
           response: { 200: Me, 401: ApiError },
         },
       },
       async (request) => service.me(userIdOf(request)),
     );
 
-    // ------------------------------------------------------------ gestão de sessões
-    /** O id da sessão deste browser (as rotas só de pessoas: o principal é uma sessão). */
+    // ------------------------------------------------------------ session management
+    /** This browser's session id (people-only routes: the principal is a session). */
     const currentSession = (request: Parameters<typeof principalOf>[0]) => {
       const principal = principalOf(request);
       return principal.kind === 'user' ? principal.sessionId : '';
@@ -211,7 +211,7 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
         schema: {
           tags: sessionTags,
           security: [{ sessionCookie: [] }],
-          summary: 'Apaga a minha conta (pede a palavra-passe outra vez)',
+          summary: 'Deletes my account (asks for the password again)',
           description:
             'Sai de todas as equipas (409 se for a única dona de uma organização), os pedidos ficam sem nome nem email, e todas as sessões terminam.',
           body: DeleteAccountBody,
@@ -232,7 +232,7 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
         schema: {
           tags: sessionTags,
           security: [{ sessionCookie: [] }],
-          summary: 'As minhas sessões abertas (e qual é a deste browser)',
+          summary: "My open sessions (and which one is this browser's)",
           response: { 200: SessionList, ...mine },
         },
       },
@@ -248,7 +248,7 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
         schema: {
           tags: sessionTags,
           security: [{ sessionCookie: [] }],
-          summary: 'Termina todas as outras sessões (fica só a deste browser)',
+          summary: "Ends every other session (only this browser's remains)",
           response: { 204: Type.Null(), ...mine },
         },
       },
@@ -265,7 +265,7 @@ export function identityRoutes(options: IdentityRouteOptions): FastifyPluginAsyn
         schema: {
           tags: sessionTags,
           security: [{ sessionCookie: [] }],
-          summary: 'Termina uma das minhas sessões (a deste browser também apaga o cookie)',
+          summary: "Ends one of my sessions (this browser's also clears the cookie)",
           params: SessionParams,
           response: { 204: Type.Null(), 400: ApiError, 404: ApiError, ...mine },
         },

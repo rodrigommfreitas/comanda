@@ -6,9 +6,9 @@ import { formatMoney } from '@/lib/format';
 import { useOnline } from '@/lib/use-online';
 
 /**
- * A barra do carrinho no fundo do menu. É uma região live: anuncia o que se adicionou, e
- * também que se perdeu a rede. Sem rede o menu pode vir da cópia do Service Worker (talvez
- * desatualizada), e não se pode pagar: a barra avisa em vez de levar ao checkout.
+ * The cart bar at the bottom of the menu. It is a live region: it announces what was
+ * added, and also that the network was lost. Offline, the menu may come from the Service Worker
+ * copy (maybe outdated), and paying is not possible: the bar warns instead of going to checkout.
  */
 export function CartBar({
   storeId,

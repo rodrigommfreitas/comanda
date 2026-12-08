@@ -2,10 +2,10 @@ import type { Allergen } from '@comanda/contract';
 import { ALLERGEN_LABEL } from '@/lib/format';
 
 /**
- * Os textos da interface em PT e EN (quiosque). Os nomes dos produtos vêm do catálogo e
- * ficam como estão: traduzir o catálogo é outra funcionalidade.
+ * The interface texts in PT and EN (kiosk). Product names come from the catalog and stay
+ * as they are: translating the catalog is another feature.
  *
- * Um objeto por idioma com as MESMAS chaves: o TypeScript recusa uma tradução em falta.
+ * One object per language with the SAME keys: TypeScript rejects a missing translation.
  */
 const pt = {
   allergens: 'Alérgenos',

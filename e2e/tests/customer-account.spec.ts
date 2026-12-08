@@ -3,10 +3,10 @@ import { expect, test } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './helpers.ts';
 
 /**
- * Uma pessoa NOVA (o teste apaga a conta no fim): pede com a conta, vê o pedido no
- * histórico, repete-o, acompanha-o noutro aparelho, e apaga a conta.
+ * A NEW person (the test deletes the account at the end): orders with the account, sees
+ * the order in the history, repeats it, follows it on another device, and deletes the account.
  */
-test('conta de cliente: histórico, repetir, outro aparelho e apagar a conta', async ({
+test('customer account: history, reorder, another device and account deletion', async ({
   browser,
 }) => {
   const email = `cliente-${randomUUID().slice(0, 8)}@exemplo.pt`;
@@ -18,7 +18,7 @@ test('conta de cliente: histórico, repetir, outro aparelho e apagar a conta', a
   });
   expect(registered.status()).toBe(201);
 
-  // --- pedir com a conta: o checkout já vem preenchido
+  // --- ordering with the account: checkout comes pre-filled
   await page.goto('/demo/centro');
   await expect(page.getByRole('link', { name: 'Os meus pedidos' })).toBeVisible();
   await page.getByRole('button', { name: /^Nuggets/ }).click();
@@ -36,7 +36,7 @@ test('conta de cliente: histórico, repetir, outro aparelho e apagar a conta', a
   const orderUrl = page.url();
   const number = ((await page.getByText(/^[A-Z]-\d{3}$/).textContent()) ?? '').trim();
 
-  // --- o histórico, e "Repetir": o mesmo no carrinho da loja
+  // --- the history, and "Repetir": the same items in the store cart
   await page.goto('/account');
   const orders = page.getByRole('list', { name: 'Os meus pedidos' });
   const card = orders.getByRole('article', { name: new RegExp(`^${number} · `) });
@@ -47,7 +47,7 @@ test('conta de cliente: histórico, repetir, outro aparelho e apagar a conta', a
   await card.getByRole('link', { name: /^Ir para o menu de/ }).click();
   await expect(page.getByRole('link', { name: /Ver pedido/ })).toContainText('1 item');
 
-  // --- outro aparelho: entra com a conta e acompanha o pedido sem o cookie do pedido
+  // --- another device: logs in with the account and follows the order without the order cookie
   const other = await browser.newContext();
   const phone = await other.newPage();
   const login = await phone.request.post('/api/auth/login', { data: { email, password } });
@@ -55,7 +55,7 @@ test('conta de cliente: histórico, repetir, outro aparelho e apagar a conta', a
   await phone.goto(orderUrl);
   await expect(phone.getByText(number, { exact: true })).toBeVisible();
 
-  // --- apagar a conta: as sessões dos dois aparelhos terminam
+  // --- deleting the account: the sessions on both devices end
   await page.goto('/account');
   await page.getByText('Apagar a minha conta').click();
   await page.getByLabel('Palavra-passe').fill('errada');

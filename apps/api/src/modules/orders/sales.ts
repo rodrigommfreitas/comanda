@@ -1,24 +1,24 @@
 import type { OrderChannel } from '@comanda/contract';
 import type { TenantContext } from '../../platform/tenancy-context.ts';
 
-/** Contagem e dinheiro de um conjunto de pedidos pagos. */
+/** Count and money of a set of paid orders. */
 export interface MoneyRow {
   orders: number;
   grossCents: number;
   refundedCents: number;
 }
 
-/** O que se agrega: um intervalo de dias de negócio, numa loja ou em toda a organização. */
+/** What is aggregated: a range of business days, in one store or the whole organization. */
 export interface SalesFilter {
   from: string;
   to: string;
-  /** Só esta loja (relatório da loja, ou o da cadeia filtrado). */
+  /** Only this store (the store report, or the chain one filtered). */
   storeId?: string;
-  /** O fuso de cada loja, para a hora LOCAL de cada pedido. */
+  /** Each store's time zone, for each order's LOCAL hour. */
   timezones: ReadonlyMap<string, string>;
 }
 
-/** Os factos em bruto, por bloco. O `reporting` junta-lhes nomes e preenche os zeros. */
+/** The raw facts, per block. `reporting` adds names and fills in the zeros. */
 export interface SalesFacts {
   totals: MoneyRow;
   byStore: (MoneyRow & { storeId: string })[];
@@ -29,7 +29,7 @@ export interface SalesFacts {
   times: {
     storeId: string;
     measured: number;
-    /** [mediana, percentil 90] em segundos; null se nenhum pedido tinha os dois instantes. */
+    /** [median, 90th percentile] in seconds; null if no order had both instants. */
     prep: [number, number] | null;
     collect: [number, number] | null;
   }[];

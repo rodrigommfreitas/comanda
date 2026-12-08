@@ -12,9 +12,9 @@ function subscribe(onChange: () => void): () => void {
 }
 
 /**
- * O browser acha que tem rede? `navigator.onLine` só sabe se há uma rede (Wi-Fi, cabo),
- * não se o servidor responde: por isso os ecrãs juntam-lhe o estado da ligação SSE.
- * No servidor (e na primeira pintura) assume-se que sim, para o HTML ser igual nos dois.
+ * Does the browser think it is online? `navigator.onLine` only knows whether there is a
+ * network (Wi-Fi, cable), not whether the server answers: so the screens add the SSE state.
+ * On the server (and on first paint) it assumes yes, so the HTML is the same on both.
  */
 export function useOnline(): boolean {
   return useSyncExternalStore(

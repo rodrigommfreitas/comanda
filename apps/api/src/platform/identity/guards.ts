@@ -3,7 +3,7 @@ import { forbidden, HttpError, notFound, unauthorized } from '../errors.ts';
 import { DEVICE_GRANTS, type Permission } from '../permissions.ts';
 import type { Access, AccessResolver, Principal } from './principal.ts';
 
-/** De que parâmetro da rota vem o recurso: `:oid` (organização) ou `:sid` (loja). */
+/** Which route parameter the resource comes from: `:oid` (organization) or `:sid` (store). */
 export type Scope = { readonly org: string } | { readonly store: string };
 
 function readParam(params: unknown, name: string): string {
@@ -11,13 +11,13 @@ function readParam(params: unknown, name: string): string {
     const value: unknown = Reflect.get(params, name);
     if (typeof value === 'string') return value;
   }
-  // Erro de programação: a guarda pede um parâmetro que a rota não declara.
+  // Programming error: the guard asks for a parameter the route does not declare.
   throw new HttpError(500, 'Internal Server Error', `Parâmetro ${name} em falta`);
 }
 
 /**
- * O acesso de qualquer principal a uma loja. Uma pessoa: os seus papéis (tenancy, lidos
- * da base de dados). Um dispositivo: o seu tipo, e só na sua própria loja.
+ * Any principal's access to a store. A person: their roles (tenancy, read from the
+ * database). A device: its type, and only in its own store.
  */
 export async function accessForStore(
   resolver: AccessResolver,
@@ -25,7 +25,7 @@ export async function accessForStore(
   storeId: string,
 ): Promise<Access | null> {
   if (principal.kind === 'user') return resolver.forStore(principal.userId, storeId);
-  if (principal.storeId !== storeId) return null; // outra loja: 404
+  if (principal.storeId !== storeId) return null; // another store: 404
   return {
     tenant: { organizationId: principal.organizationId, storeId },
     permissions: new Set(DEVICE_GRANTS[principal.deviceKind]),
@@ -35,22 +35,22 @@ export async function accessForStore(
   };
 }
 
-/** Pode usar esta posição? (um KDS de posição só as suas; os restantes, todas). */
+/** Can it use this station? (a station KDS only its own; everyone else, all of them). */
 export function canUseStation(access: Access, stationTypeId: string): boolean {
   return access.stationTypeIds === undefined || access.stationTypeIds.includes(stationTypeId);
 }
 
 /**
- * As guardas correm em `preHandler`, depois da validação: os parâmetros já são UUIDs.
- * As rotas pedem PERMISSÕES, nunca nomes de papéis.
+ * Guards run in `preHandler`, after validation: the parameters are already UUIDs.
+ * Routes ask for PERMISSIONS, never role names.
  */
 export function createGuards(resolver: AccessResolver) {
-  /** Qualquer principal: pessoa ou dispositivo. */
+  /** Any principal: a person or a device. */
   async function requireAuth(request: FastifyRequest): Promise<void> {
     if (!request.principal) throw unauthorized();
   }
 
-  /** Só pessoas (ex.: criar uma organização, o "me"). Um dispositivo → 403. */
+  /** People only (e.g. creating an organization, "me"). A device → 403. */
   async function requireUser(request: FastifyRequest): Promise<void> {
     if (!request.principal) throw unauthorized();
     if (request.principal.kind !== 'user') throw forbidden('Só para pessoas com conta');
@@ -61,18 +61,18 @@ export function createGuards(resolver: AccessResolver) {
     if (!principal) throw unauthorized();
     const access =
       'org' in scope
-        ? // Os dispositivos nunca têm acesso a rotas de organização (→ 404).
+        ? // Devices never have access to organization routes (→ 404).
           principal.kind === 'user'
           ? await resolver.forOrganization(principal.userId, readParam(request.params, scope.org))
           : null
         : await accessForStore(resolver, principal, readParam(request.params, scope.store));
-    // 404 antes de 403: a quem não tem nenhum papel ali, nem confirmamos que existe.
+    // 404 before 403: to someone with no role there, we do not even confirm it exists.
     if (!access) throw notFound();
     request.access = access;
     return access;
   }
 
-  /** Qualquer papel no recurso basta (ex.: ver a loja). */
+  /** Any role on the resource is enough (e.g. viewing the store). */
   function requireAccess(scope: Scope) {
     return async (request: FastifyRequest): Promise<void> => {
       await resolve(request, scope);
@@ -91,20 +91,20 @@ export function createGuards(resolver: AccessResolver) {
 
 export type Guards = ReturnType<typeof createGuards>;
 
-/** Para os handlers atrás de uma guarda: o Principal existe garantidamente. */
+/** For handlers behind a guard: the Principal is guaranteed to exist. */
 export function principalOf(request: FastifyRequest): Principal {
   if (!request.principal) throw unauthorized();
   return request.principal;
 }
 
-/** Para os handlers atrás de `requireUser`: o id da pessoa. */
+/** For handlers behind `requireUser`: the person's id. */
 export function userIdOf(request: FastifyRequest): string {
   const principal = principalOf(request);
   if (principal.kind !== 'user') throw forbidden('Só para pessoas com conta');
   return principal.userId;
 }
 
-/** Para os handlers atrás de `requireAccess`/`requirePermission`. */
+/** For handlers behind `requireAccess`/`requirePermission`. */
 export function accessOf(request: FastifyRequest): Access {
   if (!request.access) {
     throw new HttpError(500, 'Internal Server Error', 'Rota sem guarda de acesso');

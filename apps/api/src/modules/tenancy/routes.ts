@@ -18,7 +18,7 @@ import type { TenancyService } from './service.ts';
 const security = [{ sessionCookie: [] }];
 const tags = ['organizações e lojas'];
 
-/** Só transporte: valida (pelo esquema), aplica a guarda e chama o serviço. */
+/** Transport only: validates (through the schema), applies the guard and calls the service. */
 export function tenancyRoutes(service: TenancyService, guards: Guards): FastifyPluginAsyncTypebox {
   return async (app) => {
     app.post(
@@ -28,7 +28,7 @@ export function tenancyRoutes(service: TenancyService, guards: Guards): FastifyP
         schema: {
           tags,
           security,
-          summary: 'Cria uma organização; quem a cria fica dono',
+          summary: 'Creates an organization; the creator becomes the owner',
           body: CreateOrganization,
           response: {
             201: Organization,
@@ -66,7 +66,7 @@ export function tenancyRoutes(service: TenancyService, guards: Guards): FastifyP
         schema: {
           tags,
           security,
-          summary: 'Altera o nome ou a política das lojas (o slug não muda)',
+          summary: 'Changes the name or the store policy (the slug does not change)',
           params: OrgParams,
           body: UpdateOrganization,
           response: {
@@ -89,7 +89,7 @@ export function tenancyRoutes(service: TenancyService, guards: Guards): FastifyP
         schema: {
           tags,
           security,
-          summary: 'Cria uma loja na organização',
+          summary: 'Creates a store in the organization',
           params: OrgParams,
           body: CreateStore,
           response: {
@@ -116,7 +116,7 @@ export function tenancyRoutes(service: TenancyService, guards: Guards): FastifyP
         schema: {
           tags,
           security,
-          summary: 'As lojas da organização a que quem pede tem acesso',
+          summary: 'The organization stores the requester has access to',
           params: OrgParams,
           response: { 200: StoreList, 400: ApiError, 401: ApiError, 404: ApiError },
         },
@@ -147,7 +147,7 @@ export function tenancyRoutes(service: TenancyService, guards: Guards): FastifyP
         schema: {
           tags,
           security,
-          summary: 'Altera nome, fuso ou prefixo dos números (o slug não muda)',
+          summary: 'Changes the name, time zone or order number prefix (the slug does not change)',
           params: StoreParams,
           body: UpdateStore,
           response: {
@@ -165,10 +165,10 @@ export function tenancyRoutes(service: TenancyService, guards: Guards): FastifyP
   };
 }
 
-/** As rotas `/stores/:sid` têm sempre `storeId` no contexto (a guarda é de loja). */
+/** `/stores/:sid` routes always have `storeId` in the context (the guard is a store guard). */
 function storeContext(request: Parameters<typeof accessOf>[0]) {
   const { tenant } = accessOf(request);
   const { storeId } = tenant;
-  if (storeId === undefined) throw new Error('Guarda de loja sem storeId');
+  if (storeId === undefined) throw new Error('Store guard without storeId');
   return { organizationId: tenant.organizationId, storeId };
 }

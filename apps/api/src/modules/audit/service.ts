@@ -8,7 +8,7 @@ const DEFAULT_LIMIT = 50;
 
 export interface AuditDeps {
   audit: AuditRepository;
-  /** Os nomes das pessoas (módulo `identity`), para mostrar quem fez cada ação. */
+  /** People's names (`identity` module), to show who performed each action. */
   userNames(ids: string[]): Promise<Map<string, string>>;
   now?: () => Date;
 }
@@ -55,7 +55,7 @@ export function createAuditService(deps: AuditDeps) {
   return {
     record,
 
-    /** Uma página, do mais recente para o mais antigo. */
+    /** One page, newest first. */
     async page(
       ctx: TenantContext,
       cursor: string | undefined,
@@ -70,7 +70,7 @@ export function createAuditService(deps: AuditDeps) {
       const last = items.at(-1);
       return {
         items: items.map((r) => toEntry(r, names)),
-        // Veio mais um do que o pedido: há página seguinte, a começar depois do último.
+        // One more than requested came back: there is a next page, starting after the last one.
         ...(rows.length > limit && last
           ? { nextCursor: encodeCursor({ at: last.at, id: last.id }) }
           : {}),

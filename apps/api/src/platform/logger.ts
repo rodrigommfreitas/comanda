@@ -1,7 +1,7 @@
 import type { FastifyServerOptions } from 'fastify';
 import type { AppConfig } from '../config.ts';
 
-/** Logs estruturados (pino). Em desenvolvimento, legíveis; nos outros ambientes, JSON. */
+/** Structured logs (pino). Readable in development; JSON in the other environments. */
 export function loggerOptions(config: AppConfig): FastifyServerOptions['logger'] {
   if (config.NODE_ENV === 'test') return false;
   if (config.NODE_ENV === 'development') {

@@ -14,7 +14,7 @@ export const RegisterBody = Type.Object(
 );
 export type RegisterBody = Type.Static<typeof RegisterBody>;
 
-/** No login não se aplica o mínimo de 8: uma palavra-passe curta é só uma palavra-passe errada (401). */
+/** The minimum of 8 does not apply on login: a short password is just a wrong password (401). */
 export const LoginBody = Type.Object(
   {
     email: Email,
@@ -24,11 +24,11 @@ export const LoginBody = Type.Object(
 );
 export type LoginBody = Type.Static<typeof LoginBody>;
 
-/** "Esqueci-me da palavra-passe": a resposta é sempre 202, exista a conta ou não. */
+/** "I forgot my password": the response is always 202, whether the account exists or not. */
 export const PasswordResetRequest = Type.Object({ email: Email }, { additionalProperties: false });
 export type PasswordResetRequest = Type.Static<typeof PasswordResetRequest>;
 
-/** A nova palavra-passe, com o token do link (32 bytes em base64url). */
+/** The new password, with the link token (32 bytes in base64url). */
 export const PasswordResetConfirm = Type.Object(
   {
     token: Type.String({ pattern: '^[A-Za-z0-9_-]{43}$' }),
@@ -38,14 +38,14 @@ export const PasswordResetConfirm = Type.Object(
 );
 export type PasswordResetConfirm = Type.Static<typeof PasswordResetConfirm>;
 
-/** Apagar a conta pede a palavra-passe outra vez (uma sessão roubada não chega). */
+/** Deleting the account asks for the password again (a stolen session is not enough). */
 export const DeleteAccountBody = Type.Object(
   { password: Type.String({ minLength: 1, maxLength: 200 }) },
   { additionalProperties: false },
 );
 export type DeleteAccountBody = Type.Static<typeof DeleteAccountBody>;
 
-/** O utilizador como sai da API. O `passwordHash` existe só no Mongoose. */
+/** The user as it leaves the API. The `passwordHash` only exists in Mongoose. */
 export const PublicUser = Type.Object({
   id: Uuid,
   email: Type.String(),
@@ -71,7 +71,7 @@ export const StoreMembership = Type.Object({
 });
 export type StoreMembership = Type.Static<typeof StoreMembership>;
 
-/** Quem sou e onde tenho papéis. Os papéis são lidos da base de dados em cada pedido. */
+/** Who I am and where I have roles. Roles are read from the database on every request. */
 export const Me = Type.Object({
   user: PublicUser,
   organizations: Type.Array(OrgMembership),

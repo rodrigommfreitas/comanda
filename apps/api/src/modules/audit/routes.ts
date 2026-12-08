@@ -16,7 +16,7 @@ export function auditRoutes(service: AuditService, guards: Guards): FastifyPlugi
         schema: {
           tags,
           security,
-          summary: 'A auditoria da organização e de todas as suas lojas (por cursor)',
+          summary: 'The audit log of the organization and all its stores (by cursor)',
           params: OrgParams,
           querystring: PageQuery,
           response: { 200: AuditPage, ...errors },
@@ -37,7 +37,7 @@ export function auditRoutes(service: AuditService, guards: Guards): FastifyPlugi
         schema: {
           tags,
           security,
-          summary: 'A auditoria de uma loja (por cursor)',
+          summary: 'A store audit log (by cursor)',
           params: StoreParams,
           querystring: PageQuery,
           response: { 200: AuditPage, ...errors },

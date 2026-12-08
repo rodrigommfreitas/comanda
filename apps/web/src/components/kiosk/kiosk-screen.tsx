@@ -13,7 +13,7 @@ import { useInactivity } from '@/lib/use-inactivity';
 import { useOnline } from '@/lib/use-online';
 import { enterFullscreen, useWakeLock } from '@/lib/use-wake-lock';
 
-/** Depois de mostrar o número, o quiosque volta ao início sozinho. */
+/** After showing the number, the kiosk goes back to the start on its own. */
 const DONE_RESET_MS = 20_000;
 
 type Phase =
@@ -29,26 +29,26 @@ type Device =
   | { kind: 'offline' }
   | { kind: 'ready'; storeId: string; name: string };
 
-/** Um botão de toque: pelo menos 64 px de altura (plano, §4.2). */
+/** A touch button: at least 64 px tall (plan, §4.2). */
 const big =
   'min-h-16 rounded-xl px-6 text-xl font-semibold disabled:opacity-50 focus-visible:outline-4';
 const primary = `${big} bg-primary text-primary-foreground hover:bg-primary/90`;
 const secondary = `${big} border-2 bg-card hover:bg-accent`;
 
 /**
- * O quiosque: um ecrã emparelhado (dispositivo `kiosk`) que conhece a sua loja. O
- * servidor dá ao pedido o canal `kiosk` por ser este principal, e não por o corpo o dizer.
+ * The kiosk: a paired screen (`kiosk` device) that knows its store. The server gives the
+ * order the `kiosk` channel because of this principal, not because the body says so.
  */
 export function KioskScreen() {
   const [device, setDevice] = useState<Device>({ kind: 'loading' });
   const online = useOnline();
 
-  // Quem é este ecrã? Pergunta-se só enquanto não se sabe: um quiosque já a funcionar
-  // NÃO volta a perguntar quando a rede pisca (uma falha aí trocava o quiosque inteiro pelo
-  // ecrã "indisponível" e perdia o carrinho; com rede em baixo basta a faixa e os botões
-  // desligados). Sem rede no arranque (a página reabriu da cópia do Service Worker) fica
-  // "indisponível", e tenta-se outra vez quando a rede voltar. Só uma resposta do servidor
-  // (401) quer dizer "não emparelhado".
+  // Who is this screen? Asked only while unknown: a kiosk already running does NOT ask
+  // again when the network blinks (a failure there swapped the whole kiosk for the
+  // "unavailable" screen and lost the cart; with the network down the banner and the
+  // disabled buttons are enough). Offline at startup (the page reopened from the Service Worker copy)
+  // it shows "unavailable", and tries again when the network returns. Only a server
+  // response (401) means "not paired".
   const known = device.kind === 'ready' || device.kind === 'not-paired';
   useEffect(() => {
     if (!online || known) return;
@@ -113,9 +113,9 @@ function KioskOrdering({ storeId }: { storeId: string }) {
   useWakeLock();
   const online = useOnline();
 
-  // Relê-se também quando a rede volta (um menu que falhou, ou a cópia antiga).
+  // Also reread when the network comes back (a menu that failed, or the old copy).
   useEffect(() => {
-    // Sem rede, o Service Worker responde com a última cópia do menu.
+    // Offline, the Service Worker answers with the last copy of the menu.
     api.storeMenu(storeId).then(
       (m) => {
         setMenu(m);
@@ -124,16 +124,23 @@ function KioskOrdering({ storeId }: { storeId: string }) {
       () => setMenuFailed(true),
     );
   }, [storeId, menuVersion, online]);
+  // A failed menu read retries every 2 s while there is a network: the `online` event can
+  // fire before the network is usable again, and that first read fails (seen in the e2e).
+  useEffect(() => {
+    if (!menuFailed || !online) return;
+    const retry = setTimeout(() => setMenuVersion((v) => v + 1), 2000);
+    return () => clearTimeout(retry);
+  }, [menuFailed, online, menuVersion]);
 
   const stream = useEventStream(
     `/api/stores/${storeId}/stream?channels=menu`,
-    // Esgotar e novas versões do menu: volta a ler o menu.
+    // Sold-out changes and new menu versions: read the menu again.
     () => setMenuVersion((v) => v + 1),
     () => setMenuVersion((v) => v + 1),
   );
-  // Sem ligação ao servidor, não se aceitam pedidos que não se podem pagar. O menu continua
-  // à vista (em memória, ou a cópia do Service Worker), mas os botões de pagar desligam-se.
-  // `navigator.onLine` avisa logo que a rede cai; o SSE apanha o servidor parado com rede.
+  // Without a connection to the server, orders that cannot be paid are not accepted. The menu stays
+  // visible (in memory, or the Service Worker copy), but the pay buttons are disabled.
+  // `navigator.onLine` reports a dropped network right away; SSE catches a stopped server with a network.
   const unavailable = !online || menuFailed || stream === 'reconnecting';
 
   const { clear } = cart;
@@ -147,7 +154,7 @@ function KioskOrdering({ storeId }: { storeId: string }) {
     setPhase({ kind: 'welcome' });
   }, [clear]);
 
-  // Ninguém vê o pedido do cliente anterior: 60 s → "Ainda está aí?", 75 s → início.
+  // Nobody sees the previous customer's order: 60 s → "Ainda está aí?", 75 s → start.
   const warning = useInactivity(phase.kind !== 'welcome' && phase.kind !== 'done', reset);
   useEffect(() => {
     const dialog = stillThereRef.current;
@@ -156,7 +163,7 @@ function KioskOrdering({ storeId }: { storeId: string }) {
     if (!warning && dialog.open) dialog.close();
   }, [warning]);
 
-  // O ecrã do número volta ao início sozinho.
+  // The number screen goes back to the start on its own.
   useEffect(() => {
     if (phase.kind !== 'done') return;
     const timer = setTimeout(reset, DONE_RESET_MS);
@@ -164,7 +171,7 @@ function KioskOrdering({ storeId }: { storeId: string }) {
   }, [phase.kind, reset]);
 
   function start(chosen: Lang) {
-    enterFullscreen(); // precisa de um gesto do utilizador: este toque
+    enterFullscreen(); // needs a user gesture: this touch
     setLang(chosen);
     setPhase({ kind: 'fulfillment' });
   }
@@ -181,7 +188,7 @@ function KioskOrdering({ storeId }: { storeId: string }) {
       ...(atCounter ? { payAtCounter: true } : {}),
       expectedTotalCents,
     };
-    // Um toque repetido (ou uma falha de rede) reutiliza a chave: um só pedido.
+    // A repeated touch (or a network failure) reuses the key: a single order.
     const json = JSON.stringify(body);
     if (attempt.current?.body !== json) attempt.current = { body: json, key: crypto.randomUUID() };
 
@@ -211,7 +218,7 @@ function KioskOrdering({ storeId }: { storeId: string }) {
     setPending(true);
     setError(null);
     try {
-      // O terminal simulado é o mesmo fornecedor do online: o webhook decide, não o ecrã.
+      // The simulated terminal is the same provider as online: the webhook decides, not the screen.
       const result = await api.fakeDecision(phase.intentId, { outcome });
       if (result.status === 'succeeded') setPhase({ kind: 'done', order: phase.order, paid: true });
       else setPhase({ ...phase, declined: true });

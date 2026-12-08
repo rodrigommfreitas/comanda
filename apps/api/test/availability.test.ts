@@ -4,7 +4,7 @@ import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { pairDevice } from './helpers/devices.ts';
 import { orderBody, seedOrg, type SeededOrg } from './helpers/seed.ts';
 
-describe('esgotar produtos', () => {
+describe('sold-out products', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   beforeAll(async () => {
@@ -27,7 +27,7 @@ describe('esgotar produtos', () => {
   const product = (res: Awaited<ReturnType<typeof menu>>) =>
     res.json().categories[0].products.find((p: { id: string }) => p.id === org.catalog.productId);
 
-  it('o caixa esgota: o menu mostra-o, o ETag muda, e o canal menu é avisado', async () => {
+  it('shows a product the cashier marks sold out on the menu, changes the ETag and notifies the menu channel', async () => {
     const before = await menu();
     expect(product(before).soldOut).toBe(false);
     const handler = vi.fn();
@@ -36,14 +36,14 @@ describe('esgotar produtos', () => {
     expect((await set(true, org.cashier.headers)).json()).toMatchObject({
       soldOut: [org.catalog.productId],
       disabled: [],
-      // A caixa esgota, mas não desativa.
+      // The cashier marks it sold out, but does not disable it.
       canToggle: false,
     });
     const after = await menu({ 'if-none-match': String(before.headers.etag) });
-    expect(after.statusCode).toBe(200); // o ETag antigo já não serve
+    expect(after.statusCode).toBe(200); // the old ETag no longer matches
     expect(product(after).soldOut).toBe(true);
     await vi.waitFor(() =>
-      // O evento chega com o seu número na loja (`seq`, para a retoma).
+      // The event carries its per-store number (`seq`, for resuming).
       expect(handler).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'product.availability',
@@ -53,7 +53,7 @@ describe('esgotar produtos', () => {
     );
   });
 
-  it('um pedido com um produto esgotado → 422; repor volta a deixar pedir', async () => {
+  it('returns 422 for an order with a sold-out product, and accepts it again once restocked', async () => {
     await set(true, org.cashier.headers);
     const order = () =>
       ctx.app.inject({
@@ -69,14 +69,14 @@ describe('esgotar produtos', () => {
     expect((await order()).statusCode).toBe(201);
   });
 
-  it('um KDS emparelhado pode esgotar; um ecrã de estado não (403)', async () => {
+  it('lets a paired KDS mark sold out, and returns 403 to a status board', async () => {
     const kds = await pairDevice(ctx.app, org.owner, org.storeId, 'kds_assembly');
     expect((await set(true, kds.headers)).statusCode).toBe(200);
     expect((await set(false, org.device.headers)).statusCode).toBe(403);
     await set(false, kds.headers);
   });
 
-  it('um produto que não está no menu da loja → 404', async () => {
+  it('returns 404 for a product that is not on the store menu', async () => {
     expect((await set(true, org.cashier.headers, randomUUID())).statusCode).toBe(404);
   });
 });

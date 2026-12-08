@@ -5,10 +5,10 @@ import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { pairDevice, type PairedDevice } from './helpers/devices.ts';
 import { orderBody, placeOrder, seedOrg, type SeededOrg } from './helpers/seed.ts';
 
-/** O total do produto do seed, sem extras. */
+/** The total of the seed product, with no extras. */
 const TOTAL = 750;
 
-describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
+describe('counter and kiosk: channel, queue and payment at the counter', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   let other: SeededOrg;
@@ -60,8 +60,8 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       headers: org.cashier.headers,
     });
 
-  describe('o canal vem de quem pede, nunca do corpo', () => {
-    it('a caixa regista um pedido `pos`, sem cookie do pedido e com 10 min para pagar', async () => {
+  describe('the channel comes from the requester, never from the body', () => {
+    it('records a `pos` order at the counter, with no order cookie and 10 min to pay', async () => {
       const res = await atCounter(org.cashier.headers, body({ customer: undefined }));
       expect(res.statusCode, res.body).toBe(201);
       const order = res.json();
@@ -69,11 +69,11 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       expect(order.customerName).toBe('');
       expect(res.cookies.find((c) => c.name === 'comanda_order')).toBeUndefined();
       const window = Date.parse(order.expiresAt) - Date.parse(order.createdAt);
-      // `createdAt` é do Mongoose, alguns milissegundos depois do relógio do serviço.
+      // `createdAt` comes from Mongoose, a few milliseconds after the service clock.
       expect(Math.abs(window - 10 * 60 * 1000)).toBeLessThan(1000);
     });
 
-    it('o quiosque emparelhado cria um pedido `kiosk`, sem nome nem email', async () => {
+    it('creates a `kiosk` order from a paired kiosk, with no name or email', async () => {
       const res = await publicOrder(
         kiosk.headers,
         body({ customer: undefined, payAtCounter: true }),
@@ -81,35 +81,35 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       expect(res.statusCode, res.body).toBe(201);
       expect(res.json().channel).toBe('kiosk');
       expect(res.json().payAtCounter).toBe(true);
-      // O cookie do pedido existe (para "pagar aqui"), mas dura pouco.
+      // The order cookie exists (for "pay here"), but it is short-lived.
       const cookie = res.cookies.find((c) => c.name === 'comanda_order');
       expect(cookie?.maxAge).toBe(30 * 60);
     });
 
-    it('um convidado faz um pedido `online`, que exige o email', async () => {
+    it('creates an `online` order for a guest, which requires the email', async () => {
       const ok = await publicOrder({}, body());
       expect(ok.json().channel).toBe('online');
       const noEmail = await publicOrder({}, body({ customer: { name: 'Ana' } }));
       expect(noEmail.statusCode).toBe(400);
     });
 
-    it('"pagar na caixa" só existe no quiosque', async () => {
+    it('accepts "pay at the counter" only from the kiosk', async () => {
       expect((await publicOrder({}, body({ payAtCounter: true }))).statusCode).toBe(400);
       expect((await atCounter(org.cashier.headers, body({ payAtCounter: true }))).statusCode).toBe(
         400,
       );
     });
 
-    it('um ecrã que não é quiosque não pede (403); um de outra loja não vê a loja (404)', async () => {
+    it('returns 403 to a screen that is not a kiosk, and 404 to one from another store', async () => {
       const board = await publicOrder(org.device.headers, body());
       expect(board.statusCode).toBe(403);
       const foreign = await publicOrder(other.device.headers, body());
       expect(foreign.statusCode).toBe(404);
     });
 
-    it('a rota da caixa: sem sessão 401, quiosque 403, sem papel 404, cozinha 403', async () => {
+    it('returns 401 without a session, 403 to the kiosk, 404 without a role and 403 to the kitchen on the counter route', async () => {
       expect((await atCounter({})).statusCode).toBe(401);
-      // O quiosque tem `order:create`, mas a caixa é de pessoas.
+      // The kiosk has `order:create`, but the counter is for people.
       expect((await atCounter(kiosk.headers)).statusCode).toBe(403);
       const stranger = await registerUser(ctx.app, 'Cliente');
       expect((await atCounter(stranger.headers)).statusCode).toBe(404);
@@ -117,8 +117,8 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
     });
   });
 
-  describe('as filas da caixa', () => {
-    it('a aguardar: os da caixa e os do quiosque com "pagar na caixa"; nunca os online', async () => {
+  describe('counter queues', () => {
+    it('lists counter orders and kiosk "pay at the counter" orders as waiting, never online ones', async () => {
       const pos = (await atCounter(org.cashier.headers)).json();
       const counterKiosk = (
         await publicOrder(kiosk.headers, body({ customer: undefined, payAtCounter: true }))
@@ -134,7 +134,7 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       expect(ids).not.toContain(online.id);
     });
 
-    it('a cozinha não vê as filas da caixa (403)', async () => {
+    it('returns 403 when the kitchen reads the counter queues', async () => {
       const res = await ctx.app.inject({
         method: 'GET',
         url: `/api/stores/${org.storeId}/pos`,
@@ -144,10 +144,10 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
     });
   });
 
-  describe('receber na caixa', () => {
+  describe('receiving at the counter', () => {
     const newCounterOrder = async () => (await atCounter(org.cashier.headers)).json();
 
-    it('em dinheiro calcula o troco, marca pago e cria os tickets', async () => {
+    it('computes the change for cash, marks the order paid and creates the tickets', async () => {
       const published = vi.spyOn(ctx.bus, 'publish');
       const order = await newCounterOrder();
       const res = await pay(order.id, org.cashier.headers, {
@@ -158,7 +158,7 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       expect(res.json().changeCents).toBe(1000 - TOTAL);
       expect(res.json().order.status).toBe('paid');
       expect(res.json().order.tickets).toHaveLength(1);
-      // A cozinha e a caixa são avisadas, como num pagamento online.
+      // The kitchen and the counter are notified, as with an online payment.
       const channels = published.mock.calls.map(([channel]) => channel);
       expect(channels).toContain(`position:${org.storeId}:${org.catalog.stationTypeId}`);
       expect(channels).toContain(`pos:${org.storeId}`);
@@ -168,7 +168,7 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       expect(awaiting).not.toContain(order.id);
     });
 
-    it('multibanco e MB Way: sem troco', async () => {
+    it('gives no change for card and MB Way', async () => {
       for (const method of ['card', 'mbway']) {
         const order = await newCounterOrder();
         const res = await pay(order.id, org.cashier.headers, { method });
@@ -177,7 +177,7 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       }
     });
 
-    it('o pedido do quiosque com "pagar na caixa" recebe-se igual', async () => {
+    it('receives a kiosk "pay at the counter" order the same way', async () => {
       const order = (
         await publicOrder(kiosk.headers, body({ customer: undefined, payAtCounter: true }))
       ).json();
@@ -185,7 +185,7 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       expect(res.statusCode, res.body).toBe(200);
     });
 
-    it('valor entregue a menos → 422; dinheiro sem valor → 400; método inventado → 400', async () => {
+    it('returns 422 for too little tendered, and 400 for cash without an amount or an invented method', async () => {
       const order = await newCounterOrder();
       const short = await pay(order.id, org.cashier.headers, {
         method: 'cash',
@@ -199,13 +199,13 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       expect(awaiting).toContain(order.id);
     });
 
-    it('um pedido já pago → 409', async () => {
+    it('returns 409 for an order that is already paid', async () => {
       const order = await newCounterOrder();
       expect((await pay(order.id, org.cashier.headers, { method: 'card' })).statusCode).toBe(200);
       expect((await pay(order.id, org.cashier.headers, { method: 'card' })).statusCode).toBe(409);
     });
 
-    it('duas caixas ao mesmo tempo: exatamente um 200 e um 409', async () => {
+    it('returns exactly one 200 and one 409 when two counters receive at the same time', async () => {
       const order = await newCounterOrder();
       const results = await Promise.all([
         pay(order.id, org.cashier.headers, { method: 'card' }),
@@ -214,7 +214,7 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       expect(results.map((r) => r.statusCode).sort()).toEqual([200, 409]);
     });
 
-    it('sem sessão 401; quiosque 403; cozinha 403; outra organização 404', async () => {
+    it('returns 401 without a session, 403 to the kiosk and the kitchen, and 404 to another organization', async () => {
       const order = await newCounterOrder();
       const card = { method: 'card' };
       expect((await pay(order.id, {}, card)).statusCode).toBe(401);
@@ -223,7 +223,7 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       expect((await pay(order.id, other.cashier.headers, card)).statusCode).toBe(404);
     });
 
-    it('pronto → aparece em "prontos"; entregue → sai', async () => {
+    it('shows a ready order under "ready" and removes it once collected', async () => {
       const order = await newCounterOrder();
       await pay(order.id, org.cashier.headers, { method: 'card' });
       const kitchenDoes = (action: string) =>
@@ -250,7 +250,7 @@ describe('caixa e quiosque: canal, fila e pagamento ao balcão', () => {
       expect(await ready()).not.toContain(order.id);
     });
 
-    it('um pedido online por pagar também se pode pagar na caixa', async () => {
+    it('accepts counter payment for an unpaid online order too', async () => {
       const order = await placeOrder(ctx.app, org.storeId, org.catalog);
       const res = await pay(order.id, org.cashier.headers, {
         method: 'cash',

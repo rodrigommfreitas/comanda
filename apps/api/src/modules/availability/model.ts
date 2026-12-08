@@ -1,17 +1,17 @@
 import mongoose, { Schema } from 'mongoose';
 
 /**
- * Privado ao módulo `availability`: um documento por loja (_id = storeId) com os produtos
- * esgotados. O plano (§7) punha a lista em `stores`, mas essa coleção é do `tenancy`
- * (ADR 0003). A lista é limitada pelo tamanho do catálogo e lida em cada menu.
- * `version` sobe a cada mudança: entra no ETag do menu.
+ * Private to the `availability` module: one document per store (_id = storeId) with the
+ * sold-out products. The plan (§7) put the list in `stores`, but that collection belongs to
+ * `tenancy` (ADR 0003). The list is bounded by the catalog size and read on every menu.
+ * `version` goes up on every change: it is part of the menu ETag.
  */
 const availabilitySchema = new Schema(
   {
     _id: { type: String, required: true },
     organizationId: { type: String, required: true },
     soldOut: { type: [String], default: [] },
-    /** Os produtos do catálogo que esta loja não serve (a política da cadeia deixa). */
+    /** The catalog products this store does not serve (the chain policy allows it). */
     disabled: { type: [String], default: [] },
     version: { type: Number, required: true, default: 0 },
   },

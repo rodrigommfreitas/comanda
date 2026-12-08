@@ -26,13 +26,13 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 /**
- * Backoffice provisório: quem sou, as minhas organizações e lojas, e criar ambas.
- * Esconder um formulário aqui é só conforto: quem decide é o servidor (403).
+ * Provisional backoffice: who I am, my organizations and stores, and creating both.
+ * Hiding a form here is only a convenience: the server decides (403).
  */
 export function AdminHome() {
   const router = useRouter();
   const [state, setState] = useState<State>({ kind: 'loading' });
-  // Mudar a versão volta a carregar o `me` (depois de criar uma organização).
+  // Changing the version reloads `me` (after creating an organization).
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
@@ -289,7 +289,7 @@ function CreateStoreForm({ orgId, onCreated }: { orgId: string; onCreated: () =>
   );
 }
 
-/** Os produtos que a loja serve, num <details> nativo (só abre quando se precisa). */
+/** The products the store serves, in a native <details> (only opened when needed). */
 function ProductsDetails({ storeId, storeName }: { storeId: string; storeName: string }) {
   return (
     <details className="mt-1">
@@ -301,7 +301,7 @@ function ProductsDetails({ storeId, storeName }: { storeId: string; storeName: s
   );
 }
 
-/** Os dispositivos de uma loja, fechados num <details> nativo para não encher a página. */
+/** A store's devices, closed in a native <details> so they do not fill the page. */
 function DevicesDetails({ storeId, storeName }: { storeId: string; storeName: string }) {
   return (
     <details className="mt-1 mb-2">
@@ -314,8 +314,8 @@ function DevicesDetails({ storeId, storeName }: { storeId: string; storeName: st
 }
 
 /**
- * As páginas da loja a que este papel tem acesso. Esconder uma ligação é só conforto: a
- * rota responde 403 na mesma.
+ * The store pages this role has access to. Hiding a link is only a convenience: the
+ * route answers 403 anyway.
  */
 function StoreLinks({
   storeId,

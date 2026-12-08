@@ -3,7 +3,7 @@
   "info": {
     "title": "Comanda API",
     "version": "0.1.0",
-    "description": "Pedidos e cozinha em tempo real para cadeias de serviço rápido."
+    "description": "Real-time ordering and kitchen platform for quick-service chains."
   },
   "components": {
     "securitySchemes": {
@@ -18,7 +18,7 @@
   "paths": {
     "/api/health": {
       "get": {
-        "summary": "O processo está vivo",
+        "summary": "The process is alive",
         "tags": [
           "plataforma"
         ],
@@ -108,7 +108,7 @@
     },
     "/api/ready": {
       "get": {
-        "summary": "As dependências estão acessíveis",
+        "summary": "The dependencies are reachable",
         "tags": [
           "plataforma"
         ],
@@ -284,7 +284,7 @@
     },
     "/api/auth/register": {
       "post": {
-        "summary": "Cria uma conta e abre a sessão",
+        "summary": "Creates an account and opens the session",
         "tags": [
           "contas e sessão"
         ],
@@ -628,7 +628,7 @@
     },
     "/api/auth/login": {
       "post": {
-        "summary": "Abre uma sessão (cookie httpOnly)",
+        "summary": "Opens a session (httpOnly cookie)",
         "tags": [
           "contas e sessão"
         ],
@@ -1020,7 +1020,7 @@
     },
     "/api/auth/logout": {
       "post": {
-        "summary": "Termina a sessão deste browser (sempre 204)",
+        "summary": "Ends this browser's session (always 204)",
         "tags": [
           "contas e sessão"
         ],
@@ -1087,7 +1087,7 @@
     },
     "/api/auth/password-reset": {
       "post": {
-        "summary": "Envia um link para escolher uma nova palavra-passe (sempre 202)",
+        "summary": "Sends a link to choose a new password (always 202)",
         "tags": [
           "contas e sessão"
         ],
@@ -1284,7 +1284,7 @@
     },
     "/api/auth/password-reset/confirm": {
       "post": {
-        "summary": "Muda a palavra-passe com o token do email e termina todas as sessões",
+        "summary": "Changes the password with the emailed token and ends every session",
         "tags": [
           "contas e sessão"
         ],
@@ -1539,7 +1539,7 @@
     },
     "/api/auth/me": {
       "get": {
-        "summary": "Quem sou e onde tenho papéis",
+        "summary": "Who I am and where I have roles",
         "tags": [
           "contas e sessão"
         ],
@@ -1747,7 +1747,7 @@
     },
     "/api/me": {
       "delete": {
-        "summary": "Apaga a minha conta (pede a palavra-passe outra vez)",
+        "summary": "Deletes my account (asks for the password again)",
         "tags": [
           "contas e sessão"
         ],
@@ -2003,7 +2003,7 @@
     },
     "/api/me/sessions": {
       "get": {
-        "summary": "As minhas sessões abertas (e qual é a deste browser)",
+        "summary": "My open sessions (and which one is this browser's)",
         "tags": [
           "contas e sessão"
         ],
@@ -2166,7 +2166,7 @@
         }
       },
       "delete": {
-        "summary": "Termina todas as outras sessões (fica só a deste browser)",
+        "summary": "Ends every other session (only this browser's remains)",
         "tags": [
           "contas e sessão"
         ],
@@ -2292,7 +2292,7 @@
     },
     "/api/me/sessions/{id}": {
       "delete": {
-        "summary": "Termina uma das minhas sessões (a deste browser também apaga o cookie)",
+        "summary": "Ends one of my sessions (this browser's also clears the cookie)",
         "tags": [
           "contas e sessão"
         ],
@@ -2537,7 +2537,7 @@
     },
     "/api/orgs": {
       "post": {
-        "summary": "Cria uma organização; quem a cria fica dono",
+        "summary": "Creates an organization; the creator becomes the owner",
         "tags": [
           "organizações e lojas"
         ],
@@ -3069,7 +3069,7 @@
         }
       },
       "patch": {
-        "summary": "Altera o nome ou a política das lojas (o slug não muda)",
+        "summary": "Changes the name or the store policy (the slug does not change)",
         "tags": [
           "organizações e lojas"
         ],
@@ -3377,7 +3377,7 @@
     },
     "/api/orgs/{oid}/stores": {
       "post": {
-        "summary": "Cria uma loja na organização",
+        "summary": "Creates a store in the organization",
         "tags": [
           "organizações e lojas"
         ],
@@ -3819,7 +3819,7 @@
         }
       },
       "get": {
-        "summary": "As lojas da organização a que quem pede tem acesso",
+        "summary": "The organization stores the requester has access to",
         "tags": [
           "organizações e lojas"
         ],
@@ -4317,7 +4317,7 @@
         }
       },
       "patch": {
-        "summary": "Altera nome, fuso ou prefixo dos números (o slug não muda)",
+        "summary": "Changes the name, time zone or order number prefix (the slug does not change)",
         "tags": [
           "organizações e lojas"
         ],
@@ -5026,7 +5026,7 @@
     },
     "/api/orgs/{oid}/invites": {
       "post": {
-        "summary": "Convida para um papel na organização (a ligação vem uma só vez)",
+        "summary": "Invites to an organization role (the link is returned only once)",
         "tags": [
           "equipa"
         ],
@@ -5393,7 +5393,7 @@
     },
     "/api/orgs/{oid}/members/{uid}": {
       "delete": {
-        "summary": "Remove da organização e corta já as suas ligações em tempo real",
+        "summary": "Removes from the organization and cuts their real-time connections at once",
         "tags": [
           "equipa"
         ],
@@ -6029,7 +6029,7 @@
     },
     "/api/stores/{sid}/invites": {
       "post": {
-        "summary": "Convida para a loja (um gerente de loja só para caixa ou cozinha)",
+        "summary": "Invites to the store (a store manager only for cashier or kitchen)",
         "tags": [
           "equipa"
         ],
@@ -6396,7 +6396,7 @@
     },
     "/api/stores/{sid}/members/{uid}": {
       "delete": {
-        "summary": "Remove da loja e corta já as suas ligações nesta loja",
+        "summary": "Removes from the store and cuts their connections in this store at once",
         "tags": [
           "equipa"
         ],
@@ -6650,7 +6650,7 @@
     },
     "/api/invites/{token}": {
       "get": {
-        "summary": "O que o convite dá (sem o email convidado); 410 se usado ou expirado",
+        "summary": "What the invite grants (without the invited email); 410 if used or expired",
         "tags": [
           "equipa"
         ],
@@ -6908,7 +6908,7 @@
     },
     "/api/invites/{token}/accept": {
       "post": {
-        "summary": "Aceita o convite (só a conta com o email convidado); renova a sessão",
+        "summary": "Accepts the invite (only the account with the invited email); renews the session",
         "tags": [
           "equipa"
         ],
@@ -8219,7 +8219,7 @@
         }
       },
       "delete": {
-        "summary": "Só se não tiver produtos ativos",
+        "summary": "Only if it has no active products",
         "tags": [
           "catálogo"
         ],
@@ -9377,7 +9377,7 @@
         }
       },
       "delete": {
-        "summary": "Só se não tiver produtos ativos",
+        "summary": "Only if it has no active products",
         "tags": [
           "catálogo"
         ],
@@ -9685,7 +9685,7 @@
     },
     "/api/stores/{sid}/stations": {
       "get": {
-        "summary": "As posições da cozinha, para o KDS da loja",
+        "summary": "The kitchen stations, for the store KDS",
         "tags": [
           "catálogo"
         ],
@@ -10813,7 +10813,7 @@
     },
     "/api/stores/{sid}/price-list": {
       "put": {
-        "summary": "Atribui uma tabela de preços à loja",
+        "summary": "Assigns a price list to the store",
         "tags": [
           "preços"
         ],
@@ -11702,7 +11702,7 @@
         }
       },
       "post": {
-        "summary": "Cria um produto (sem preços: ver PUT …/prices)",
+        "summary": "Creates a product (without prices: see PUT …/prices)",
         "tags": [
           "catálogo"
         ],
@@ -12991,7 +12991,7 @@
         }
       },
       "put": {
-        "summary": "Substitui o produto; os preços mantêm-se",
+        "summary": "Replaces the product; prices are kept",
         "tags": [
           "catálogo"
         ],
@@ -13774,7 +13774,7 @@
         }
       },
       "delete": {
-        "summary": "Arquiva (as versões já publicadas não mudam)",
+        "summary": "Archives it (already published versions do not change)",
         "tags": [
           "catálogo"
         ],
@@ -14028,7 +14028,7 @@
     },
     "/api/orgs/{oid}/products/{pid}/prices": {
       "put": {
-        "summary": "Substitui os preços do produto e das opções, por tabela",
+        "summary": "Replaces the product and option prices, per price list",
         "tags": [
           "preços"
         ],
@@ -14679,7 +14679,7 @@
     },
     "/api/orgs/{oid}/products/{pid}/image": {
       "put": {
-        "summary": "Põe ou troca a foto (JPEG, PNG ou WebP até 5 MB, no corpo em bruto)",
+        "summary": "Sets or replaces the image (JPEG, PNG or WebP up to 5 MB, as the raw body)",
         "tags": [
           "catálogo"
         ],
@@ -15325,7 +15325,7 @@
         }
       },
       "delete": {
-        "summary": "Tira a foto do rascunho (as versões publicadas mantêm a sua)",
+        "summary": "Removes the image from the draft (published versions keep theirs)",
         "tags": [
           "catálogo"
         ],
@@ -15841,7 +15841,7 @@
     },
     "/api/images/{imageId}/{file}": {
       "get": {
-        "summary": "Uma largura de uma foto (WebP), com cache de um ano",
+        "summary": "One width of an image (WebP), cached for a year",
         "tags": [
           "menu público"
         ],
@@ -16112,7 +16112,7 @@
     },
     "/api/orgs/{oid}/menu-versions": {
       "get": {
-        "summary": "As 50 versões mais recentes",
+        "summary": "The 50 most recent versions",
         "tags": [
           "versões do menu"
         ],
@@ -16438,7 +16438,7 @@
         }
       },
       "post": {
-        "summary": "Publica o rascunho como versão imutável: já, ou agendada (effectiveFrom)",
+        "summary": "Publishes the draft as an immutable version: now, or scheduled (effectiveFrom)",
         "tags": [
           "versões do menu"
         ],
@@ -16826,7 +16826,7 @@
     },
     "/api/orgs/{oid}/menu-versions/{vid}/cancel": {
       "post": {
-        "summary": "Cancela uma versão agendada (antes da hora; depois, 409)",
+        "summary": "Cancels a scheduled version (before its time; afterwards, 409)",
         "tags": [
           "versões do menu"
         ],
@@ -17206,7 +17206,7 @@
     },
     "/api/orgs/{oid}/menu-versions/{vid}/restore": {
       "post": {
-        "summary": "Repõe uma versão que já esteve em vigor (publica uma cópia, em vigor já)",
+        "summary": "Restores a version that was once active (publishes a copy, active now)",
         "tags": [
           "versões do menu"
         ],
@@ -18146,7 +18146,7 @@
     },
     "/api/orgs/{oid}/menu-preview": {
       "get": {
-        "summary": "O menu \"como o cliente vê\" numa loja, do rascunho ou de uma versão",
+        "summary": "The menu \"as the customer sees it\" in a store, from the draft or a version",
         "tags": [
           "versões do menu"
         ],
@@ -18751,7 +18751,7 @@
     },
     "/api/stores/{sid}/menu": {
       "get": {
-        "summary": "O mesmo menu, pelo id da loja (quiosque, caixa, KDS), com ETag e 304",
+        "summary": "The same menu, by store id (kiosk, counter, KDS), with ETag and 304",
         "tags": [
           "menu público"
         ],
@@ -19146,7 +19146,7 @@
     },
     "/api/menus/{orgSlug}/{storeSlug}": {
       "get": {
-        "summary": "Menu ativo da loja, com os preços da sua tabela (ETag e 304)",
+        "summary": "The store's active menu, with its price list prices (ETag and 304)",
         "tags": [
           "menu público"
         ],
@@ -19550,7 +19550,7 @@
     },
     "/api/stores/{sid}/kitchen": {
       "get": {
-        "summary": "A fila de uma posição: pedidos em curso com um ticket dela",
+        "summary": "A station queue: orders in progress with one of its tickets",
         "tags": [
           "cozinha e balcão"
         ],
@@ -20522,7 +20522,7 @@
     },
     "/api/stores/{sid}/assembly": {
       "get": {
-        "summary": "A montagem: pedidos pagos, em preparação e prontos",
+        "summary": "Assembly: paid, preparing and ready orders",
         "tags": [
           "cozinha e balcão"
         ],
@@ -21170,7 +21170,7 @@
     },
     "/api/stores/{sid}/board": {
       "get": {
-        "summary": "O ecrã de estado: só números",
+        "summary": "The status board: numbers only",
         "tags": [
           "cozinha e balcão"
         ],
@@ -21412,7 +21412,7 @@
     },
     "/api/orders/{id}/tickets/{stationTypeId}/transitions": {
       "post": {
-        "summary": "Avança o ticket de uma posição (start, done, undo até 60 s)",
+        "summary": "Advances a station's ticket (start, done, undo within 60 s)",
         "tags": [
           "cozinha e balcão"
         ],
@@ -22898,7 +22898,7 @@
     },
     "/api/stores/{sid}/orders": {
       "get": {
-        "summary": "Os pedidos da loja, do mais recente para o mais antigo (por cursor)",
+        "summary": "The store's orders, newest first (by cursor)",
         "tags": [
           "pedidos"
         ],
@@ -24849,7 +24849,7 @@
     },
     "/api/stores/{sid}/pos/orders": {
       "post": {
-        "summary": "A caixa regista um pedido ao balcão (fica por pagar até se cobrar)",
+        "summary": "The counter records an order (unpaid until charged)",
         "tags": [
           "caixa"
         ],
@@ -26139,7 +26139,7 @@
     },
     "/api/stores/{sid}/pos": {
       "get": {
-        "summary": "As filas da caixa: a aguardar pagamento e prontos a entregar",
+        "summary": "The counter queues: awaiting payment and ready to hand over",
         "tags": [
           "caixa"
         ],
@@ -27179,7 +27179,7 @@
     },
     "/api/me/orders": {
       "get": {
-        "summary": "Os meus pedidos (feitos com esta conta), em todas as cadeias, por cursor",
+        "summary": "My orders (placed with this account), across all chains, by cursor",
         "tags": [
           "contas e sessão"
         ],
@@ -27827,7 +27827,7 @@
     },
     "/api/orders/{id}": {
       "get": {
-        "summary": "Detalhe do pedido: o cliente que o fez, ou a equipa da loja",
+        "summary": "Order detail: the customer who placed it, or the store staff",
         "tags": [
           "pedidos"
         ],
@@ -28351,7 +28351,7 @@
     },
     "/api/orders/{id}/counter-payments": {
       "post": {
-        "summary": "A caixa regista um pagamento recebido (dinheiro com troco, multibanco, MB Way)",
+        "summary": "The counter records a received payment (cash with change, card, MB Way)",
         "tags": [
           "caixa"
         ],
@@ -29167,7 +29167,7 @@
     },
     "/api/orders/{id}/refunds": {
       "post": {
-        "summary": "Reembolso parcial, com motivo (o total devolvido nunca passa o total)",
+        "summary": "Partial refund, with a reason (the refunded total never exceeds the total)",
         "tags": [
           "pagamentos"
         ],
@@ -29938,7 +29938,7 @@
     },
     "/api/orders/{id}/payments": {
       "post": {
-        "summary": "Começa o pagamento do pedido (só quem o fez)",
+        "summary": "Starts paying the order (only whoever placed it)",
         "tags": [
           "pagamentos"
         ],
@@ -30554,7 +30554,7 @@
     },
     "/api/fake-provider/intents/{intentId}/decision": {
       "post": {
-        "summary": "O cliente aceita ou recusa: o fornecedor assina e chama o webhook",
+        "summary": "The customer approves or declines: the provider signs and calls the webhook",
         "tags": [
           "fornecedor simulado"
         ],
@@ -30889,7 +30889,7 @@
     },
     "/api/orgs/{oid}/audit": {
       "get": {
-        "summary": "A auditoria da organização e de todas as suas lojas (por cursor)",
+        "summary": "The audit log of the organization and all its stores (by cursor)",
         "tags": [
           "auditoria"
         ],
@@ -31367,7 +31367,7 @@
     },
     "/api/stores/{sid}/audit": {
       "get": {
-        "summary": "A auditoria de uma loja (por cursor)",
+        "summary": "A store audit log (by cursor)",
         "tags": [
           "auditoria"
         ],
@@ -31845,7 +31845,7 @@
     },
     "/api/stores/{sid}/reports/summary": {
       "get": {
-        "summary": "Vendas, canais, horas, dias, produtos e tempos de uma loja",
+        "summary": "Sales, channels, hours, days, products and times of a store",
         "tags": [
           "relatórios"
         ],
@@ -32429,7 +32429,7 @@
     },
     "/api/orgs/{oid}/reports/summary": {
       "get": {
-        "summary": "O mesmo para a cadeia (todas as lojas, ou uma com ?store=)",
+        "summary": "The same for the chain (all stores, or one with ?store=)",
         "tags": [
           "relatórios"
         ],
@@ -33317,7 +33317,7 @@
     },
     "/api/stores/{sid}/availability/{productId}": {
       "put": {
-        "summary": "Esgota ou repõe um produto nesta loja (em direto em todos os canais)",
+        "summary": "Marks a product sold out or restocks it in this store (live on every channel)",
         "tags": [
           "disponibilidade"
         ],
@@ -33965,7 +33965,7 @@
     },
     "/api/devices/pairings": {
       "post": {
-        "summary": "Um ecrã por emparelhar pede um código de 6 dígitos (válido 10 min)",
+        "summary": "An unpaired screen asks for a 6-digit code (valid for 10 min)",
         "tags": [
           "dispositivos"
         ],
@@ -34107,7 +34107,7 @@
     },
     "/api/devices/pairings/claim": {
       "post": {
-        "summary": "O ecrã aprovado recebe a SUA credencial (uma só vez)",
+        "summary": "The approved screen receives ITS credential (once)",
         "tags": [
           "dispositivos"
         ],
@@ -34398,7 +34398,7 @@
     },
     "/api/devices/me": {
       "get": {
-        "summary": "O próprio ecrã: o que é e de que loja (404 para pessoas)",
+        "summary": "The screen itself: what it is and which store (404 for people)",
         "tags": [
           "dispositivos"
         ],
@@ -34581,7 +34581,7 @@
     },
     "/api/stores/{sid}/devices": {
       "post": {
-        "summary": "Aprova o código de um ecrã e diz o que ele é",
+        "summary": "Approves a screen code and says what it is",
         "tags": [
           "dispositivos"
         ],
@@ -35510,7 +35510,7 @@
     },
     "/api/stores/{sid}/devices/{id}": {
       "delete": {
-        "summary": "Revoga: a credencial deixa de valer e as ligações abertas fecham-se",
+        "summary": "Revokes: the credential stops working and open connections close",
         "tags": [
           "dispositivos"
         ],
@@ -35764,7 +35764,7 @@
     },
     "/api/stores/{sid}/stream": {
       "get": {
-        "summary": "Uma ligação SSE por ecrã, com vários canais da loja",
+        "summary": "One SSE connection per screen, with several store channels",
         "tags": [
           "tempo real"
         ],
@@ -36013,7 +36013,7 @@
     },
     "/api/orders/{id}/stream": {
       "get": {
-        "summary": "O estado do pedido em direto (o cliente que o fez, ou a equipa da loja)",
+        "summary": "The order status live (the customer who placed it, or the store staff)",
         "tags": [
           "tempo real"
         ],
@@ -36143,7 +36143,7 @@
     },
     "/api/devices/pairings/stream": {
       "get": {
-        "summary": "O ecrã por emparelhar espera aqui pelo `pairing.approved`",
+        "summary": "The unpaired screen waits here for `pairing.approved`",
         "tags": [
           "tempo real"
         ],

@@ -20,7 +20,7 @@ const MODE_LABEL: Record<string, string> = {
 
 const isAllergen = (code: string): code is Allergen => code in ALLERGEN_LABEL;
 
-/** O valor de um campo em texto para pessoas (os alérgenos e os modos vêm como códigos). */
+/** A field's value as text for people (allergens and modes come as codes). */
 function show(field: FieldChange['field'], value: string | undefined): string {
   if (value === undefined || value === '') return '—';
   if (field === 'image') return 'foto';
@@ -35,8 +35,8 @@ function show(field: FieldChange['field'], value: string | undefined): string {
 }
 
 /**
- * O que muda entre duas versões, em listas (e uma tabela para os preços). Só leitura:
- * nenhum elemento interativo.
+ * What changes between two versions, in lists (and a table for the prices). Read-only:
+ * no interactive element.
  */
 export function DiffView({ diff, currency }: { diff: MenuDiff; currency: string }) {
   const money = (cents: number | undefined) =>

@@ -8,8 +8,8 @@ declare module 'vitest' {
 }
 
 /**
- * Replica set e não um servidor simples: as transações (pagamentos, publicar menu) só
- * existem em replica set, e queremos testar contra o mesmo que corre em produção.
+ * A replica set rather than a standalone server: transactions (payments, publishing the
+ * menu) only exist on a replica set, and we want to test against what runs in production.
  */
 export default async function setup(project: TestProject) {
   const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });

@@ -3,16 +3,16 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { HttpError } from './errors.ts';
 
 /**
- * Um contador por chave e por janela fixa (ex.: "pedidos desta organização neste minuto").
+ * A counter per key and per fixed window (e.g. "orders of this organization this minute").
  *
- * Porque não o `@fastify/rate-limit`: o plugin aplica UM limite por pedido (marca o pedido
- * depois do primeiro), e criar um pedido tem dois: por cliente (o plugin) e por
- * organização (este). A janela fixa é mais simples do que a deslizante; o custo é que,
- * na fronteira entre dois minutos, podem passar até 2× o limite. Para um travão contra
- * abusos, chega.
+ * Why not `@fastify/rate-limit`: the plugin applies ONE limit per request (it marks the
+ * request after the first), and creating an order has two: per client (the plugin) and per
+ * organization (this one). A fixed window is simpler than a sliding one; the cost is that,
+ * at the boundary between two minutes, up to 2× the limit can get through. For a brake on
+ * abuse, that is enough.
  */
 export interface HitCounter {
-  /** Conta mais um e devolve o total nesta janela e os ms que faltam para ela acabar. */
+  /** Counts one more and returns the total in this window and the ms until it ends. */
   hit(key: string, windowMs: number): Promise<{ count: number; resetMs: number }>;
 }
 
@@ -35,12 +35,12 @@ export class MemoryHitCounter implements HitCounter {
   }
 }
 
-/** No Redis: todas as instâncias da API contam juntas. */
+/** In Redis: every API instance counts together. */
 export class RedisHitCounter implements HitCounter {
   private readonly redis: Redis;
   private readonly prefix: string;
 
-  /** `prefix`: o mesmo espaço de nomes dos contadores do plugin (`comanda-rl:`). */
+  /** `prefix`: the same namespace as the plugin counters (`comanda-rl:`). */
   constructor(redis: Redis, prefix = 'comanda-rl:') {
     this.redis = redis;
     this.prefix = prefix;
@@ -48,8 +48,8 @@ export class RedisHitCounter implements HitCounter {
 
   async hit(name: string, windowMs: number) {
     const key = `${this.prefix}${name}`;
-    // Atómico no servidor: INCR cria a chave a 1; PEXPIRE NX só põe a validade da
-    // primeira vez (a janela não se estende a cada pedido).
+    // Atomic on the server: INCR creates the key at 1; PEXPIRE NX only sets the expiry
+    // the first time (the window does not extend on each request).
     const results = await this.redis
       .multi()
       .incr(key)
@@ -63,9 +63,9 @@ export class RedisHitCounter implements HitCounter {
 }
 
 /**
- * Um `preHandler` que recusa com 429 quando a chave passa de `max` na janela. Se o
- * contador falhar (o Redis caiu), deixa passar: o limite protege, mas não pode ser ele a
- * derrubar o serviço.
+ * A `preHandler` that refuses with 429 when the key goes over `max` in the window. If the
+ * counter fails (Redis is down), it lets requests through: the limit protects the service,
+ * but must not be what takes it down.
  */
 export function limitBy(options: {
   counter: HitCounter;

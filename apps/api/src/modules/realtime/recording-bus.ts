@@ -2,12 +2,12 @@ import type { BusEvent, BusHandler, EventBus } from '../../platform/eventbus/ind
 import { storeOfChannel, type EventLog } from './event-log.ts';
 
 /**
- * Um EventBus que, antes de publicar, GUARDA o evento (com o próximo número da loja) para
- * a retoma com `Last-Event-ID`. Envolve o bus verdadeiro (memória ou Redis).
+ * An EventBus that, before publishing, STORES the event (with the store's next number) for
+ * resuming with `Last-Event-ID`. It wraps the real bus (memory or Redis).
  *
- * Guarda-se do lado de quem PUBLICA, uma vez por evento: se fossem os subscritores, com
- * várias instâncias da API cada evento ficava guardado várias vezes. O worker usa o
- * mesmo invólucro, por isso os seus avisos (pedido expirado) também se retomam.
+ * Storing happens on the PUBLISHER side, once per event: if subscribers did it, with
+ * several API instances each event would be stored several times. The worker uses the
+ * same wrapper, so its notices (expired order) can be resumed too.
  */
 export class RecordingEventBus implements EventBus {
   private readonly inner: EventBus;
@@ -34,8 +34,8 @@ export class RecordingEventBus implements EventBus {
     try {
       seq = await this.log.append(storeId, channel, event, this.now());
     } catch (error) {
-      // Sem registo, o aviso segue na mesma (sem id): os ecrãs ligados recebem-no, e quem
-      // religar mais tarde lê o estado por REST. Um aviso nunca é a única fonte.
+      // Without a record, the notice still goes out (without an id): connected screens get
+      // it, and whoever reconnects later reads the state over REST. A notice is never the only source.
       this.onError(error);
     }
     return this.inner.publish(channel, seq === undefined ? event : { ...event, seq });

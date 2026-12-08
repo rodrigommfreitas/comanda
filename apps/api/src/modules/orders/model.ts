@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import mongoose, { Schema } from 'mongoose';
 
 /**
- * Privado ao módulo `orders`. O pedido é um AGREGADO: os itens (com cópia do nome e do
- * preço), o pagamento e a cronologia são lidos juntos, são limitados e só fazem
- * sentido com o pedido. Numa base relacional seriam `order_items` e `order_events`.
+ * Private to the `orders` module. The order is an AGGREGATE: the items (with a copy of the
+ * name and price), the payment and the timeline are read together, are bounded and only
+ * make sense with the order. In a relational database they would be `order_items` and `order_events`.
  */
 const optionSchema = new Schema(
   {
@@ -33,9 +33,9 @@ const itemSchema = new Schema(
 );
 
 /**
- * Os tickets vivem DENTRO do pedido: são poucos, só fazem sentido com ele, e a montagem
- * precisa de saber, no mesmo documento, se todos estão feitos. A cozinha avança o seu
- * com um update atómico ao subdocumento (`tickets.$[t]`).
+ * Tickets live INSIDE the order: there are few, they only make sense with it, and assembly
+ * needs to know, in the same document, whether they are all done. The kitchen advances its
+ * own with an atomic update to the subdocument (`tickets.$[t]`).
  */
 const ticketSchema = new Schema(
   {
@@ -74,24 +74,24 @@ const orderSchema = new Schema(
     vatCents: { type: Number, required: true },
     menuVersionId: { type: String, required: true },
     customer: {
-      // Vazio no quiosque e na caixa sem nome (o `required` do Mongoose recusaria '').
+      // Empty at the kiosk and at the counter without a name (Mongoose `required` would refuse '').
       name: { type: String, default: '' },
-      // Só no online: o quiosque e a caixa chamam pelo número.
+      // Online only: the kiosk and the counter call by number.
       email: { type: String },
     },
-    // A conta de quem pediu (online, com sessão). Vem do Principal, nunca do corpo.
+    // The account of whoever ordered (online, with a session). It comes from the Principal, never the body.
     customerUserId: { type: String },
     payAtCounter: { type: Boolean, default: false },
-    // SHA-256 do token do cookie de acesso ao pedido (o convidado não tem conta).
+    // SHA-256 of the order access cookie token (the guest has no account).
     accessTokenHash: { type: String, required: true },
     idempotencyKey: { type: String, required: true },
-    // Hash do corpo do pedido: o mesmo Idempotency-Key com outro corpo é um erro.
+    // Hash of the request body: the same Idempotency-Key with another body is an error.
     requestHash: { type: String, required: true },
     expiresAt: { type: Date, required: true },
     paidAt: { type: Date },
     readyAt: { type: Date },
     collectedAt: { type: Date },
-    // Reembolsos (parciais, ou o que faltava ao anular) e anulação.
+    // Refunds (partial, or what was left on cancelling) and cancellation.
     refundedCents: { type: Number, default: 0 },
     cancelledAt: { type: Date },
     cancelReason: { type: String },
@@ -109,38 +109,38 @@ const orderSchema = new Schema(
   { timestamps: true, versionKey: false },
 );
 /**
- * Filas da cozinha, da montagem e do ecrã de estado, e a vista de volume (igualdade,
- * igualdade, intervalo). Exportado para o `hint` da vista de volume.
+ * Kitchen, assembly and status board queues, and the volume view (equality, equality,
+ * range). Exported for the volume view `hint`.
  */
 export const QUEUE_INDEX = { storeId: 1, status: 1, paidAt: 1 } as const;
 orderSchema.index(QUEUE_INDEX);
-// O número do dia não se repete na loja.
+// The daily number does not repeat in the store.
 orderSchema.index({ storeId: 1, businessDate: 1, number: 1 }, { unique: true });
-// Um pedido repetido (mesmo Idempotency-Key) não é criado duas vezes.
+// A repeated order (same Idempotency-Key) is not created twice.
 orderSchema.index({ storeId: 1, idempotencyKey: 1 }, { unique: true });
-// Relatórios da cadeia: todos os pedidos da organização num intervalo de dias (o da
-// loja usa o índice único do número do dia, que já começa por storeId e businessDate).
+// Chain reports: every order of the organization in a range of days (the store report
+// uses the unique daily-number index, which already starts with storeId and businessDate).
 orderSchema.index({ organizationId: 1, businessDate: 1 });
-// "Os meus pedidos" (por cursor). Parcial: só os pedidos feitos com conta entram nele.
+// "My orders" (by cursor). Partial: only orders placed with an account enter it.
 orderSchema.index(
   { customerUserId: 1, createdAt: -1, _id: -1 },
   { partialFilterExpression: { customerUserId: { $exists: true } }, name: 'by_customer' },
 );
-// RGPD: os pedidos de convidados com dados pessoais, pela data, para os anonimizar ao fim
-// de 90 dias. Parcial: um pedido anonimizado (nome vazio) sai do índice, que fica pequeno.
+// GDPR: guest orders with personal data, by date, to anonymize them after 90 days.
+// Partial: an anonymized order (empty name) leaves the index, which stays small.
 orderSchema.index(
   { createdAt: 1 },
   { partialFilterExpression: { 'customer.name': { $gt: '' } }, name: 'with_personal_data' },
 );
-// Lista da loja com paginação por cursor.
+// Store list with cursor pagination.
 orderSchema.index({ storeId: 1, createdAt: -1, _id: -1 });
-// Varrimento dos não pagos que expiraram (worker): só esses entram no índice.
+// Sweeping expired unpaid orders (worker): only those enter the index.
 orderSchema.index(
   { status: 1, expiresAt: 1 },
   { partialFilterExpression: { status: 'awaiting_payment' } },
 );
 
-/** O número do dia: `_id` = "<storeId>:<dia de negócio>", e um `$inc` atómico. */
+/** The daily number: `_id` = "<storeId>:<business date>", with an atomic `$inc`. */
 const counterSchema = new Schema(
   { _id: { type: String, required: true }, seq: { type: Number, required: true, default: 0 } },
   { versionKey: false },

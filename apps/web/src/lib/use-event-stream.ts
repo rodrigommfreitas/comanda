@@ -7,17 +7,17 @@ import { StreamEvent } from '@comanda/contract';
 export type StreamState = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
 /**
- * Uma ligação SSE por ecrã (ADR 0001). O `EventSource` nativo volta a ligar sozinho, e ao
- * religar envia `Last-Event-ID` (o último `id:` que recebeu): o servidor reenvia o que
- * faltou.
+ * One SSE connection per screen (ADR 0001). The native `EventSource` reconnects on its own,
+ * and on reconnect it sends `Last-Event-ID` (the last `id:` it received): the server resends
+ * what was missed.
  *
- * Padrão "estado inicial + eventos": `onOpen` lê o estado por REST na PRIMEIRA abertura
- * e sempre que o servidor responde `resync` (o intervalo perdido já não está guardado).
- * Nas religações normais confia-se na retoma. Cada evento é validado contra o contrato
- * antes de chegar ao ecrã.
+ * "Initial state + events" pattern: `onOpen` reads the state over REST on the FIRST open
+ * and whenever the server answers `resync` (the missed range is no longer stored).
+ * Normal reconnects rely on the resume. Every event is validated against the contract
+ * before reaching the screen.
  *
- * `reloadOnReconnect`: para canais que o servidor não guarda (o emparelhamento), relê
- * também a cada religação.
+ * `reloadOnReconnect`: for channels the server does not store (pairing), it also rereads
+ * on every reconnect.
  */
 export function useEventStream(
   url: string | null,
@@ -27,7 +27,7 @@ export function useEventStream(
 ): StreamState {
   const reloadOnReconnect = options.reloadOnReconnect ?? false;
   const [state, setState] = useState<StreamState>('connecting');
-  // As callbacks mudam a cada render; a ligação não deve reabrir por isso.
+  // The callbacks change on every render; the connection must not reopen because of that.
   const handlers = useRef({ onEvent, onOpen });
   useEffect(() => {
     handlers.current = { onEvent, onOpen };
@@ -35,7 +35,7 @@ export function useEventStream(
 
   useEffect(() => {
     if (!url) return;
-    // O cookie de sessão (ou o do pedido) vai sozinho: é a mesma origem.
+    // The session cookie (or the order one) goes on its own: it is the same origin.
     const source = new EventSource(url);
     let opened = false;
     source.onopen = () => {
@@ -44,7 +44,7 @@ export function useEventStream(
       opened = true;
     };
     source.onerror = () => {
-      // CLOSED = o servidor recusou (401/403/404): o EventSource não volta a tentar.
+      // CLOSED = the server refused (401/403/404): EventSource does not retry.
       setState(source.readyState === EventSource.CLOSED ? 'closed' : 'reconnecting');
     };
     source.onmessage = (message: MessageEvent<string>) => {
@@ -55,7 +55,7 @@ export function useEventStream(
         return;
       }
       if (!Value.Check(StreamEvent, data)) return;
-      // O que perdemos já não está guardado no servidor: relê-se tudo por REST.
+      // What we missed is no longer stored on the server: reread everything over REST.
       if (data.type === 'resync') handlers.current.onOpen();
       else handlers.current.onEvent(data);
     };
@@ -65,7 +65,7 @@ export function useEventStream(
   return state;
 }
 
-/** A frase para um leitor de ecrã (e para quem está na cozinha) sobre a ligação. */
+/** The sentence for a screen reader (and for the kitchen staff) about the connection. */
 export const STREAM_STATE_LABEL: Record<StreamState, string> = {
   connecting: 'A ligar…',
   open: 'Ligado em direto',

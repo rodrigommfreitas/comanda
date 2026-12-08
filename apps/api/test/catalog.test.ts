@@ -4,7 +4,7 @@ import { registerUser, type LoggedIn } from './helpers/auth.ts';
 import { buildTestApp, type TestContext } from './helpers/build-test-app.ts';
 import { seedOrg, type SeededOrg } from './helpers/seed.ts';
 
-describe('catálogo, preços e menu publicado', () => {
+describe('catalog, prices and published menu', () => {
   let ctx: TestContext;
   let org: SeededOrg;
   let menuManager: LoggedIn;
@@ -52,8 +52,8 @@ describe('catálogo, preços e menu publicado', () => {
 
   const menuUrl = () => `/api/menus/${org.orgSlug}/centro`;
 
-  describe('permissões', () => {
-    it('a gestora de menu edita o catálogo e os preços', async () => {
+  describe('permissions', () => {
+    it('lets the menu manager edit the catalog and the prices', async () => {
       const created = await call(
         'POST',
         `${base}/products`,
@@ -73,7 +73,7 @@ describe('catálogo, preços e menu publicado', () => {
       expect(priced.statusCode).toBe(200);
     });
 
-    it('o gerente de loja não mexe no catálogo nem nos preços → 403', async () => {
+    it('returns 403 when a store manager edits the catalog or the prices', async () => {
       expect((await call('POST', `${base}/products`, org.storeManager, burger())).statusCode).toBe(
         403,
       );
@@ -93,32 +93,32 @@ describe('catálogo, preços e menu publicado', () => {
       expect(assign.statusCode).toBe(403);
     });
 
-    it('o caixa não publica → 403; sem sessão → 401', async () => {
+    it('returns 403 when the cashier publishes, and 401 without a session', async () => {
       expect((await call('POST', `${base}/menu-versions`, org.cashier)).statusCode).toBe(403);
       expect((await call('GET', `${base}/products`)).statusCode).toBe(401);
     });
   });
 
-  describe('regras do produto (422)', () => {
+  describe('product rules (422)', () => {
     const expect422 = async (payload: object, field: string) => {
       const res = await call('POST', `${base}/products`, org.owner, payload);
       expect(res.statusCode, res.body).toBe(422);
       expect(res.json().details.map((d: { field: string }) => d.field)).toContain(field);
     };
 
-    it('categoria de outra organização ou inexistente', () =>
+    it('rejects a category from another organization or that does not exist', () =>
       expect422(burger({ categoryId: randomUUID() }), 'body/categoryId'));
-    it('feito por pedido sem posição', () =>
+    it('rejects a made-to-order product without a station', () =>
       expect422(burger({ stationTypeId: undefined }), 'body/stationTypeId'));
-    // De stock pronto, a posição é opcional (a vista de volume); sem cozinha, não há posição.
-    it('sem cozinha com posição', () =>
+    // For ready stock the station is optional (the volume view); no-kitchen products have none.
+    it('rejects a no-kitchen product with a station', () =>
       expect422(burger({ productionMode: 'no_kitchen' }), 'body/stationTypeId'));
-    it('de stock pronto com uma posição inexistente', () =>
+    it('rejects a ready-stock product with a station that does not exist', () =>
       expect422(
         burger({ productionMode: 'ready_stock', stationTypeId: randomUUID() }),
         'body/stationTypeId',
       ));
-    it('minSelect maior do que maxSelect', () =>
+    it('rejects minSelect greater than maxSelect', () =>
       expect422(
         burger({
           optionGroups: [
@@ -127,7 +127,7 @@ describe('catálogo, preços e menu publicado', () => {
         }),
         'body/optionGroups/0/minSelect',
       ));
-    it('maxSelect maior do que o número de opções', () =>
+    it('rejects maxSelect greater than the number of options', () =>
       expect422(
         burger({
           optionGroups: [{ name: 'X', minSelect: 0, maxSelect: 3, options: [{ name: 'a' }] }],
@@ -135,14 +135,14 @@ describe('catálogo, preços e menu publicado', () => {
         'body/optionGroups/0/maxSelect',
       ));
 
-    it('o preço no corpo do produto é recusado → 400 (os preços têm rota própria)', async () => {
+    it('returns 400 for a price in the product body (prices have their own route)', async () => {
       const res = await call('POST', `${base}/products`, org.owner, burger({ prices: [] }));
       expect(res.statusCode).toBe(400);
     });
   });
 
-  describe('editar um produto mantém os preços das opções', () => {
-    it('uma opção com id mantém o preço; uma opção nova fica sem preço', async () => {
+  describe('editing a product keeps the option prices', () => {
+    it('keeps the price of an option with an id, and leaves a new option without a price', async () => {
       const product = (
         await call('GET', `${base}/products/${org.catalog.productId}`, org.owner)
       ).json();
@@ -169,7 +169,7 @@ describe('catálogo, preços e menu publicado', () => {
       expect(res.json().prices).toEqual([{ priceListId: org.catalog.priceListId, cents: 750 }]);
     });
 
-    it('um id de opção que não é deste produto → 422', async () => {
+    it('returns 422 for an option id that is not from this product', async () => {
       const res = await call('PUT', `${base}/products/${org.catalog.productId}`, org.owner, {
         ...burger({ name: org.catalog.productName }),
         optionGroups: [
@@ -180,8 +180,8 @@ describe('catálogo, preços e menu publicado', () => {
     });
   });
 
-  describe('preços', () => {
-    it('tabela inexistente, tabela repetida e opção de outro produto → 422', async () => {
+  describe('prices', () => {
+    it('returns 422 for an unknown price list, a repeated one, or an option from another product', async () => {
       const res = await call('PUT', `${base}/products/${org.catalog.productId}/prices`, org.owner, {
         prices: [
           { priceListId: randomUUID(), cents: 100 },
@@ -195,7 +195,7 @@ describe('catálogo, preços e menu publicado', () => {
       expect(rules).toEqual(expect.arrayContaining(['exists', 'unique']));
     });
 
-    it('cêntimos negativos ou decimais → 400', async () => {
+    it('returns 400 for negative or fractional cents', async () => {
       const res = await call('PUT', `${base}/products/${org.catalog.productId}/prices`, org.owner, {
         prices: [{ priceListId: org.catalog.priceListId, cents: 7.5 }],
         options: [],
@@ -203,7 +203,7 @@ describe('catálogo, preços e menu publicado', () => {
       expect(res.statusCode).toBe(400);
     });
 
-    it('atribuir à loja uma tabela de outra organização → 422', async () => {
+    it('returns 422 when assigning another organization’s price list to the store', async () => {
       const other = await seedOrg(ctx.app, ctx.modules, 'Outra');
       const res = await call('PUT', `/api/stores/${org.storeId}/price-list`, org.owner, {
         priceListId: other.catalog.priceListId,
@@ -212,17 +212,17 @@ describe('catálogo, preços e menu publicado', () => {
     });
   });
 
-  describe('publicar e ler o menu', () => {
-    it('produtos sem preço impedem a publicação, com a lista do que falta', async () => {
+  describe('publishing and reading the menu', () => {
+    it('blocks publishing while products lack a price, listing what is missing', async () => {
       const fresh = await seedOrg(ctx.app, ctx.modules, 'Pub');
       const url = `/api/orgs/${fresh.orgId}`;
       await call('POST', `${url}/price-lists`, fresh.owner, { name: 'Aeroporto' });
       const res = await call('POST', `${url}/menu-versions`, fresh.owner);
       expect(res.statusCode).toBe(422);
-      expect(res.json().details.length).toBeGreaterThanOrEqual(2); // o produto e a opção
+      expect(res.json().details.length).toBeGreaterThanOrEqual(2); // the product and the option
     });
 
-    it('o menu público mostra o preço da tabela da loja, sem dados internos', async () => {
+    it('shows the store price list price on the public menu, without internal data', async () => {
       const res = await call('GET', menuUrl());
       expect(res.statusCode).toBe(200);
       const menu = res.json();
@@ -236,7 +236,7 @@ describe('catálogo, preços e menu publicado', () => {
       expect(res.body).not.toContain('priceListId');
     });
 
-    it('editar o rascunho não muda o menu até publicar', async () => {
+    it('does not change the menu when the draft is edited, until publishing', async () => {
       await call('PUT', `${base}/products/${org.catalog.productId}/prices`, org.owner, {
         prices: [{ priceListId: org.catalog.priceListId, cents: 990 }],
         options: [
@@ -252,7 +252,7 @@ describe('catálogo, preços e menu publicado', () => {
           .priceCents;
       expect(priceOf(before)).toBe(750);
 
-      // Os produtos criados pelos testes anteriores também precisam de preço para publicar.
+      // The products created by earlier tests also need a price to publish.
       const drafts = (await call('GET', `${base}/products`, org.owner)).json().items;
       for (const p of drafts) {
         await call('PUT', `${base}/products/${p.id}/prices`, org.owner, {
@@ -281,7 +281,7 @@ describe('catálogo, preços e menu publicado', () => {
       );
     });
 
-    it('ETag: o mesmo menu responde 304 sem corpo', async () => {
+    it('answers 304 without a body for the same menu (ETag)', async () => {
       const first = await call('GET', menuUrl());
       const etag = first.headers.etag;
       expect(etag).toEqual(expect.any(String));
@@ -293,13 +293,13 @@ describe('catálogo, preços e menu publicado', () => {
       expect(second.body).toBe('');
     });
 
-    it('loja sem tabela de preços ou endereço inexistente → 404', async () => {
+    it('returns 404 for a store without a price list or an unknown address', async () => {
       await call('POST', `${base}/stores`, org.owner, { name: 'Sem tabela', slug: 'sem-tabela' });
       expect((await call('GET', `/api/menus/${org.orgSlug}/sem-tabela`)).statusCode).toBe(404);
       expect((await call('GET', `/api/menus/nao-existe/centro`)).statusCode).toBe(404);
     });
 
-    it('publicar avisa o canal menu de todas as lojas da organização', async () => {
+    it('notifies the menu channel of every store in the organization on publish', async () => {
       const handler = vi.fn();
       const unsubscribe = ctx.bus.subscribe(`menu:${org.storeId}`, handler);
       const res = await call('POST', `${base}/menu-versions`, org.owner);
@@ -316,8 +316,8 @@ describe('catálogo, preços e menu publicado', () => {
     });
   });
 
-  describe('apagar o que está em uso', () => {
-    it('categoria com produtos → 409; depois de arquivar os produtos → 204', async () => {
+  describe('deleting what is in use', () => {
+    it('returns 409 for a category with products, and 204 once the products are archived', async () => {
       const category = (
         await call('POST', `${base}/categories`, org.owner, { name: 'Temporária' })
       ).json();

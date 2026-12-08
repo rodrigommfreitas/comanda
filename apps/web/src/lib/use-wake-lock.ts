@@ -3,9 +3,9 @@
 import { useEffect } from 'react';
 
 /**
- * Wake Lock: o ecrã do quiosque (ou do KDS) não se apaga sozinho. Só existe em HTTPS (o
- * Caddy em https://localhost:8443) e o browser larga-o quando a página fica escondida,
- * por isso volta a pedir-se quando ela reaparece. Sem suporte, não faz nada.
+ * Wake Lock: the kiosk (or KDS) screen does not turn off by itself. It only exists over
+ * HTTPS (Caddy at https://localhost:8443) and the browser releases it when the page is
+ * hidden, so it is requested again when the page reappears. Without support, it does nothing.
  */
 export function useWakeLock(): void {
   useEffect(() => {
@@ -19,7 +19,7 @@ export function useWakeLock(): void {
           if (cancelled) void sentinel.release();
           else lock = sentinel;
         },
-        () => {}, // recusado (sem HTTPS, poupança de bateria): o quiosque funciona na mesma
+        () => {}, // refused (no HTTPS, battery saving): the kiosk works anyway
       );
     };
     acquire();
@@ -32,7 +32,7 @@ export function useWakeLock(): void {
   }, []);
 }
 
-/** Ecrã inteiro: só com um gesto do utilizador (o primeiro toque no quiosque). */
+/** Fullscreen: only with a user gesture (the first touch on the kiosk). */
 export function enterFullscreen(): void {
   if (document.fullscreenElement || !document.documentElement.requestFullscreen) return;
   document.documentElement.requestFullscreen().catch(() => {});

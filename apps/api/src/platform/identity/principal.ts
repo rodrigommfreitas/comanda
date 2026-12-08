@@ -4,9 +4,9 @@ import type { Permission } from '../permissions.ts';
 import type { TenantContext } from '../tenancy-context.ts';
 
 /**
- * Quem está a fazer o pedido, venha de que porta vier (plano, §3: "três portas, uma
- * identidade"): a sessão de uma pessoa ou a credencial de um ecrã emparelhado.
- * (O acesso do convidado a UM pedido é um cookie desse pedido, verificado no `orders`.)
+ * Who is making the request, whichever port it came through (plan, §3: "three ports, one
+ * identity"): a person's session or a paired screen's credential.
+ * (A guest's access to ONE order is a cookie for that order, checked in `orders`.)
  */
 export type UserPrincipal = {
   readonly kind: 'user';
@@ -14,7 +14,7 @@ export type UserPrincipal = {
   readonly sessionId: string;
 };
 
-/** Um ecrã emparelhado: pertence a UMA loja, e o tipo decide o que pode fazer. */
+/** A paired screen: it belongs to ONE store, and its type decides what it can do. */
 export type DevicePrincipal = {
   readonly kind: 'device';
   readonly deviceId: string;
@@ -26,19 +26,19 @@ export type DevicePrincipal = {
 
 export type Principal = UserPrincipal | DevicePrincipal;
 
-/** A chave de um principal (para fechar as suas ligações em tempo real ao revogar). */
+/** A principal's key (to close its real-time connections when revoking). */
 export function principalKey(principal: Principal): string {
   return principal.kind === 'user' ? `user:${principal.userId}` : `device:${principal.deviceId}`;
 }
 
-/** A chave de UMA sessão de uma pessoa (para fechar só as ligações dessa sessão). */
+/** The key of ONE session of a person (to close only that session's connections). */
 export function sessionKey(sessionId: string): string {
   return `session:${sessionId}`;
 }
 
 /**
- * Todas as chaves por que as ligações de um principal se podem fechar: a pessoa (ex.:
- * removida de uma loja) e a sessão (ex.: terminada noutro dispositivo); ou o ecrã.
+ * Every key a principal's connections can be closed by: the person (e.g. removed from a
+ * store) and the session (e.g. ended on another device); or the screen.
  */
 export function principalKeys(principal: Principal): string[] {
   return principal.kind === 'user'
@@ -46,27 +46,27 @@ export function principalKeys(principal: Principal): string[] {
     : [principalKey(principal)];
 }
 
-/** Uma porta: lê o pedido (um cookie) e devolve o Principal, ou null se não for a sua. */
+/** A port: reads the request (a cookie) and returns the Principal, or null if it is not its own. */
 export type Door = (request: FastifyRequest) => Promise<Principal | null>;
 
-/** O inquilino e as permissões efetivas de um Principal sobre um recurso. */
+/** A Principal's tenant and effective permissions on a resource. */
 export interface Access {
   readonly tenant: TenantContext;
   readonly permissions: ReadonlySet<Permission>;
   readonly orgRole: OrgRole | undefined;
   readonly storeRole: StoreRole | undefined;
   /**
-   * Só num KDS de posição: as posições a que está limitado. `undefined` = todas
-   * (pessoas e outros dispositivos).
+   * Only on a station KDS: the stations it is limited to. `undefined` = all of them
+   * (people and other devices).
    */
   readonly stationTypeIds: readonly string[] | undefined;
 }
 
 /**
- * Implementado pelo módulo `tenancy`, para PESSOAS. É o ÚNICO sítio onde se procura um
- * recurso sem contexto de inquilino, porque é aqui que o contexto nasce.
- * Devolve null quando a pessoa não tem nenhum papel ali (→ 404, nunca 403).
- * (Os dispositivos resolvem-se sem base de dados: ver `accessForStore`.)
+ * Implemented by the `tenancy` module, for PEOPLE. It is the ONLY place where a resource
+ * is looked up without a tenant context, because this is where the context is born.
+ * Returns null when the person has no role there (→ 404, never 403).
+ * (Devices are resolved without the database: see `accessForStore`.)
  */
 export interface AccessResolver {
   forOrganization(userId: string, organizationId: string): Promise<Access | null>;

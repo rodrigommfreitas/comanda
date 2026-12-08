@@ -1,34 +1,34 @@
 import type { DeviceKind, OrgRole, StoreRole } from '@comanda/contract';
 
 /**
- * Permissões e papéis nos dois âmbitos (plano, §3). As rotas pedem PERMISSÕES
- * (`requirePermission('price:edit')`), nunca nomes de papéis, e esta tabela é a única fonte.
+ * Permissions and roles in both scopes (plan, §3). Routes ask for PERMISSIONS
+ * (`requirePermission('price:edit')`), never role names, and this table is the only source.
  *
- * Derivado da tabela de atores do plano. Os NOMES dos papéis estão no contrato; o que
- * cada papel pode fazer está só aqui, no servidor.
+ * Derived from the plan's actor table. Role NAMES are in the contract; what each role
+ * can do lives only here, on the server.
  */
 export const PERMISSIONS = [
-  // Organização (o que é da marca)
-  'org:settings', // definições, política de preços das lojas
-  'org:members', // convidar e remover membros da organização
+  // Organization (what belongs to the brand)
+  'org:settings', // settings, store pricing policy
+  'org:members', // invite and remove organization members
   'store:create',
-  'catalog:edit', // produtos, opções, fotos (rascunho)
-  'price:edit', // tabelas de preços e atribuição às lojas
-  'menu:publish', // publicar versões do menu
+  'catalog:edit', // products, options, images (draft)
+  'price:edit', // price lists and their assignment to stores
+  'menu:publish', // publish menu versions
   'report:org',
   'audit:org',
-  // Loja (o que é da operação)
-  'store:settings', // horário, fuso, posições, tempos-alvo
+  // Store (what belongs to the operation)
+  'store:settings', // opening hours, time zone, stations, target times
   'store:members',
   'device:manage', // emparelhar, renomear, revogar
   'availability:edit', // esgotar e repor
-  'product:toggle', // servir ou não um produto na loja (só se a política da cadeia deixar)
+  'product:toggle', // serve a product in the store or not (only if the chain policy allows)
   'order:create',
   'order:view',
-  'payment:record', // registar pagamento na caixa
-  'order:collect', // entregar ao cliente
-  'order:refund', // anular e reembolsar (com motivo)
-  'ticket:advance', // posições da cozinha
+  'payment:record', // record a payment at the counter
+  'order:collect', // hand over to the customer
+  'order:refund', // cancel and refund (with a reason)
+  'ticket:advance', // kitchen stations
   'order:ready', // montagem
   'report:store',
   'audit:store',
@@ -54,22 +54,22 @@ const STORE_MANAGER: readonly Permission[] = [
 ];
 
 export const ORG_GRANTS: Readonly<Record<OrgRole, readonly Permission[]>> = {
-  // O dono pode tudo na organização e age como gerente em qualquer loja.
+  // The owner can do everything in the organization and acts as manager in any store.
   org_owner: PERMISSIONS,
   menu_manager: ['catalog:edit', 'price:edit', 'menu:publish'],
   analyst: ['report:org', 'report:store'],
 };
 
 export const STORE_GRANTS: Readonly<Record<StoreRole, readonly Permission[]>> = {
-  // O gerente de loja NÃO tem `price:edit` nem `catalog:edit` (ADR 0005).
+  // The store manager does NOT have `price:edit` or `catalog:edit` (ADR 0005).
   store_manager: STORE_MANAGER,
   cashier: ['order:create', 'order:view', 'payment:record', 'order:collect', 'availability:edit'],
   kitchen: ['order:view', 'ticket:advance', 'order:ready', 'availability:edit'],
 };
 
 /**
- * Permissões efetivas = as do papel na organização ∪ as do papel na loja do recurso.
- * Um papel numa loja não dá nada fora dela: quem chama passa só o papel dessa loja.
+ * Effective permissions = those of the organization role ∪ those of the role in the resource's store.
+ * A role in one store grants nothing outside it: the caller passes only that store's role.
  */
 export function effectivePermissions(roles: {
   orgRole?: OrgRole | undefined;
@@ -86,14 +86,14 @@ export function can(permissions: ReadonlySet<Permission>, permission: Permission
 }
 
 /**
- * O que cada tipo de ecrã emparelhado pode fazer, na SUA loja. Um dispositivo não é uma
- * pessoa: nunca herda papéis, e nunca tem permissões de organização.
+ * What each type of paired screen can do, in ITS store. A device is not a person: it
+ * never inherits roles, and never has organization permissions.
  */
 export const DEVICE_GRANTS: Readonly<Record<DeviceKind, readonly Permission[]>> = {
   kiosk: ['order:create'],
-  // Um KDS de posição avança só os tickets das SUAS posições (ver `stationTypeIds`).
+  // A station KDS only advances the tickets of ITS stations (see `stationTypeIds`).
   kds_station: ['order:view', 'ticket:advance', 'availability:edit'],
   kds_assembly: ['order:view', 'order:ready', 'availability:edit'],
-  // O ecrã de estado só lê números: basta ter acesso à loja.
+  // The status board only reads numbers: access to the store is enough.
   board: [],
 };

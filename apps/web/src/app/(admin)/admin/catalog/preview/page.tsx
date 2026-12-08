@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: 'Pré-visualização do menu' };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** `/admin/catalog/preview?org=&store=&version=draft|<id>`: o menu como o cliente o veria. */
+/** `/admin/catalog/preview?org=&store=&version=draft|<id>`: the menu as the customer would see it. */
 export default async function PreviewPage({ searchParams }: PageProps<'/admin/catalog/preview'>) {
   const params = await searchParams;
   const org = one(params.org);

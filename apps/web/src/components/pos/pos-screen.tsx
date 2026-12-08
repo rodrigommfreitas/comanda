@@ -15,12 +15,12 @@ import { useEventStream } from '@/lib/use-event-stream';
 const CHANNEL_LABEL = { online: 'Online', kiosk: 'Quiosque', pos: 'Caixa' } as const;
 
 /**
- * A caixa (POS): regista pedidos ao balcão, cobra os que esperam pagamento (os seus e os
- * do quiosque com "pagar na caixa") e entrega os prontos.
+ * The counter (POS): records counter orders, charges those awaiting payment (its own and
+ * the kiosk "pay at the counter" ones) and hands over the ready ones.
  *
- * Tudo em elementos nativos: o "atalho" da pesquisa é um <form role="search"> (Enter com
- * um só resultado abre esse produto), e o cobrar é um <dialog>. Nenhum tratamento de
- * teclas feito à mão (regra 13).
+ * Everything in native elements: the search "shortcut" is a <form role="search"> (Enter with
+ * a single result opens that product), and charging is a <dialog>. No hand-made key
+ * handling (rule 13).
  */
 export function PosScreen({ storeId }: { storeId: string }) {
   const [menu, setMenu] = useState<StoreMenu | null>(null);
@@ -39,7 +39,7 @@ export function PosScreen({ storeId }: { storeId: string }) {
   const loadQueues = useCallback(() => {
     api.posQueues(storeId).then(
       (view) => {
-        // Um pedido novo a aguardar pagamento (ex.: do quiosque) dá um aviso sonoro.
+        // A new order awaiting payment (e.g. from the kiosk) plays a sound.
         const ids = new Set(view.awaitingPayment.map((o) => o.id));
         if (seen.current && [...ids].some((id) => !seen.current?.has(id))) beep(880);
         seen.current = ids;
@@ -78,8 +78,8 @@ export function PosScreen({ storeId }: { storeId: string }) {
 
   function onSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // Enter abre o produto se for o único resultado, ou se o nome for exatamente o
-    // procurado ("Clássico" ao lado de "Menu Clássico").
+    // Enter opens the product if it is the only result, or if the name is exactly the one
+    // searched for ("Clássico" next to "Menu Clássico").
     const matches = categories.flatMap((c) => c.products).filter((p) => !p.soldOut);
     const target =
       matches.length === 1
@@ -106,7 +106,7 @@ export function PosScreen({ storeId }: { storeId: string }) {
       ...(name ? { customer: { name } } : {}),
       expectedTotalCents,
     };
-    // A mesma tentativa reutiliza a chave: um duplo clique não cria dois pedidos.
+    // The same attempt reuses the key: a double click does not create two orders.
     const json = JSON.stringify(body);
     if (attempt.current?.body !== json) attempt.current = { body: json, key: crypto.randomUUID() };
 
@@ -147,7 +147,7 @@ export function PosScreen({ storeId }: { storeId: string }) {
       </p>
 
       <div className="grid flex-1 gap-4 p-4 lg:grid-cols-[3fr_2fr_2fr]">
-        {/* ------------------------------------------------ produtos */}
+        {/* ------------------------------------------------ products */}
         <section aria-labelledby="products-title" className="flex flex-col gap-3">
           <h2 id="products-title" className="text-lg font-semibold">
             Produtos
@@ -188,7 +188,7 @@ export function PosScreen({ storeId }: { storeId: string }) {
           </ul>
         </section>
 
-        {/* ------------------------------------------------ pedido em registo */}
+        {/* ------------------------------------------------ order being recorded */}
         <section aria-labelledby="new-order-title" className="flex flex-col gap-3">
           <h2 id="new-order-title" className="text-lg font-semibold">
             Novo pedido
@@ -300,7 +300,7 @@ export function PosScreen({ storeId }: { storeId: string }) {
           </form>
         </section>
 
-        {/* ------------------------------------------------ filas */}
+        {/* ------------------------------------------------ queues */}
         <div className="flex flex-col gap-6">
           <section aria-labelledby="awaiting-title" className="flex flex-col gap-2">
             <h2 id="awaiting-title" className="text-lg font-semibold">

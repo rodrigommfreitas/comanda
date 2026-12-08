@@ -4,11 +4,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMe } from '@/lib/use-me';
 
-/** No topo do menu: "Os meus pedidos" com sessão, "Entrar" sem ela (e volta a este menu). */
+/** At the top of the menu: "Os meus pedidos" with a session, "Entrar" without one (and back to this menu). */
 export function AccountLink() {
   const me = useMe();
   const path = usePathname();
-  if (me === undefined) return null; // ainda a perguntar: nada, em vez de piscar
+  if (me === undefined) return null; // still asking: nothing, rather than flickering
   return me ? (
     <Link href="/account" className="text-sm text-primary underline">
       Os meus pedidos

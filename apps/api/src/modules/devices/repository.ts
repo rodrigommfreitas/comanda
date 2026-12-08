@@ -10,25 +10,25 @@ export interface PairingRecord {
   deviceId: string | undefined;
 }
 
-/** O dispositivo com o que só o servidor usa. */
+/** The device with what only the server uses. */
 export interface DeviceRecord extends Device {
   organizationId: string;
 }
 
 export interface DeviceRepository {
-  /** 'duplicate' = o código de 6 dígitos já está em uso noutro ecrã à espera. */
+  /** 'duplicate' = the 6-digit code is already used by another waiting screen. */
   createPairing(input: {
     secretHash: string;
     userCodeHash: string;
     expiresAt: Date;
   }): Promise<PairingRecord | 'duplicate'>;
-  /** Exceção ao contexto: o código não tem inquilino até ser aprovado. */
+  /** Context exception: the code has no tenant until it is approved. */
   findPendingByUserCode(userCodeHash: string): Promise<PairingRecord | null>;
-  /** Exceção ao contexto: o ecrã só tem o seu segredo. */
+  /** Context exception: the screen only has its secret. */
   findBySecret(secretHash: string): Promise<PairingRecord | null>;
-  /** Transição atómica pending → approved. null se outro gerente já o aprovou. */
+  /** Atomic transition pending → approved. null if another manager already approved it. */
   approvePairing(id: string, ctx: StoreContext, deviceId: string): Promise<boolean>;
-  /** Transição atómica approved → claimed (uso único). */
+  /** Atomic transition approved → claimed (single use). */
   claimPairing(id: string): Promise<boolean>;
 
   createDevice(
@@ -36,11 +36,11 @@ export interface DeviceRepository {
     input: { kind: DeviceKind; name: string; stationTypeIds: string[] },
   ): Promise<DeviceRecord>;
   setCredential(ctx: StoreContext, deviceId: string, credentialHash: string): Promise<boolean>;
-  /** Exceção ao contexto: a porta do dispositivo só tem a credencial. */
+  /** Context exception: the device port only has the credential. */
   findByCredential(credentialHash: string): Promise<DeviceRecord | null>;
   findById(ctx: StoreContext, deviceId: string): Promise<DeviceRecord | null>;
   list(ctx: StoreContext): Promise<DeviceRecord[]>;
-  /** O nome do ecrã revogado (para a auditoria), ou null se não existia ou já estava. */
+  /** The revoked screen's name (for the audit log), or null if it did not exist or already was. */
   revoke(ctx: StoreContext, deviceId: string, at: Date): Promise<{ name: string } | null>;
   touch(deviceId: string, at: Date): Promise<void>;
 }

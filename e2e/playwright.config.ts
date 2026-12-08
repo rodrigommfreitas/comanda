@@ -1,11 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Corre contra o Caddy (http://localhost:8080): a mesma origem para o site e a API, como
- * em produção. Assim os testes apanham o que só o browser decide (cookies, proxy).
+ * Runs against Caddy (http://localhost:8080): the same origin for the site and the API, as
+ * in production. That way the tests catch what only the browser decides (cookies, proxy).
  *
- * Pré-requisito: `pnpm infra:up`. O `pnpm dev` arranca sozinho se não estiver a correr.
- * (Quando houver o perfil `full` do Compose, a CI corre contra ele.)
+ * Prerequisite: `pnpm infra:up`. `pnpm dev` starts on its own if it is not running.
+ * (With the Compose `full` profile, CI runs against it.)
  */
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:8080';
 
@@ -21,13 +21,13 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: /rede\.spec\.ts/ },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: /network\.spec\.ts/ },
     {
-      // Testes que cortam a rede (param o Caddy): correm sozinhos, depois de todos os
-      // outros, para não derrubarem as ligações dos testes em paralelo.
-      name: 'rede',
+      // Tests that cut the network (they stop Caddy): they run alone, after all the
+      // others, so they do not drop the connections of tests running in parallel.
+      name: 'network',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: /rede\.spec\.ts/,
+      testMatch: /network\.spec\.ts/,
       dependencies: ['desktop'],
     },
   ],

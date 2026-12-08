@@ -20,21 +20,21 @@ import type { FakePaymentProvider } from './fake-provider.ts';
 import type { PaymentProvider } from './provider.ts';
 import type { PaymentRepository, RefundVia } from './repository.ts';
 
-/** De onde se pode reembolsar sem anular: pago, a preparar, pronto ou já entregue. */
+/** Where a refund is possible without cancelling: paid, preparing, ready or already collected. */
 const REFUNDABLE: OrderStatus[] = ['paid', 'preparing', 'ready', 'collected'];
 
 export interface PaymentsDeps {
   payments: PaymentRepository;
-  /** O fornecedor do pedido ONLINE: a Stripe (se estiver configurada) ou o simulado. */
+  /** The ONLINE order provider: Stripe (if configured) or the simulator. */
   online: PaymentProvider;
   /**
-   * O simulado: o terminal "pagar aqui" do quiosque (a Stripe Checkout é uma página, não
-   * um terminal de cartões), e o online quando não há Stripe. Faz também de "servidores
-   * do fornecedor" nesta app (a página de pagamento simulada).
+   * The simulator: the kiosk "pay here" terminal (Stripe Checkout is a page, not a card
+   * terminal), and online when there is no Stripe. It also plays the "provider servers"
+   * in this app (the simulated payment page).
    */
   simulator: FakePaymentProvider;
   orders: OrdersService;
-  /** Pagamentos na caixa, anulações e reembolsos ficam na auditoria. */
+  /** Counter payments, cancellations and refunds are audited. */
   audit: AuditRecorder;
   log: (message: string, data: object) => void;
   now?: () => Date;
@@ -46,14 +46,14 @@ export function createPaymentsService(deps: PaymentsDeps) {
   const { payments, online, simulator, orders } = deps;
   const now = deps.now ?? (() => new Date());
 
-  /** O fornecedor pelo nome guardado na intenção (para reembolsar pelo mesmo caminho). */
+  /** The provider by the name stored on the intent (to refund the same way). */
   function providerNamed(name: string): PaymentProvider | null {
     if (name === online.name) return online;
     if (name === simulator.name) return simulator;
     return null;
   }
 
-  /** Um reembolso decidido na transação, a enviar ao fornecedor depois do commit. */
+  /** A refund decided in the transaction, to send to the provider after the commit. */
   type PlannedRefund = {
     id: string;
     via: RefundVia;
@@ -63,8 +63,8 @@ export function createPaymentsService(deps: PaymentsDeps) {
   };
 
   /**
-   * Dentro de uma transação: soma o reembolso ao pedido (com o limite atómico no filtro)
-   * e regista-o, pelo mesmo caminho por onde o pedido foi pago.
+   * Inside a transaction: adds the refund to the order (with the atomic limit in the filter)
+   * and records it, the same way the order was paid.
    */
   async function refundWithin(
     ctx: StoreContext,
@@ -74,17 +74,17 @@ export function createPaymentsService(deps: PaymentsDeps) {
     reason: string,
     who: AuditContext,
   ): Promise<{ order: Order; planned: PlannedRefund }> {
-    // Uma a seguir à outra, NUNCA com Promise.all: dentro de uma transação, duas
-    // operações em paralelo na mesma sessão tentam ambas abrir a transação (o MongoDB
-    // recusa: "Only servers in a sharded cluster can start a new transaction…").
+    // One after the other, NEVER with Promise.all: inside a transaction, two operations
+    // in parallel on the same session both try to start the transaction (MongoDB
+    // refuses: "Only servers in a sharded cluster can start a new transaction…").
     const intent = await payments.findSucceededIntent(ctx, order.id);
     const counter = intent ? null : await payments.findCounterPayment(ctx, order.id);
-    // Online ou terminal do quiosque → fornecedor; caixa → devolve-se pelo mesmo método.
+    // Online or kiosk terminal → provider; counter → returned by the same method.
     const via: RefundVia | null = intent ? 'provider' : (counter?.method ?? null);
     if (!via) throw conflict('Não há pagamento registado para este pedido');
 
     const updated = await orders.addRefund(ctx, order.id, amountCents, statuses);
-    // Outro reembolso (ou uma mudança de estado) ganhou a corrida: nada fica registado.
+    // Another refund (or a status change) won the race: nothing is recorded.
     if (!updated) throw unprocessable('O valor passa o que ainda falta devolver');
     const id = randomUUID();
     await payments.recordRefund(ctx, {
@@ -112,7 +112,7 @@ export function createPaymentsService(deps: PaymentsDeps) {
     };
   }
 
-  /** A chamada externa, sempre DEPOIS do commit (um abort não a desfazia). */
+  /** The external call, always AFTER the commit (an abort would not undo it). */
   async function sendToProvider(planned: PlannedRefund): Promise<void> {
     if (planned.via !== 'provider' || planned.intent === null) return;
     const provider = providerNamed(planned.intent.provider);
@@ -122,14 +122,14 @@ export function createPaymentsService(deps: PaymentsDeps) {
       providerRef: planned.intent.providerRef,
       amountCents: planned.amountCents,
       currency: planned.currency,
-      // O id do NOSSO reembolso: repetir a chamada nunca devolve duas vezes.
+      // OUR refund id: repeating the call never refunds twice.
       idempotencyKey: `refund-${planned.id}`,
     });
   }
 
   /**
-   * O webhook: a ÚNICA forma de um pagamento online marcar um pedido como pago.
-   * O browser nunca o faz (voltar com `?success=1` não muda nada).
+   * The webhook: the ONLY way an online payment marks an order as paid.
+   * The browser never does it (coming back with `?success=1` changes nothing).
    */
   async function handleWebhook(
     provider: PaymentProvider,
@@ -137,13 +137,13 @@ export function createPaymentsService(deps: PaymentsDeps) {
     headers: IncomingHttpHeaders,
   ): Promise<WebhookOutcome> {
     const event = provider.verifyWebhook(rawBody, headers);
-    // Assinatura válida, mas um tipo de evento que não nos interessa.
+    // Valid signature, but an event type that does not interest us.
     if (!event) return 'ignored';
-    // Caminho rápido para o caso comum de um webhook repetido.
+    // Fast path for the common case of a repeated webhook.
     if (await payments.hasEvent(event.id)) return 'duplicate';
 
     const intent = await payments.findIntentById(event.intentId);
-    // Desconhecida, ou de OUTRO fornecedor: um evento só vale para as suas intenções.
+    // Unknown, or from ANOTHER provider: an event only counts for its own intents.
     if (!intent || intent.provider !== provider.name) {
       deps.log('webhook de uma intenção desconhecida', {
         eventId: event.id,
@@ -157,7 +157,7 @@ export function createPaymentsService(deps: PaymentsDeps) {
     let paidOrder: Order | null = null;
     let outcome: WebhookOutcome;
     try {
-      // Tudo ou nada: o registo do evento, o estado da intenção e o pedido pago.
+      // All or nothing: the event record, the intent status and the paid order.
       outcome = await inTransaction(async () => {
         paidOrder = null;
         await payments.recordEvent(provider.name, event);
@@ -165,7 +165,7 @@ export function createPaymentsService(deps: PaymentsDeps) {
           await payments.setIntentStatus(ctx, intent.id, 'failed');
           return 'failed';
         }
-        // O montante e a moeda têm de bater certo com o que o servidor calculou.
+        // The amount and currency must match what the server computed.
         if (event.amountCents !== intent.amountCents || event.currency !== intent.currency) {
           deps.log('montante do webhook não bate certo', {
             eventId: event.id,
@@ -177,13 +177,13 @@ export function createPaymentsService(deps: PaymentsDeps) {
         await payments.setIntentStatus(ctx, intent.id, 'succeeded', event.providerRef);
         paidOrder = await orders.markPaid(ctx, intent.orderId, now());
         if (!paidOrder) {
-          // O pedido já não estava por pagar (expirou, ou foi pago na caixa): o dinheiro
-          // volta ao cliente. Fica registado na intenção, na mesma transação.
+          // The order was no longer awaiting payment (it expired, or was paid at the counter):
+          // the money goes back to the customer. Recorded on the intent, in the same transaction.
           deps.log('pagamento de um pedido que já não estava por pagar: a reembolsar', {
             orderId: intent.orderId,
           });
           await payments.setIntentStatus(ctx, intent.id, 'refunded', event.providerRef);
-          // Quem decidiu foi o sistema: fica na auditoria como tal.
+          // The system made the decision: it is audited as such.
           await deps.audit(ctx, systemAuditContext('payments.webhook', event.id), {
             action: 'order.refund',
             target: { type: 'order', id: intent.orderId, label: intent.orderNumber },
@@ -195,18 +195,18 @@ export function createPaymentsService(deps: PaymentsDeps) {
         return 'paid';
       });
     } catch (error) {
-      // Outro webhook igual ganhou a corrida dentro da sua transação.
+      // Another identical webhook won the race inside its own transaction.
       if (isDuplicateKeyError(error)) return 'duplicate';
       throw error;
     }
 
-    // Os eventos de tempo real saem DEPOIS do commit: nunca se anuncia o que não ficou.
+    // Real-time events go out AFTER the commit: never announce what was not kept.
     const order: Order | null = paidOrder;
     if (order) await orders.announce(order);
-    // A chamada ao fornecedor também fica FORA da transação: é uma chamada externa, que
-    // não se desfaz com um abort. Se falhar, o erro faz a resposta do webhook ser 500, e o
-    // fornecedor volta a entregá-lo (a Stripe tenta durante 3 dias). A chave de
-    // idempotência impede que a segunda tentativa devolva duas vezes.
+    // The provider call also stays OUTSIDE the transaction: it is an external call that
+    // an abort does not undo. If it fails, the error makes the webhook response a 500, and
+    // the provider delivers it again (Stripe retries for 3 days). The idempotency key
+    // prevents the second attempt from refunding twice.
     if (outcome === 'refunded') {
       await provider.refund({
         intentId: intent.id,
@@ -220,7 +220,7 @@ export function createPaymentsService(deps: PaymentsDeps) {
   }
 
   return {
-    /** O webhook de um fornecedor pelo nome no caminho (`/payments/webhooks/<nome>`). */
+    /** A provider's webhook by the name in the path (`/payments/webhooks/<name>`). */
     async handleWebhook(
       name: string,
       rawBody: Buffer,
@@ -232,8 +232,8 @@ export function createPaymentsService(deps: PaymentsDeps) {
     },
 
     /**
-     * A caixa regista um pagamento recebido ao balcão. Marca o pedido pago pelo MESMO
-     * caminho do webhook (tickets e avisos), e guarda quem o registou.
+     * The counter records a payment received there. It marks the order paid through the SAME
+     * path as the webhook (tickets and notices), and stores who recorded it.
      */
     async recordAtCounter(
       orderId: string,
@@ -241,9 +241,9 @@ export function createPaymentsService(deps: PaymentsDeps) {
       who: AuditContext,
       input: CounterPayment,
     ): Promise<CounterPaymentResult> {
-      // 404 antes de 403: primeiro, se o pedido é de uma loja onde quem pede tem acesso.
+      // 404 before 403: first, whether the order belongs to a store the requester can access.
       const { ctx, record } = await orders.authorizeStaff(orderId, principal, 'payment:record');
-      // Nenhum ecrã tem `payment:record`; isto só deixa claro que quem regista é uma pessoa.
+      // No screen has `payment:record`; this only makes clear that whoever records is a person.
       if (principal.kind !== 'user') throw forbidden('Só para pessoas com conta');
       const userId = principal.userId;
       if (record.status !== 'awaiting_payment') throw conflict('O pedido já não está por pagar');
@@ -255,8 +255,8 @@ export function createPaymentsService(deps: PaymentsDeps) {
       let paid: Order;
       try {
         paid = await inTransaction(async () => {
-          // O estado de origem está no filtro: se o pedido expirou entretanto, ou outra
-          // caixa o cobrou, é null, e o erro aborta a transação (nada fica registado).
+          // The source state is in the filter: if the order expired meanwhile, or another
+          // counter charged it, it is null, and the error aborts the transaction (nothing is recorded).
           const order = await orders.markPaid(ctx, orderId, at);
           if (!order) throw conflict('O pedido já não está por pagar');
           await payments.recordCounterPayment(ctx, {
@@ -291,9 +291,9 @@ export function createPaymentsService(deps: PaymentsDeps) {
     },
 
     /**
-     * O gerente anula um pedido (com motivo). Se já estava pago, devolve o que ainda não
-     * tinha sido devolvido. Tudo numa transação: o pedido anulado, o reembolso e a
-     * auditoria; a chamada ao fornecedor fica para DEPOIS do commit.
+     * The manager cancels an order (with a reason). If it was already paid, it returns what
+     * had not been returned yet. All in one transaction: the cancelled order, the refund and
+     * the audit entry; the provider call comes AFTER the commit.
      */
     async cancel(
       orderId: string,
@@ -310,8 +310,8 @@ export function createPaymentsService(deps: PaymentsDeps) {
         if (!order) {
           throw conflict('Este pedido já não se pode anular (entregue, expirado ou já anulado)');
         }
-        // `paidAt` do pedido DEPOIS da anulação: se um pagamento entrou mesmo antes,
-        // é visto aqui (uma leitura feita antes podia dizer "por pagar").
+        // The order's `paidAt` AFTER the cancellation: if a payment came in just before,
+        // it is seen here (a read made earlier could say "unpaid").
         const remaining = order.totalCents - order.refundedCents;
         let result = order;
         if (order.paidAt !== undefined && remaining > 0) {
@@ -335,12 +335,12 @@ export function createPaymentsService(deps: PaymentsDeps) {
       });
       const planned: PlannedRefund | null = pending;
       if (planned) await sendToProvider(planned);
-      // A cozinha, a montagem, a caixa e o ecrã de estado tiram-no já.
+      // The kitchen, assembly, counter and status board drop it at once.
       await orders.announce(cancelled);
       return cancelled;
     },
 
-    /** Um reembolso parcial (ex.: faltou um item), sem anular o pedido. */
+    /** A partial refund (e.g. an item was missing), without cancelling the order. */
     async refund(
       orderId: string,
       principal: Principal,
@@ -380,13 +380,13 @@ export function createPaymentsService(deps: PaymentsDeps) {
       return order;
     },
 
-    /** O cliente quer pagar o SEU pedido (o cookie do pedido prova-o). */
+    /** The customer wants to pay THEIR order (the order cookie proves it). */
     async start(orderId: string, token: string | undefined): Promise<PaymentStart> {
       const order = await orders.authorizeGuest(orderId, token);
       if (order.status !== 'awaiting_payment') throw conflict('O pedido já não está por pagar');
       const ctx = { organizationId: order.organizationId, storeId: order.storeId };
 
-      // O online paga na Stripe (se houver); o quiosque, no terminal (o simulado).
+      // Online pays at Stripe (if any); the kiosk, at the terminal (the simulator).
       const provider = order.channel === 'online' ? online : simulator;
       const existing = await payments.findPendingForOrder(ctx, order.id);
       const pending =
@@ -416,8 +416,8 @@ export function createPaymentsService(deps: PaymentsDeps) {
 
     async fakeIntent(intentId: string): Promise<FakeIntent> {
       const intent = await payments.findIntentById(intentId);
-      // Só as intenções do simulado: senão, a página simulada podia "aprovar" um
-      // pagamento da Stripe sem dinheiro nenhum.
+      // Only simulator intents: otherwise, the simulated page could "approve" a Stripe
+      // payment with no money at all.
       if (!intent || intent.provider !== simulator.name) throw notFound();
       return {
         intentId: intent.id,
@@ -430,8 +430,8 @@ export function createPaymentsService(deps: PaymentsDeps) {
     },
 
     /**
-     * O "fornecedor" decide (o cliente aceitou ou recusou na página simulada), assina o
-     * evento e entrega-o ao MESMO `handleWebhook` que a rota do webhook usa.
+     * The "provider" decides (the customer approved or declined on the simulated page), signs
+     * the event and delivers it to the SAME `handleWebhook` the webhook route uses.
      */
     async simulateDecision(intentId: string, outcome: 'approve' | 'decline'): Promise<FakeIntent> {
       const intent = await payments.findIntentById(intentId);
