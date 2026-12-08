@@ -19,6 +19,11 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     trace: 'retain-on-failure',
+    // For recording the demo, both off by default. `PW_SLOWMO=600` slows every action down
+    // (ms), so a headed run can be followed by eye. `PW_ACTION_TIMEOUT=5000` makes an action
+    // that never finds its element fail on that line, instead of the whole test timing out.
+    launchOptions: { slowMo: Number(process.env.PW_SLOWMO ?? 0) },
+    actionTimeout: Number(process.env.PW_ACTION_TIMEOUT ?? 0),
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: /network\.spec\.ts/ },
