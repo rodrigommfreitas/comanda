@@ -19,6 +19,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
+          # v5 turns on a pnpm cache by itself (from `packageManager`) and fails: pnpm only
+          # exists after `corepack enable`. The cache is the step below.
+          package-manager-cache: false
       - run: corepack enable
       - name: Cache do pnpm e do binário do MongoDB em memória
         uses: actions/cache@v4
@@ -70,6 +73,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
+          # v5 turns on a pnpm cache by itself (from `packageManager`) and fails: pnpm only
+          # exists after `corepack enable`. The cache is the step below.
+          package-manager-cache: false
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       # The `.env` serves the `pnpm seed` that Playwright runs from the host (globalSetup).
