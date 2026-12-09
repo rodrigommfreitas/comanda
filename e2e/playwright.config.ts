@@ -9,6 +9,17 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:8080';
 
+/**
+ * Recording the demo (`PW_TILE=1`): windows without a fixed viewport, so the page follows
+ * the window size. A null viewport refuses the device's scale and mobile flags, so only its
+ * user agent and browser are kept.
+ */
+const chrome = devices['Desktop Chrome'];
+const DESKTOP =
+  process.env.PW_TILE === '1'
+    ? { userAgent: chrome.userAgent, defaultBrowserType: chrome.defaultBrowserType }
+    : chrome;
+
 export default defineConfig({
   testDir: './tests',
   globalSetup: './global-setup.ts',
@@ -26,12 +37,12 @@ export default defineConfig({
     actionTimeout: Number(process.env.PW_ACTION_TIMEOUT ?? 0),
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: /network\.spec\.ts/ },
+    { name: 'desktop', use: DESKTOP, testIgnore: /network\.spec\.ts/ },
     {
       // Tests that cut the network (they stop Caddy): they run alone, after all the
       // others, so they do not drop the connections of tests running in parallel.
       name: 'network',
-      use: { ...devices['Desktop Chrome'] },
+      use: DESKTOP,
       testMatch: /network\.spec\.ts/,
       dependencies: ['desktop'],
     },

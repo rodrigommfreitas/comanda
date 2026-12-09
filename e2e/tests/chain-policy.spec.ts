@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoSeriousA11yViolations, signedInPage } from './helpers.ts';
+import {
+  contextOptions,
+  expectNoSeriousA11yViolations,
+  signedInPage,
+  tileWindows,
+} from './helpers.ts';
 
 /** The "Vegetariano": no other test uses it (the demo data is shared). */
 const PRODUCT = 'Vegetariano';
@@ -21,7 +26,9 @@ test('lets a manager stop serving a product under the chain policy, and the menu
 }) => {
   const owner = await signedInPage(browser, 'dono@demo.comanda');
   const manager = await signedInPage(browser, 'gerente@demo.comanda');
-  const customer = await (await browser.newContext()).newPage();
+  const customer = await (await browser.newContext(contextOptions())).newPage();
+  // Recording the demo: owner, manager and customer side by side (no-op otherwise).
+  await tileWindows([owner, manager, customer]);
   try {
     // Initial state ensured (not assumed): policy off, product served.
     await setPolicy(owner, false);

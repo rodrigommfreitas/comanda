@@ -15,13 +15,48 @@ export async function expectNoSeriousA11yViolations(page: Page) {
   ).toEqual([]);
 }
 
+/**
+ * Recording the demo (`PW_TILE=1`, with `--headed`): each actor gets its own window, the
+ * page follows the window size (no fixed viewport), and `tileWindows` sets them side by side.
+ */
+const TILE = process.env.PW_TILE === '1';
+
+/** A context's options: the given viewport, or none when recording the demo. */
+export function contextOptions(viewport?: { width: number; height: number }) {
+  if (TILE) return { viewport: null };
+  return viewport ? { viewport } : {};
+}
+
+/**
+ * Sets the pages' windows side by side, filling the screen, in the given order (left to
+ * right). Does nothing outside `PW_TILE=1`. Chromium only (the DevTools protocol).
+ */
+export async function tileWindows(pages: Page[]) {
+  const [first] = pages;
+  if (!TILE || !first) return;
+  const screen = await first.evaluate(() => ({
+    width: window.screen.availWidth,
+    height: window.screen.availHeight,
+  }));
+  const width = Math.floor(screen.width / pages.length);
+  for (const [i, page] of pages.entries()) {
+    const cdp = await page.context().newCDPSession(page);
+    const { windowId } = await cdp.send('Browser.getWindowForTarget');
+    await cdp.send('Browser.setWindowBounds', {
+      windowId,
+      bounds: { left: i * width, top: 0, width, height: screen.height, windowState: 'normal' },
+    });
+    await cdp.detach();
+  }
+}
+
 /** A new browser context (a "device"), already logged in with a seed account. */
 export async function signedInPage(
   browser: Browser,
   email: string,
   viewport = { width: 1920, height: 1080 },
 ) {
-  const context = await browser.newContext({ viewport });
+  const context = await browser.newContext(contextOptions(viewport));
   const page = await context.newPage();
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
